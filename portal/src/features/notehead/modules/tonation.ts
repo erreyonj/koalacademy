@@ -1,14 +1,14 @@
 /**
- * Tonation: banked energy earned by completing region intervals in pitch order.
+ * Tonation: banked energy earned by completing level intervals in pitch order.
+ * Which levels host an interval lives in `routes/events/`.
  * Borealis collect order is free; only a correct interval sequence awards Tonation.
  */
-import type { BeatId } from "./progress";
 import type { DifficultyId, PitchName } from "./sim";
 
-/** Route Tonation cap (Notch 5 + Stairs 9 + Zig 10). */
+/** Tutorial route Tonation cap (notch 5 + stairs 9 + zig 10). */
 export const TONATION_CAP = 24;
 
-/** Tonic for scale-degree scoring (Stairs / Zig). */
+/** Tonic for scale-degree scoring. */
 export const TONIC: PitchName = "C4";
 
 const DEGREE: Partial<Record<PitchName, number>> = {
@@ -27,14 +27,14 @@ export interface IntervalChallenge {
   pitches: readonly PitchName[];
   /** Short HUD / teacher label. */
   label: string;
-  /** Tonation banked on first successful clear of this beat. */
+  /** Tonation banked on first successful clear of this level. */
   payout: number;
 }
 
 export interface RouteTonation {
   value: number;
-  /** Beats that have already paid out (idempotent awards). */
-  earnedBeatIds: readonly BeatId[];
+  /** Level ids that have already paid out (idempotent awards). */
+  earnedLevelIds: readonly string[];
 }
 
 export interface IntervalAttempt {
@@ -51,35 +51,8 @@ export type CollectResult =
   | { kind: "success"; attempt: IntervalAttempt }
   | { kind: "fail"; attempt: IntervalAttempt };
 
-const CHALLENGES: Partial<Record<BeatId, IntervalChallenge>> = {
-  "notch-calibrate": {
-    // Block (high shelf) E4 → pocket (low shelf) A4.
-    pitches: ["E4", "A4"],
-    label: "Ascending 4th",
-    // Pedagogy payout for a fourth (1+4), not E=3+A=6.
-    payout: 5,
-  },
-  "stairs-anach": {
-    pitches: ["C4", "E4", "G4"],
-    label: "Arpeggio",
-    payout: 9,
-  },
-  "zig-1": {
-    pitches: ["C4", "E4", "A4"],
-    label: "Contour",
-    payout: 10,
-  },
-};
-
-/** Beats that heal on first route clear and host an interval challenge. */
-export const INTERVAL_BEATS: readonly BeatId[] = [
-  "notch-calibrate",
-  "stairs-anach",
-  "zig-1",
-];
-
 export function emptyRouteTonation(): RouteTonation {
-  return { value: 0, earnedBeatIds: [] };
+  return { value: 0, earnedLevelIds: [] };
 }
 
 export function emptyAttempt(): IntervalAttempt {
@@ -90,32 +63,19 @@ export function degreeValue(pitch: PitchName): number {
   return DEGREE[pitch] ?? 0;
 }
 
-export function challengeFor(beatId: BeatId): IntervalChallenge | null {
-  return CHALLENGES[beatId] ?? null;
-}
-
 export function clampTonation(value: number): number {
   return Math.max(0, Math.min(TONATION_CAP, Math.floor(value)));
 }
 
 /**
- * HUD pair for the current step of the challenge.
- * Notch: full pair. Multi-note: progressive next two pitches.
+ * HUD pitches for a challenge: every required pitch, in collect order, so the
+ * player always sees the whole interval. Null when there is nothing to chain.
  */
-export function intervalHudPair(
+export function intervalHudPitches(
   challenge: IntervalChallenge,
-  attempt: IntervalAttempt,
-): readonly [PitchName, PitchName] | null {
+): readonly PitchName[] | null {
   const { pitches } = challenge;
-  if (pitches.length < 2) return null;
-  if (attempt.failed || attempt.succeeded) {
-    return [pitches[0]!, pitches[1]!];
-  }
-  const i = attempt.collected.length;
-  if (i >= pitches.length - 1) {
-    return [pitches[pitches.length - 2]!, pitches[pitches.length - 1]!];
-  }
-  return [pitches[i]!, pitches[i + 1]!];
+  return pitches.length < 2 ? null : pitches;
 }
 
 /**
@@ -157,16 +117,16 @@ export function applyCollect(
   return { kind: "progress", attempt: progress };
 }
 
-/** Bank payout once per beat; clamps to TONATION_CAP. */
+/** Bank payout once per level; clamps to TONATION_CAP. */
 export function awardIfNew(
   route: RouteTonation,
-  beatId: BeatId,
+  levelId: string,
   payout: number,
 ): RouteTonation {
-  if (route.earnedBeatIds.includes(beatId)) return route;
+  if (route.earnedLevelIds.includes(levelId)) return route;
   return {
     value: clampTonation(route.value + payout),
-    earnedBeatIds: [...route.earnedBeatIds, beatId],
+    earnedLevelIds: [...route.earnedLevelIds, levelId],
   };
 }
 

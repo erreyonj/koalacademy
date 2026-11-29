@@ -1,21 +1,22 @@
 import { memo } from "react";
 import { seeded } from "../modules/rand";
+import { regionData } from "../modules/regions";
 import {
+  isLandscapeRegion,
+  landscapeCameraFrame,
   svgViewFor,
-  zigCameraFrame,
   type RegionId,
   type SvgViewSize,
 } from "../modules/sim";
-import flecks from "../assets/notehead-black-star-flecks.png";
-import haze from "../assets/notehead-haze-30-opacity.png";
-import photo from "../assets/notehead-space-bg-seamless.png";
+import flecks from "../assets/art/notehead-black-star-flecks.png";
+import haze from "../assets/art/notehead-haze-30-opacity.png";
 
-const SEEDS: Record<RegionId, number> = {
-  launch: 0x11,
-  stairs: 0x23,
-  notch: 0x37,
-  zig: 0x5a,
-};
+/** The sky of the bare "launch" pseudo-region; route levels seed theirs from the level id. */
+const LAUNCH_SEED = 0x11;
+
+function seedFor(regionId: RegionId): number {
+  return regionData(regionId)?.skySeed ?? LAUNCH_SEED;
+}
 
 const TINTS = ["#ffffff", "#d6e6ff", "#a9c9f5"] as const;
 
@@ -45,12 +46,14 @@ interface SkyField {
 }
 
 function frameFor(regionId: RegionId): SvgViewSize {
-  return regionId === "zig" ? zigCameraFrame().view : svgViewFor(regionId);
+  return isLandscapeRegion(regionId)
+    ? landscapeCameraFrame().view
+    : svgViewFor(regionId);
 }
 
 function buildSky(regionId: RegionId): SkyField {
   const { w: W, h: H } = frameFor(regionId);
-  const rand = seeded(SEEDS[regionId]);
+  const rand = seeded(seedFor(regionId));
 
   // Clouds follow one slanted lane across the frame, like the photo's band.
   const lane = {
@@ -116,8 +119,7 @@ function glintPath(r: number): string {
 }
 
 /**
- * Drawn star field over a dim seamless space plate that crawls on +x.
- * Memoized because the view re-renders every frame.
+ * The drawn star field, haze and clouds. The video sky sits under this SVG as an HTML layer (`SceneBackdrop`). Memoized because the view re-renders every frame.
  */
 export const Sky = memo(function Sky({ regionId }: { regionId: RegionId }) {
   const field = skyFor(regionId);
@@ -125,10 +127,6 @@ export const Sky = memo(function Sky({ regionId }: { regionId: RegionId }) {
   return (
     <g className="notehead-sky" pointerEvents="none">
       <defs>
-        <linearGradient id={`nh-sky-base-${regionId}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" className="notehead-sky-top" />
-          <stop offset="1" className="notehead-sky-bottom" />
-        </linearGradient>
         <radialGradient id={`nh-sky-cloud-${regionId}`}>
           <stop offset="0" className="notehead-sky-cloud" stopOpacity="0.5" />
           <stop offset="0.6" className="notehead-sky-cloud" stopOpacity="0.16" />
@@ -144,35 +142,7 @@ export const Sky = memo(function Sky({ regionId }: { regionId: RegionId }) {
           <stop offset="0" className="notehead-sky-wash" stopOpacity="0.3" />
           <stop offset="1" className="notehead-sky-wash" stopOpacity="0" />
         </radialGradient>
-        <clipPath id={`nh-sky-clip-${regionId}`}>
-          <rect width={W} height={H} />
-        </clipPath>
       </defs>
-      <rect width={W} height={H} fill={`url(#nh-sky-base-${regionId})`} />
-      {/* Seamless tile strip: translate one width, loop — no crossfade needed. */}
-      <g clipPath={`url(#nh-sky-clip-${regionId})`}>
-        <g
-          className="notehead-sky-drift"
-          style={{ ["--nh-sky-w" as string]: `${W}` }}
-        >
-          <image
-            href={photo.src}
-            x={0}
-            width={W}
-            height={H}
-            opacity={0.3}
-            preserveAspectRatio="xMidYMid slice"
-          />
-          <image
-            href={photo.src}
-            x={W}
-            width={W}
-            height={H}
-            opacity={0.3}
-            preserveAspectRatio="xMidYMid slice"
-          />
-        </g>
-      </g>
       {[
         { src: haze.src, opacity: 0.1 },
         { src: flecks.src, opacity: 0.5 },

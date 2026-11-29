@@ -2,7 +2,6 @@
  * Captain monologue (CM) and game interrupt (GI) copy.
  * Draft source: story-content.md — this module is what the game reads.
  */
-import type { BeatId } from "./progress";
 
 export type InterruptKind = "cm" | "gi";
 
@@ -13,8 +12,9 @@ export type StoryEventId =
   | "notch-calibrate-first-warp"
   | "notch-calibrate-hull-hit"
   | "notch-calibrate-hull-breach"
-  | "notch-calibrate-exit"
-  | "launch-tail-enter";
+  | "tonation-first"
+  | "zig-perspective-enter"
+  | "8thTail1-enter";
 
 /** Optional one-shot SFX when a CM/GI line begins. */
 export type StoryLineSfx = "anach-repair";
@@ -27,7 +27,7 @@ export interface StoryInterrupt {
   /** Parallel to `lines` — play when that line index starts. */
   lineSfx?: readonly (StoryLineSfx | null)[];
   /** Optional HUD accent while this interrupt is on screen. */
-  accent?: "hull";
+  accent?: "hull" | "tonation";
 }
 
 const CAPTAIN = "Captain LittleCastle";
@@ -39,7 +39,7 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       kind: "cm",
       speaker: CAPTAIN,
       lines: [
-        "Darn it!... This planet had a huge Borealis reading, but that landing scattered every one of the ship's Note-Tails...",
+        "Darn it!... This planet has huge raw Borealis readings, but that landing scattered every one of the ship's Note-Tails...",
         "Wait a minute... there's almost no Tonal Force on this planet either!! The ship will need to be recalibrated. At least the Frequency Band is still working...",
       ],
     },
@@ -98,16 +98,29 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       ],
     },
   ],
-  "notch-calibrate-exit": [
+  "tonation-first": [
     {
       kind: "gi",
       speaker: SYSTEM,
+      accent: "tonation",
       lines: [
-        "Collecting Borealis orbs repairs the ship's tonal calibration so you can repair the Note-Tails and gain new abilities!",
+        "Tonation is the ship's internal energy source.",
+        "Collecting Borealis orbs in the correct interval order calibrates Tonation for the ship.",
+        "In this route it's gathered by a specific interval group.",
+        "Other routes may have other requirements.",
       ],
     },
   ],
-  "launch-tail-enter": [
+  "zig-perspective-enter": [
+    {
+      kind: "cm",
+      speaker: CAPTAIN,
+      lines: [
+        "Uh-oh... gravitational readings are completely out of whack. No telling what anomalies may occur here...",
+      ],
+    },
+  ],
+  "8thTail1-enter": [
     {
       kind: "cm",
       speaker: CAPTAIN,
@@ -124,16 +137,24 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
   ],
 };
 
+/**
+ * Whether a level's pending enter story may open. Normally it waits for the
+ * arrival to finish (ship seated, idle). A `mustCatch` Enter point may never
+ * seat on its own, so its story opens while the ship is still in flight.
+ */
+export function enterStoryReady(opts: {
+  pending: boolean;
+  phase: string;
+  seated: boolean;
+  mustCatch: boolean;
+}): boolean {
+  if (!opts.pending) return false;
+  if (opts.phase === "idle" && opts.seated) return true;
+  return opts.mustCatch && opts.phase === "flight";
+}
+
 export function interruptsForEvent(
   id: StoryEventId,
 ): readonly StoryInterrupt[] {
   return EVENTS[id] ?? [];
-}
-
-/** Story events to queue when entering a beat (debug jump included). */
-export function enterEventsForBeat(id: BeatId): readonly StoryEventId[] {
-  if (id === "launch-teach") return ["launch-enter"];
-  if (id === "notch-calibrate") return ["notch-calibrate-enter"];
-  if (id === "launch-tail") return ["launch-tail-enter"];
-  return [];
 }

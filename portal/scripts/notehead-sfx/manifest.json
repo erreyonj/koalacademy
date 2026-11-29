@@ -1,0 +1,445 @@
+{
+  "stylePrefix": "Minimalist, therapeutic sci-fi sound effect in D major: glassy sine and bell tones, airy soft pad, soft attack, gentle reverb, clean and quiet. No distortion, no harsh noise, no alarm, no explosion, no voice.",
+  "defaults": {
+    "takes": 2,
+    "promptInfluence": 0.6,
+    "silenceFloorDb": -50,
+    "fadeMs": 40,
+    "peakDb": -6,
+    "loopCrossfadeSec": 0.3
+  },
+  "calibration": {
+    "note": "Stock measured with ffmpeg ebur128. Game gains: caution 0.12, landing 0.22, reboot 0.25, warp 0.2, type tick 0.16. Effective stock level lands near -30 LUFS, so new cues are peak-normalized per class and the cue sheet records measured LUFS plus a suggested wiring gain.",
+    "stock": {
+      "MO_SV1_fx_caution": { "lufs": -13.2, "peakDb": -1.0, "gain": 0.12 },
+      "RU_TF_fx_reboot": { "lufs": -19.6, "peakDb": -1.0, "gain": 0.25 },
+      "RU_TF_synth_ui_brighten_Dmaj": { "lufs": -13.1, "peakDb": -1.0 },
+      "RU_TF_synth_ui_pulse": { "lufs": -24.7, "peakDb": -1.0 },
+      "ship-landing-1": { "lufs": -70, "peakDb": -19.2, "gain": 0.22 },
+      "anach-warp-sound-loopable": { "lufs": -37.8, "peakDb": -28.8, "gain": 0.2 },
+      "ESM_glitch_5": { "lufs": -22.3, "peakDb": -3.2, "gain": 0.16 },
+      "ESM_glitch_27": { "lufs": -32.6, "peakDb": -18.4, "gain": 0.16 }
+    },
+    "targetEffectiveLufs": -30
+  },
+  "cues": [
+    {
+      "id": "ui-hover",
+      "category": "menu",
+      "duration": 0.5,
+      "trimMs": 70,
+      "fadeMs": 25,
+      "peakDb": -9,
+      "prompt": "A tiny soft glass tick, a single quiet tap, very short.",
+      "moment": "Difficulty card hover or focus",
+      "stock": "RU_TF_synth_ui_menu_Dmaj"
+    },
+    {
+      "id": "ui-select",
+      "category": "menu",
+      "duration": 0.8,
+      "prompt": "A soft rising two-note glass chime, gentle and warm, a small confirmation.",
+      "moment": "Difficulty card selected",
+      "stock": "RU_TF_synth_ui_menu_Dmaj"
+    },
+    {
+      "id": "ui-carousel",
+      "category": "menu",
+      "duration": 0.5,
+      "trimMs": 150,
+      "fadeMs": 40,
+      "peakDb": -9,
+      "prompt": "A quick airy page-turn blip, a soft breathy sine flick, very short.",
+      "moment": "Rules carousel arrows",
+      "stock": null
+    },
+    {
+      "id": "ui-back",
+      "category": "menu",
+      "duration": 0.6,
+      "peakDb": -7,
+      "prompt": "A single soft descending bell note, gentle and brief, a quiet step back.",
+      "moment": "Rules back button on the phone start screen",
+      "stock": null
+    },
+    {
+      "id": "ui-launch",
+      "category": "menu",
+      "duration": 1.8,
+      "fadeMs": 120,
+      "peakDb": -4,
+      "prompt": "A gentle engine awakening: a low warm hum swelling into a rising harmonic shimmer, hopeful, ready to launch.",
+      "moment": "Launch button pressed",
+      "stock": "RU_TF_synth_ui_brighten_Dmaj"
+    },
+    {
+      "id": "gi-open",
+      "category": "menu",
+      "duration": 0.7,
+      "prompt": "A soft holographic panel opening, an airy glass shimmer rising slightly.",
+      "moment": "Game interrupt tip fades in",
+      "stock": null
+    },
+    {
+      "id": "gi-close",
+      "category": "menu",
+      "duration": 0.6,
+      "prompt": "A soft holographic panel closing, an airy glass shimmer falling slightly.",
+      "moment": "Game interrupt tip fades out",
+      "stock": null
+    },
+    {
+      "id": "cm-tick-a",
+      "category": "menu",
+      "takes": 1,
+      "duration": 0.5,
+      "trimMs": 60,
+      "fadeMs": 20,
+      "peakDb": -12,
+      "prompt": "A micro glass tick, a tiny soft digital tap, pitched high, extremely short.",
+      "moment": "CM typewriter character (variant a, high)",
+      "stock": "ESM glitch textures"
+    },
+    {
+      "id": "cm-tick-b",
+      "category": "menu",
+      "takes": 1,
+      "duration": 0.5,
+      "trimMs": 60,
+      "fadeMs": 20,
+      "peakDb": -12,
+      "prompt": "A micro glass tick, a tiny soft digital tap, pitched mid, extremely short.",
+      "moment": "CM typewriter character (variant b, mid)",
+      "stock": "ESM glitch textures"
+    },
+    {
+      "id": "cm-tick-c",
+      "category": "menu",
+      "takes": 1,
+      "duration": 0.5,
+      "trimMs": 60,
+      "fadeMs": 20,
+      "peakDb": -12,
+      "prompt": "A micro glass tick, a tiny soft digital tap with a faint low click, extremely short.",
+      "moment": "CM typewriter character (variant c, low)",
+      "stock": "ESM glitch textures"
+    },
+    {
+      "id": "ui-idle-ping",
+      "category": "menu",
+      "duration": 1.0,
+      "peakDb": -8,
+      "prompt": "A quiet sonar-like blip with a soft glassy tail, distant and calm.",
+      "moment": "Idle HUD attract flash",
+      "stock": "ESM_Sci-fi_Device_or_Item_Noise_5"
+    },
+
+    {
+      "id": "hull-hit",
+      "category": "hull",
+      "duration": 1.0,
+      "fadeMs": 80,
+      "peakDb": -3,
+      "prompt": "A muffled low thump with a brief glassy crack and a short descending tone, a felt impact on a hull, soft, not violent.",
+      "moment": "Hull HP lost",
+      "stock": "MO_SV1_fx_caution"
+    },
+    {
+      "id": "hull-hit-hard",
+      "category": "hull",
+      "duration": 1.4,
+      "fadeMs": 120,
+      "peakDb": -3,
+      "prompt": "A deep muffled low thump with a longer glassy crack and a slow descending tone with a soft decay, a heavy impact felt through a hull, not violent.",
+      "moment": "Final or heavy hull hit",
+      "stock": "MO_SV1_fx_caution"
+    },
+    {
+      "id": "hull-low-loop",
+      "category": "hull",
+      "duration": 4.0,
+      "loop": true,
+      "peakDb": -14,
+      "prompt": "A slow soft low pulse like a calm distant heartbeat in a quiet hull, steady, a warm sub tone.",
+      "moment": "Low hull warning (1 to 2 HP left)",
+      "stock": null
+    },
+    {
+      "id": "hull-bump",
+      "category": "hull",
+      "duration": 0.5,
+      "peakDb": -8,
+      "prompt": "A soft muted bounce against an energy barrier, a gentle rubbery glass thud.",
+      "moment": "Exit barrier bounce, no damage",
+      "stock": "ship-landing-1"
+    },
+    {
+      "id": "hull-heal",
+      "category": "hull",
+      "duration": 1.5,
+      "prompt": "A warm ascending shimmer of glass tones, gentle repair, hull restored, soothing.",
+      "moment": "Hull +1 (Borealis or exit heal on Hard)",
+      "stock": null
+    },
+    {
+      "id": "hull-heal-big",
+      "category": "hull",
+      "duration": 2.2,
+      "fadeMs": 100,
+      "prompt": "A fuller warm ascending shimmer of glass and bell tones blooming outward, soothing repair, hull fully restored.",
+      "moment": "Level-clear heal +3",
+      "stock": null
+    },
+
+    {
+      "id": "tonation-gain-small",
+      "category": "tonation",
+      "duration": 1.6,
+      "prompt": "A rising harmonic bloom of glassy bell tones that resolves upward, energy gathering softly.",
+      "moment": "Tonation payout +5",
+      "stock": null
+    },
+    {
+      "id": "tonation-gain-mid",
+      "category": "tonation",
+      "duration": 2.2,
+      "fadeMs": 100,
+      "prompt": "A fuller rising harmonic bloom of glass bells and airy pad, energy gathering and resolving upward with warmth.",
+      "moment": "Tonation payouts +9 and +10",
+      "stock": null
+    },
+    {
+      "id": "tonation-gain-full",
+      "category": "tonation",
+      "duration": 3.0,
+      "fadeMs": 150,
+      "peakDb": -4,
+      "prompt": "A wide glowing swell of harmonics and airy pad blooming to a bright resolved chord, energy fully charged, serene.",
+      "moment": "Tonation bank reaches cap or the Tail gate",
+      "stock": null
+    },
+    {
+      "id": "tonation-fail",
+      "category": "tonation",
+      "duration": 0.9,
+      "peakDb": -8,
+      "prompt": "A soft detuned sigh, a gentle descending glass tone that fades, a calm not-quite, not harsh.",
+      "moment": "Wrong-order Borealis collect",
+      "stock": null
+    },
+    {
+      "id": "interval-lock",
+      "category": "tonation",
+      "duration": 1.5,
+      "prompt": "A soft resolving glow, two glass tones settling into a perfect fifth, a gentle lock-in.",
+      "moment": "Exit band planted after a correct interval",
+      "stock": null
+    },
+
+    {
+      "id": "borealis-collect",
+      "category": "items",
+      "duration": 1.0,
+      "prompt": "A bright glassy sparkle bloom, a soft shimmering orb absorbed, unpitched airy sparkle with a gentle tail.",
+      "moment": "Borealis gathered (layer under the pitched sine)",
+      "stock": null
+    },
+    {
+      "id": "borealis-near",
+      "category": "items",
+      "duration": 2.0,
+      "loop": true,
+      "peakDb": -16,
+      "prompt": "A faint, slow aurora shimmer, airy glass pad with gentle motion, very quiet and calm.",
+      "moment": "Active Borealis in magnet range",
+      "stock": null
+    },
+    {
+      "id": "notetail-collect",
+      "category": "items",
+      "duration": 3.5,
+      "fadeMs": 200,
+      "peakDb": -4,
+      "prompt": "An ascending arpeggio of warm bells in D major with a soft swelling pad, a minimal triumphant restoration, serene.",
+      "moment": "Eighth Note-Tail recovered",
+      "stock": null
+    },
+    {
+      "id": "anach-reboot",
+      "category": "items",
+      "duration": 2.5,
+      "fadeMs": 120,
+      "peakDb": -4,
+      "prompt": "A soft systems power-up: a low hum rising with gentle digital relays, resolving to a calm steady tone.",
+      "moment": "Anachrometer repaired",
+      "stock": "RU_TF_fx_reboot"
+    },
+    {
+      "id": "level-depart",
+      "category": "items",
+      "duration": 1.2,
+      "prompt": "An airy gentle whoosh upward with a sparkling tail, leaving a place, soft.",
+      "moment": "Forward exit celebrate",
+      "stock": null
+    },
+    {
+      "id": "level-arrive",
+      "category": "items",
+      "duration": 1.2,
+      "prompt": "A soft airy settle, a gentle descending whoosh landing into quiet, a calm arrival.",
+      "moment": "Reverse fall-in arrival",
+      "stock": null
+    },
+    {
+      "id": "route-complete",
+      "category": "items",
+      "duration": 3.0,
+      "fadeMs": 200,
+      "peakDb": -4,
+      "prompt": "A warm resolving chord swell of glass pads and bells, serene completion, long soft tail.",
+      "moment": "Route ends",
+      "stock": null
+    },
+
+    {
+      "id": "ship-breach",
+      "category": "ship",
+      "duration": 1.8,
+      "fadeMs": 150,
+      "peakDb": -3,
+      "prompt": "A glass hull fragmenting into shards with a low sub collapse and a long reverb tail, a strong sharp initial crack, sad and soft, not an explosion.",
+      "moment": "Hull breach shatter (about 880 ms burst)",
+      "stock": null
+    },
+    {
+      "id": "ship-respawn",
+      "category": "ship",
+      "duration": 2.5,
+      "fadeMs": 150,
+      "peakDb": -5,
+      "prompt": "A reverse swell of tiny particles converging, a ship reforming, ending in a soft resolving chime, hopeful.",
+      "moment": "Level restart after breach",
+      "stock": null
+    },
+
+    {
+      "id": "anach-engage",
+      "category": "flight",
+      "duration": 0.7,
+      "peakDb": -6,
+      "prompt": "A time-slowing descending whoosh settling into a low ethereal hum.",
+      "moment": "Anachrometer press (engage)",
+      "stock": "anach-warp-sound-loopable (attack)"
+    },
+    {
+      "id": "anach-hum",
+      "category": "flight",
+      "duration": 6.0,
+      "loop": true,
+      "peakDb": -14,
+      "prompt": "A sustained ethereal low-mid hum, steady, airy, calm, no pings, no beats, seamless.",
+      "moment": "Anachrometer warp held",
+      "stock": "anach-warp-sound-loopable (loop)"
+    },
+    {
+      "id": "anach-ping",
+      "category": "flight",
+      "duration": 0.5,
+      "fadeMs": 80,
+      "peakDb": -8,
+      "prompt": "A single soft sonar ping, clean glass, a gentle tail.",
+      "moment": "Per hull pulse during warp (period 1.15 s)",
+      "stock": null
+    },
+    {
+      "id": "anach-release",
+      "category": "flight",
+      "duration": 0.6,
+      "prompt": "A soft spring-back whoosh, time resuming, brief rising air.",
+      "moment": "Anachrometer release",
+      "stock": null
+    },
+    {
+      "id": "band-release",
+      "category": "flight",
+      "duration": 1.0,
+      "prompt": "A soft elastic band release launching upward, a gentle rising whoosh with a glassy pluck.",
+      "moment": "Frequency Band shot released",
+      "stock": null
+    },
+    {
+      "id": "band-break",
+      "category": "flight",
+      "duration": 2.0,
+      "fadeMs": 120,
+      "peakDb": -3,
+      "prompt": "A glassy band snapping apart into shards, followed by a low soft dropping tone.",
+      "moment": "Launch break-through",
+      "stock": null
+    },
+    {
+      "id": "land-band",
+      "category": "flight",
+      "duration": 0.5,
+      "peakDb": -8,
+      "prompt": "A gentle soft seat on an energy band, a quiet glass thud with a tiny shimmer.",
+      "moment": "Soft landing on a Frequency Band",
+      "stock": "ship-landing-1"
+    },
+    {
+      "id": "land-step",
+      "category": "flight",
+      "duration": 0.5,
+      "peakDb": -8,
+      "prompt": "A softly muted contact on stone, a gentle low thud, brief, no impact.",
+      "moment": "Soft contact with step or block, no damage",
+      "stock": "ship-landing-1"
+    },
+    {
+      "id": "aim-tick-a",
+      "category": "flight",
+      "takes": 1,
+      "duration": 0.5,
+      "trimMs": 40,
+      "fadeMs": 15,
+      "peakDb": -12,
+      "prompt": "A tiny descending pluck, a soft high sine tick, very short.",
+      "moment": "Aim pull tick (variant a)",
+      "stock": "synth aim click"
+    },
+    {
+      "id": "aim-tick-b",
+      "category": "flight",
+      "takes": 1,
+      "duration": 0.5,
+      "trimMs": 40,
+      "fadeMs": 15,
+      "peakDb": -12,
+      "prompt": "A tiny descending pluck, a soft mid sine tick, very short.",
+      "moment": "Aim pull tick (variant b)",
+      "stock": "synth aim click"
+    },
+    {
+      "id": "aim-tick-c",
+      "category": "flight",
+      "takes": 1,
+      "duration": 0.5,
+      "trimMs": 40,
+      "fadeMs": 15,
+      "peakDb": -12,
+      "prompt": "A tiny descending pluck, a soft low sine tick, very short.",
+      "moment": "Aim pull tick (variant c)",
+      "stock": "synth aim click"
+    },
+    {
+      "id": "planet-air",
+      "category": "flight",
+      "duration": 12.0,
+      "loop": true,
+      "peakDb": -20,
+      "prompt": "A sparse, nearly silent alien planet air bed, faint wind and a distant faint glass resonance, calm, empty, spacious.",
+      "moment": "Optional ambient bed",
+      "stock": null
+    }
+  ]
+}

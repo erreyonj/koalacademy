@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { eventsFor } from "../routes/events";
+import { DEFAULT_ROUTE_ID } from "../routes/registry";
 import {
   applyCollect,
   awardIfNew,
-  challengeFor,
   clampTonation,
   emptyAttempt,
   emptyRouteTonation,
-  intervalHudPair,
+  intervalHudPitches,
   noteTailGateOk,
   tailHullRequired,
   tailTonationRequired,
@@ -14,11 +15,13 @@ import {
   wipeTonation,
 } from "../modules/tonation";
 
+const challengeFor = (levelId: string) => eventsFor(DEFAULT_ROUTE_ID, levelId).tonation;
+
 describe("Tonation", () => {
-  it("defines Notch / Stairs / Zig payouts that sum to the cap", () => {
-    const notch = challengeFor("notch-calibrate")!;
-    const stairs = challengeFor("stairs-anach")!;
-    const zig = challengeFor("zig-1")!;
+  it("defines notch / stairs / zig payouts that sum to the cap", () => {
+    const notch = challengeFor("notch")!;
+    const stairs = challengeFor("stairs")!;
+    const zig = challengeFor("zig")!;
     expect(notch.pitches).toEqual(["E4", "A4"]);
     expect(notch.payout).toBe(5);
     expect(stairs.payout).toBe(9);
@@ -26,18 +29,18 @@ describe("Tonation", () => {
     expect(notch.payout + stairs.payout + zig.payout).toBe(TONATION_CAP);
   });
 
-  it("awards once per beat and clamps to the cap", () => {
-    const challenge = challengeFor("notch-calibrate")!;
+  it("awards once per level and clamps to the cap", () => {
+    const challenge = challengeFor("notch")!;
     let route = emptyRouteTonation();
-    route = awardIfNew(route, "notch-calibrate", challenge.payout);
+    route = awardIfNew(route, "notch", challenge.payout);
     expect(route.value).toBe(5);
-    route = awardIfNew(route, "notch-calibrate", challenge.payout);
+    route = awardIfNew(route, "notch", challenge.payout);
     expect(route.value).toBe(5);
     expect(clampTonation(99)).toBe(TONATION_CAP);
   });
 
   it("progresses, succeeds, and fails interval attempts", () => {
-    const challenge = challengeFor("notch-calibrate")!;
+    const challenge = challengeFor("notch")!;
     const mid = applyCollect(challenge, emptyAttempt(), "E4");
     expect(mid.kind).toBe("progress");
     const win = applyCollect(challenge, mid.attempt, "A4");
@@ -48,11 +51,17 @@ describe("Tonation", () => {
     expect(fail.attempt.failed).toBe(true);
   });
 
-  it("shows progressive HUD pairs for multi-note challenges", () => {
-    const stairs = challengeFor("stairs-anach")!;
-    expect(intervalHudPair(stairs, emptyAttempt())).toEqual(["C4", "E4"]);
-    const afterC = applyCollect(stairs, emptyAttempt(), "C4").attempt;
-    expect(intervalHudPair(stairs, afterC)).toEqual(["E4", "G4"]);
+  it("shows every requested pitch in the HUD, whatever the attempt state", () => {
+    const stairs = challengeFor("stairs")!;
+    expect(intervalHudPitches(stairs)).toEqual(["C4", "E4", "G4"]);
+    expect(intervalHudPitches(challengeFor("notch")!)).toEqual(["E4", "A4"]);
+    expect(intervalHudPitches({ pitches: ["C4"], label: "One", payout: 1 })).toBeNull();
+  });
+
+  it("hosts no interval on the levels in between", () => {
+    expect(challengeFor("landing")).toBeUndefined();
+    expect(challengeFor("8thTail")).toBeUndefined();
+    expect(challengeFor("nowhere")).toBeUndefined();
   });
 
   it("gates the eighth Note-Tail by difficulty", () => {
@@ -72,7 +81,7 @@ describe("Tonation", () => {
   });
 
   it("wipes the bank for Hard breach", () => {
-    let route = awardIfNew(emptyRouteTonation(), "stairs-anach", 9);
+    let route = awardIfNew(emptyRouteTonation(), "stairs", 9);
     expect(route.value).toBe(9);
     route = wipeTonation();
     expect(route).toEqual(emptyRouteTonation());

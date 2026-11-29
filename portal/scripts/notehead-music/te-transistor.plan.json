@@ -1,0 +1,9 @@
+{
+  "title": "te-transistor",
+  "model": "eleven_music_v2",
+  "durationSeconds": 180,
+  "instrumental": true,
+  "lyricsType": "instrumental",
+  "note": "The Music API on the free-tier ELEVENLABS_API_KEY returns 402 paid_plan_required. This take was generated in ElevenLabs Creative Studio (music_v2), then converted to 24-bit 48 kHz stereo WAV to match notehead-etheral-vibe.wav. Not wired into THEME_SRC.",
+  "prompt": "Instrumental titled te-transistor. Sparse sanitary electronic ambient in D major, dry mix, almost no reverb. Analog synth leads with slow R&B portamento glides that stay technical and precise. Pads make miniature swells then cut to extended low hums, like an electron gaining speed then making a sharp turn on a transistor. Slow tempo, lots of silence as space. No drums, no percussion, no vocals."
+}

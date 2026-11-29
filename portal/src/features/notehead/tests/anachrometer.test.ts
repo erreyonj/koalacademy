@@ -19,6 +19,10 @@ import {
   step,
 } from "../modules/sim";
 import { applyWarp, liveLedges } from "../modules/progress";
+import { getRoute } from "../routes/registry";
+
+// Registers the tutorial route's levels with the sim.
+getRoute();
 
 describe("Anachrometer mid-flight pull", () => {
   it("can warp only while airborne with Anachrometer on and no active warp", () => {

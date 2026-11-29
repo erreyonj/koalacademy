@@ -40,57 +40,32 @@
 }
 
 /*
- * Zig art is a rotated portrait frame (360×200). Size the playfield a bit
- * taller than that (360×230) — no terrain changes, just container.
+ * Landscape levels show the 554×308 frame edge to edge (no camera pad). The
+ * stage grows with the window: as wide as the width allows, but never taller
+ * than the viewport once the HUD, hint and music chrome are counted.
+ * --nh-chrome is that chrome's height (HUD row, hint line, music bar, gaps).
  */
-.notehead-page[data-region="zig"] .notehead-stage {
-  width: min(100%, 53.13rem);
+.notehead-page[data-orientation="landscape"] .notehead-stage {
+  --nh-chrome: 10.5rem;
+  --nh-pad: 1.5rem;
+  /* Backed off from the full fit so the canvas is not edge to edge. */
+  --nh-scale: 0.85;
+  width: calc(
+    min(100%, (100svh - var(--nh-chrome)) * 554 / 308 + var(--nh-pad)) * var(--nh-scale)
+  );
   height: auto;
-  max-height: min(100svh, 52rem);
   justify-self: center;
   grid-template-rows: auto auto auto auto;
 }
 
-.notehead-page[data-region="zig"] .notehead-scene-wrap {
-  aspect-ratio: 360 / 306;
+.notehead-page[data-orientation="landscape"] .notehead-scene-wrap {
+  aspect-ratio: 554 / 308;
   width: 100%;
   height: auto;
-  max-height: calc(min(100svh, 52rem) - 8rem);
-}
-
-.notehead-page[data-view="landscape"] {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: stretch;
-  place-items: unset;
-}
-
-.notehead-stage.is-landscape {
-  /* Fill the page under the beat nav — zig canvas should own the playfield. */
-  flex: 1 1 auto;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  max-width: none;
-  max-height: none;
-  padding: 2.75rem 0.75rem 0.65rem;
-  box-sizing: border-box;
 }
 
 .notehead-scene-wrap {
   position: relative;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-
-.notehead-stage.is-landscape .notehead-scene-wrap {
-  min-height: 12rem;
-}
-
-.notehead-stage.is-landscape .notehead-scene,
-.notehead-stage.is-landscape .notehead-scene svg {
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -357,6 +332,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.15rem;
+  white-space: nowrap;
+  flex-shrink: 0;
   text-transform: uppercase;
   font-size: 0.68rem;
 }
@@ -416,6 +393,24 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.notehead-frame-stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.notehead-backdrop-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  contain: layout paint;
+}
+
+.notehead-live-svg {
+  position: relative;
+  z-index: 1;
 }
 
 .notehead-hint {
@@ -481,25 +476,57 @@
 
 /* Sky */
 
-/* Deep-space photo crawl — seamless tile, one view-width per loop. */
-.notehead-sky-drift {
-  animation: notehead-sky-crawl 162s linear infinite;
-  will-change: transform;
+/* Looping sky video. A portrait file plays as shot. Otherwise the landscape master turns 90° clockwise. */
+.notehead-sky-video {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #05080f;
+  pointer-events: none;
 }
 
-@keyframes notehead-sky-crawl {
-  from {
-    transform: translate(0, 0);
-  }
-  to {
-    transform: translate(calc(-1px * var(--nh-sky-w, 200)), 0);
-  }
+.notehead-sky-video video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .notehead-sky-drift {
-    animation: none;
-  }
+.notehead-sky-video[data-turn="cw"] video {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% * var(--nh-sky-h) / var(--nh-sky-w));
+  height: calc(100% * var(--nh-sky-w) / var(--nh-sky-h));
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+/*
+ * The game's video sky is an HTML layer under the backdrop SVG, sized like the
+ * SVG's "meet" content box. (Inside the SVG, WebKit paints the video unscaled and above the rock.)
+ */
+.notehead-sky-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+
+.notehead-sky-frame {
+  width: min(100cqw, calc(100cqh * var(--nh-sky-w) / var(--nh-sky-h)));
+  aspect-ratio: var(--nh-sky-w) / var(--nh-sky-h);
+  overflow: hidden;
+  border-radius: var(--nh-sky-r, 0);
+  background: linear-gradient(to bottom, var(--nh-sky-top), var(--nh-sky-bottom));
+  /* Keeps the video's own layer inside the rounded clip in WebKit. */
+  isolation: isolate;
+  transform: translateZ(0);
 }
 
 .notehead-sky-top {
@@ -532,6 +559,26 @@
   stroke: var(--nh-rock-edge);
   stroke-width: 2.1;
   stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.notehead-terrain-crack {
+  fill: none;
+  stroke: var(--nh-rock-edge);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.notehead-terrain-wedge {
+  fill: var(--nh-rock-edge);
+  stroke: none;
+}
+
+.notehead-terrain-rim {
+  fill: none;
+  stroke: var(--nh-rock-edge);
+  stroke-width: 2.6;
   stroke-linejoin: round;
 }
 
@@ -625,14 +672,6 @@
   animation: notehead-band-flash-core 0.4s ease-out both;
 }
 
-.notehead-band-break-flash-ring {
-  fill: none;
-  stroke: var(--nh-band);
-  stroke-width: 2;
-  opacity: 0;
-  animation: notehead-band-flash-ring 0.5s ease-out both;
-}
-
 @keyframes notehead-band-flash-core {
   0% {
     opacity: 0.95;
@@ -641,17 +680,6 @@
   100% {
     opacity: 0;
     transform: scale(1.8);
-  }
-}
-
-@keyframes notehead-band-flash-ring {
-  0% {
-    opacity: 0.85;
-    transform: scale(0.35);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2.4);
   }
 }
 
@@ -682,7 +710,6 @@
   .notehead-band-break-left,
   .notehead-band-break-right,
   .notehead-band-break-flash-core,
-  .notehead-band-break-flash-ring,
   .notehead-band-break-shard {
     animation: none;
   }
@@ -698,20 +725,12 @@
   }
 
   .notehead-band-break-flash-core,
-  .notehead-band-break-flash-ring,
   .notehead-band-break-shard {
     opacity: 0;
   }
 }
 
 /* Ship */
-
-.notehead-ring {
-  fill: none;
-  stroke: var(--nh-band);
-  stroke-width: 1.2;
-  opacity: 0.35;
-}
 
 /* Level exit — pulsing purple chevron (~20% transparent at peak) */
 .notehead-exit-arrow {
@@ -859,14 +878,6 @@
   animation: notehead-ship-breach-flash 520ms ease-out both;
 }
 
-.notehead-ship-breach-ring {
-  fill: none;
-  stroke: color-mix(in srgb, var(--nh-spark) 70%, var(--nh-band));
-  stroke-width: 1.6;
-  opacity: 0;
-  animation: notehead-ship-breach-ring 700ms ease-out both;
-}
-
 .notehead-ship-breach-core {
   fill: #04060a;
   stroke: color-mix(in srgb, var(--nh-band) 65%, #ffffff);
@@ -898,17 +909,6 @@
   100% {
     opacity: 0;
     transform: scale(2.4);
-  }
-}
-
-@keyframes notehead-ship-breach-ring {
-  0% {
-    opacity: 0.9;
-    transform: scale(0.4);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(3.2);
   }
 }
 
@@ -944,14 +944,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .notehead-ship-breach-flash,
-  .notehead-ship-breach-ring,
   .notehead-ship-breach-core,
   .notehead-ship-breach-shard {
     animation: none;
   }
 
-  .notehead-ship-breach-flash,
-  .notehead-ship-breach-ring {
+  .notehead-ship-breach-flash {
     opacity: 0;
   }
 
@@ -967,18 +965,10 @@
 .notehead-borealis {
   pointer-events: none;
   opacity: 0.95;
-  mix-blend-mode: screen;
-}
-
-.notehead-borealis.is-locked {
-  opacity: 0.28;
-  mix-blend-mode: normal;
-  animation: none;
-  filter: grayscale(0.35);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .notehead-borealis:not(.is-locked) {
+  .notehead-borealis {
     animation: notehead-borealis-pulse 2.4s ease-in-out infinite;
   }
 }
@@ -1242,6 +1232,21 @@
   background: color-mix(in srgb, var(--nh-band) 18%, transparent);
 }
 
+/* Held while the Tonation GI is on screen: the idle-flash look, persistent. */
+.notehead-tonation.is-gi-pulse {
+  color: var(--nh-ink);
+  border-radius: 0.35rem;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nh-band) 50%, transparent);
+  background: color-mix(in srgb, var(--nh-band) 18%, transparent);
+  animation: notehead-idle-flash 0.85s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-tonation.is-gi-pulse {
+    animation: none;
+  }
+}
+
 .notehead-interval-btn[data-idle-flash].is-idle-flash {
   background: color-mix(in srgb, var(--nh-band) 28%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--nh-band) 55%, transparent);
@@ -1265,6 +1270,97 @@
 
 @media (prefers-reduced-motion: reduce) {
   .notehead-page.is-idle-attract [data-idle-flash].is-idle-flash {
+    animation: none;
+  }
+}
+
+/*
+ * "Pull" hints: drag works from anywhere on the page, so say so. Gutter pair
+ * sits beside the frame on every screen but a phone; phones get one hint
+ * centered on that pair's lower line, just off the bottom edge. Faint while
+ * the player is active, then
+ * white and flashing after PULL_HINT_IDLE_MS of no input.
+ * (Phone = the same breakpoint the rest of the game uses.)
+ */
+.notehead-pull-hint {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  color: #ffffff;
+  opacity: 0.25;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: lowercase;
+  white-space: nowrap;
+  transition: opacity 0.6s ease;
+}
+
+.notehead-pull-icon {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+}
+
+.notehead-pull-hint--gutter {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.notehead-pull-hint--gutter.notehead-pull-hint--left {
+  right: calc(100% + 0.4rem);
+}
+
+.notehead-pull-hint--gutter.notehead-pull-hint--right {
+  left: calc(100% + 0.4rem);
+}
+
+.notehead-pull-hint--left .notehead-pull-icon {
+  transform: scaleX(-1);
+}
+
+/* Phones: no gutter. One hint, centered on the lower line the corner pair used. */
+.notehead-pull-hint--center {
+  display: none;
+  top: auto;
+  bottom: 8%;
+  left: 50%;
+  z-index: 2;
+  opacity: 0.18;
+  font-size: 0.62rem;
+  transform: translateX(-50%);
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  .notehead-pull-hint--gutter {
+    display: none;
+  }
+
+  .notehead-pull-hint--center {
+    display: flex;
+  }
+}
+
+@keyframes notehead-pull-flash {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.notehead-page.is-pull-idle .notehead-pull-hint {
+  opacity: 1;
+  animation: notehead-pull-flash 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-page.is-pull-idle .notehead-pull-hint {
     animation: none;
   }
 }

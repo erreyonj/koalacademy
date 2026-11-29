@@ -2,12 +2,12 @@
 
 Captain Monologue (CM) and Game Interrupt (GI). Wired via `modules/story.ts`.
 
-## Launch (`launch-teach`)
+## Launch (the slingshot lesson on `landing`)
 
 ### Enter — CM then GI
 
 - **CM:**
-  1. Darn it!... This planet had a huge Borealis reading, but that landing scattered every one of the ship's Note-Tails...
+  1. Darn it!... This planet has huge raw Borealis readings, but that landing scattered every one of the ship's Note-Tails...
   2. Wait a minute... there's almost no Tonal Force on this planet either!! The ship will need to be recalibrated. At least the Frequency Band is still working...
 - **GI:** Pull the ship against the Frequency Band to launch the ship
 
@@ -15,9 +15,9 @@ Captain Monologue (CM) and Game Interrupt (GI). Wired via `modules/story.ts`.
 
 - **CM:** Hmm. Gotta try a stronger pull!
 
-## Notch crash (`notch-crash`)
+## Crash into `notch`
 
-No story interrupt — scripted fall into Notch.
+No story interrupt: the fall out of `landing`'s floor gap lands on `notch`'s authored Enter pose.
 
 ## Notch calibrate (`notch-calibrate`)
 
@@ -46,12 +46,26 @@ No story interrupt — scripted fall into Notch.
 - **GI:** If there's a breach the Anachrometer resets you to try again.
 - Ship shatter plays first (`breach` phase); hull stays empty (0 HP) through the GI until dismiss, then the beat restarts with a full hull.
 
-### Exit (clear / leave Notch) — GI
+## First Tonation banked (any region) — GI
 
-- **GI:** Collecting Borealis orbs repairs the ship's tonal calibration so you can repair the Note-Tails and gain new abilities!
-- Holds advance to Launch Bridge until dismissed.
+Fires once per run, the first time an interval in pitch order banks Tonation. One card per sentence. Replaces the old Notch exit GI — leaving Notch no longer interrupts.
 
-## Tail (`launch-tail`)
+- **GI:** Tonation is the ship's internal energy source.
+- **GI:** Collecting Borealis orbs in the correct interval order calibrates Tonation for the ship.
+- **GI:** In this route it's gathered by a specific interval group.
+- **GI:** Other routes may have other requirements.
+
+## Perspective (`zig`)
+
+Landscape level whose Enter point is `mustCatch`: the ship leaves an exit before it lands, so the player has to catch it with an Anachrometer warp.
+
+### Enter — CM
+
+Fires as soon as the ship arrives, **while it is still in flight** (it never has to seat first). The ship holds mid-air until the card is dismissed.
+
+- **CM:** Uh-oh... gravitational readings are completely out of whack. No telling what anomalies may occur here...
+
+## Tail (`8thTail`)
 
 Launch terrain + Frequency Band. Floating eighth-note Note-Tail pickup.
 

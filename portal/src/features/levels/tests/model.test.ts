@@ -132,6 +132,38 @@ describe("model", () => {
     expect(serializeLevel(sample())).not.toMatch(/"bands":[^\]]*pitch/);
   });
 
+  it("keeps a known terrain style, drops the default, and rejects an unknown one", () => {
+    const flash = { ...sample(), terrainStyle: "flash" };
+    expect(validateLevel(flash)).toEqual([]);
+    const parsed = parseLevel(JSON.stringify(flash));
+    expect(parsed.ok && parsed.level.terrainStyle).toBe("flash");
+
+    const ink = { ...sample(), terrainStyle: "ink" };
+    expect(validateLevel(ink)).toEqual([]);
+    expect(serializeLevel(ink)).not.toMatch(/terrainStyle/);
+    expect(serializeLevel(sample())).not.toMatch(/terrainStyle/);
+
+    const unknown = { ...sample(), terrainStyle: "nope" };
+    expect(validateLevel(unknown).join("\n")).toMatch(/terrainStyle must be one of ink, flash/);
+  });
+
+  it("keeps a known sky and rejects an unknown one", () => {
+    const withSky = { ...sample(), sky: "motion-1" };
+    expect(validateLevel(withSky)).toEqual([]);
+    const parsed = parseLevel(JSON.stringify(withSky));
+    expect(parsed.ok && parsed.level.sky).toBe("motion-1");
+    expect(validateLevel({ ...sample(), sky: "motion-2" })).toEqual([]);
+
+    const missing = sample();
+    expect(validateLevel(missing)).toEqual([]);
+    const plain = parseLevel(serializeLevel(missing));
+    expect(plain.ok).toBe(true);
+    if (plain.ok) expect(plain.level.sky).toBeUndefined();
+
+    const unknown = { ...sample(), sky: "nope" };
+    expect(validateLevel(unknown).join("\n")).toMatch(/sky must be one of motion-1, motion-2/);
+  });
+
   it("strips unknown keys when parsing", () => {
     const text = JSON.stringify({ ...sample(), stray: true });
     const parsed = parseLevel(text);

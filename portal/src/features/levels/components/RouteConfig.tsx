@@ -1,6 +1,7 @@
 "use client";
 
 import { button, select } from "./fields";
+import { routeFileName } from "../model";
 import { patchExit } from "../model";
 import type { EditorState, EditorStore } from "../store";
 import type { ExitOpening, LevelFile } from "../types";
@@ -60,6 +61,23 @@ export function RouteConfig({ store, state }: { store: EditorStore; state: Edito
 
   return (
     <div className="flex flex-col gap-2" data-testid="route-config">
+      <label className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-zinc-400">Route name</span>
+        <input
+          type="text"
+          className={`${select} w-36 font-mono`}
+          value={state.routeName ?? ""}
+          placeholder={library[0]?.id ?? "route"}
+          data-testid="route-name"
+          aria-label="Route name"
+          spellCheck={false}
+          onChange={(e) => store.dispatch({ type: "setRouteName", name: e.target.value })}
+        />
+      </label>
+      <p className="text-[10px] leading-snug text-zinc-500" data-testid="route-name-file">
+        Exports as {routeFileName(library, state.routeName)} with this as the route id. Separate from level ids.
+        {state.routeName === null && " Unnamed, so it uses the first level's id."}
+      </p>
       <label className="flex items-center justify-between gap-2 text-xs">
         <span className="text-zinc-400">Set Origin</span>
         <select

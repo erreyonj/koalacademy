@@ -4,7 +4,14 @@
  * Tools never mutate the level. They dispatch actions. A drag streams `live`
  * edits and ends with `endEdit`, so each finished gesture is one undo step.
  */
-import { DEFAULT_BOREALIS_PITCH, createLevel, nextId, round2, validateRoute } from "./model";
+import {
+  DEFAULT_BOREALIS_PITCH,
+  cleanRouteName,
+  createLevel,
+  nextId,
+  round2,
+  validateRoute,
+} from "./model";
 import { defaultLayers } from "./geometry";
 import { WORLD_H, WORLD_W } from "../notehead/modules/sim";
 import { maxHp } from "../notehead/modules/health";
@@ -117,6 +124,11 @@ export interface EditorState {
    * list. Shift+P plays from it. Null means the first level in the list.
    */
   originId: string | null;
+  /**
+   * The route's own name: the `id` and file name it exports under. Null is
+   * unnamed (the export falls back to the first level's id).
+   */
+  routeName: string | null;
   past: LevelFile[];
   future: LevelFile[];
   /** Level before the current live gesture began. Null when idle. */
@@ -143,12 +155,13 @@ export type Action =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "load"; level: LevelFile }
-  | { type: "loadRoute"; levels: LevelFile[]; origin?: string }
+  | { type: "loadRoute"; levels: LevelFile[]; origin?: string; name?: string }
   | { type: "selectLevel"; index: number }
   | { type: "moveLevel"; from: number; to: number }
   | { type: "addLevel" }
   | { type: "removeLevel"; index: number }
   | { type: "setOrigin"; id: string | null }
+  | { type: "setRouteName"; name: string | null }
   | { type: "setTool"; tool: ToolId }
   | { type: "select"; selection: Selection | null }
   | { type: "draft"; draft: TerrainDraft | null }
@@ -200,6 +213,7 @@ export function createState(level: LevelFile = createLevel()): EditorState {
     library: [level],
     activeIndex: 0,
     originId: null,
+    routeName: null,
     past: [],
     future: [],
     base: null,
@@ -435,11 +449,15 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       };
     }
     case "load":
-      return { ...openLevel(state, [action.level], 0), originId: null };
+      return { ...openLevel(state, [action.level], 0), originId: null, routeName: null };
     case "loadRoute": {
       if (action.levels.length === 0) return state;
       if (validateRoute(action.levels, action.origin).errors.length > 0) return state;
-      return { ...openLevel(state, action.levels, 0), originId: action.origin ?? null };
+      return {
+        ...openLevel(state, action.levels, 0),
+        originId: action.origin ?? null,
+        routeName: cleanRouteName(action.name ?? ""),
+      };
     }
     case "selectLevel": {
       if (state.base || state.gesture) return state;
@@ -478,6 +496,10 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       if (action.id !== null && !state.library.some((l) => l.id === action.id)) return state;
       if (action.id === state.originId) return state;
       return { ...state, originId: action.id };
+    }
+    case "setRouteName": {
+      const routeName = cleanRouteName(action.name ?? "");
+      return routeName === state.routeName ? state : { ...state, routeName };
     }
     case "setTool":
       return { ...state, tool: action.tool };

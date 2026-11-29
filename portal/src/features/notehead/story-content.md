@@ -2,7 +2,7 @@
 
 Captain Monologue (CM) and Game Interrupt (GI). Wired via `modules/story.ts`.
 
-## Launch (the slingshot lesson on `landing1`)
+## Launch (the slingshot lesson on `landing`)
 
 ### Enter — CM then GI
 
@@ -15,9 +15,9 @@ Captain Monologue (CM) and Game Interrupt (GI). Wired via `modules/story.ts`.
 
 - **CM:** Hmm. Gotta try a stronger pull!
 
-## Crash into `notch1`
+## Crash into `notch`
 
-No story interrupt: the fall out of `landing1`'s floor gap lands on `notch1`'s authored Enter pose.
+No story interrupt: the fall out of `landing`'s floor gap lands on `notch`'s authored Enter pose.
 
 ## Notch calibrate (`notch-calibrate`)
 
@@ -55,7 +55,7 @@ Fires once per run, the first time an interval in pitch order banks Tonation. On
 - **GI:** In this route it's gathered by a specific interval group.
 - **GI:** Other routes may have other requirements.
 
-## Perspective (`zig1perspective`)
+## Perspective (`zig`)
 
 Landscape level whose Enter point is `mustCatch`: the ship leaves an exit before it lands, so the player has to catch it with an Anachrometer warp.
 
@@ -65,7 +65,7 @@ Fires as soon as the ship arrives, **while it is still in flight** (it never has
 
 - **CM:** Uh-oh... gravitational readings are completely out of whack. No telling what anomalies may occur here...
 
-## Tail (`8thTail1`)
+## Tail (`8thTail`)
 
 Launch terrain + Frequency Band. Floating eighth-note Note-Tail pickup.
 

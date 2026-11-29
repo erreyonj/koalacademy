@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "id": "stairs1",
+  "id": "stairs",
   "view": "portrait",
   "terrain": [
     {
@@ -107,7 +107,7 @@
       "x1": 900,
       "y0": 924.44,
       "y1": 1546.67,
-      "to": "zig1"
+      "to": "zig"
     },
     {
       "id": "exit-2",
@@ -116,7 +116,7 @@
       "x1": 126,
       "y0": 0,
       "y1": 0,
-      "to": "landing1"
+      "to": "landing"
     }
   ]
 }

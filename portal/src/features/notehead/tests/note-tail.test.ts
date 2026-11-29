@@ -6,22 +6,22 @@ import {
 } from "../modules/note-tail";
 import { COLLECT_RADIUS, MAGNET_RANGE } from "../modules/borealis";
 import { eventsFor } from "../routes/events";
-import { getRoute } from "../routes/registry";
+import { DEFAULT_ROUTE_ID, getRoute } from "../routes/registry";
 
-const spot = eventsFor("notch1", "8thTail1").noteTail!;
+const spot = eventsFor(DEFAULT_ROUTE_ID, "8thTail").noteTail!;
 
 describe("Note-Tail pickup", () => {
   it("is authored only on the last level, above its Frequency Band", () => {
     for (const level of getRoute().levels) {
-      const tail = eventsFor("notch1", level.id).noteTail;
-      expect(Boolean(tail)).toBe(level.id === "8thTail1");
+      const tail = eventsFor(DEFAULT_ROUTE_ID, level.id).noteTail;
+      expect(Boolean(tail)).toBe(level.id === "8thTail");
     }
     const tail = spawnNoteTail(spot);
     expect(tail.id).toBe(TAIL_EIGHTH_ID);
     expect(tail.kind).toBe("eighth");
     expect(tail.collected).toBe(false);
 
-    const level = getRoute().scenes.get("8thTail1")!;
+    const level = getRoute().scenes.get("8thTail")!;
     const band = level.ledges[0]!;
     expect(tail.y).toBeGreaterThan(band.y);
     expect(tail.x).toBeGreaterThanOrEqual(band.x0);

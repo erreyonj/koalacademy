@@ -11,8 +11,14 @@ file, `{version, id, origin, levels}`. The `origin` is the level the route
 begins on (set with **Set Origin** in the editor):
 
 ```
-<first-level-id>.route.json
+<route-name>.route.json
 ```
+
+The name comes from the **Route name** field in the editor's Route section and
+is also the file's `id` (an unnamed route falls back to its first level's id).
+The route id and level ids are separate: `notch1-1.route.json` has id
+`notch1_1`. Level ids are fixed names in route order (`notch`, `landing`,
+`stairs`, `zig`, `8thTail`, `heatsink`), the same in every route.
 
 Author at `/toolkit/games/notehead/levels/` while running `npm run dev` (the
 editor is dev-only). **Export JSON** downloads the open level as
@@ -31,7 +37,7 @@ dead end that clears the level once every Borealis is collected. Set targets in
 the editor's Route section, or by hand:
 
 ```json
-{ "id": "exit-1", "facing": "up", "x0": 280, "x1": 646, "y0": 1600, "y1": 1600, "to": "stairs1" }
+{ "id": "exit-1", "facing": "up", "x0": 280, "x1": 646, "y0": 1600, "y1": 1600, "to": "stairs" }
 ```
 
 Coordinates are logical (900 x 1600, +y up). The game plays route files from

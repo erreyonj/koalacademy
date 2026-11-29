@@ -1,8 +1,7 @@
 /**
  * Notehead voices. Discrete pitches for landings and the goal tap.
  * One oscillator glides to each scale degree while the ship is rising.
- * Aim pull ticks short descending plucks only while the trajectory extends
- * (timbre matched to a note-repeat scrub reference).
+ * Aim pull ticks rotate short plucks only while the trajectory extends.
  */
 
 let audioCtx: AudioContext | null = null;
@@ -59,85 +58,91 @@ export function resume(): void {
   if (ctx?.state === "suspended") void ctx.resume();
 }
 
-const HULL_HIT_SRC = "/assets/notehead/sfx/MO_SV1_fx_caution.wav";
-/** Default gain for terrain / HP-loss caution hit. */
-const HULL_HIT_VOLUME = 0.12;
-let hullHitAudio: HTMLAudioElement | null = null;
+const clipAudio = new Map<string, HTMLAudioElement>();
 
-/** Caution sting when the ship strikes terrain hard enough to lose HP. */
-export function playHullHit(): void {
+/** Restart a short sample. One element per file, so a repeat cuts the last play. */
+function playClip(src: string, volume: number): void {
   resume();
   if (typeof window === "undefined") return;
-  if (!hullHitAudio) {
-    hullHitAudio = new Audio(HULL_HIT_SRC);
-    hullHitAudio.preload = "auto";
+  let audio = clipAudio.get(src);
+  if (!audio) {
+    audio = new Audio(src);
+    audio.preload = "auto";
+    clipAudio.set(src, audio);
   }
-  hullHitAudio.volume = HULL_HIT_VOLUME;
+  audio.volume = volume;
   try {
-    hullHitAudio.currentTime = 0;
+    audio.currentTime = 0;
   } catch {
     // Ignore seek errors before the buffer is ready.
   }
-  void hullHitAudio.play().catch(() => {
+  void audio.play().catch(() => {
     /* autoplay / gesture gates — ignore */
   });
 }
 
-const SOFT_LANDING_SRC = "/assets/notehead/sfx/ship-landing-1.wav";
-/** Soft Frequency Band / gentle terrain contact (no HP loss). */
+const HULL_HIT_SRC = new URL(
+  "../assets/audio/sfx/generated/hull/hull-hit-v2.wav",
+  import.meta.url,
+).href;
+/** Gain for terrain / HP-loss hull hit. */
+const HULL_HIT_VOLUME = 0.36;
+
+/** Sting when the ship strikes terrain hard enough to lose HP. */
+export function playHullHit(): void {
+  playClip(HULL_HIT_SRC, HULL_HIT_VOLUME);
+}
+
+const SOFT_LANDING_SRC = new URL(
+  "../assets/audio/sfx/generated/flight/land-band-v2.wav",
+  import.meta.url,
+).href;
+/** Soft Frequency Band, step contact, and non-damage bumps. */
 const SOFT_LANDING_VOLUME = 0.22;
-let softLandingAudio: HTMLAudioElement | null = null;
 
 /** Thud for landings and bumps that do not cost hull. */
 export function playSoftLanding(): void {
-  resume();
-  if (typeof window === "undefined") return;
-  if (!softLandingAudio) {
-    softLandingAudio = new Audio(SOFT_LANDING_SRC);
-    softLandingAudio.preload = "auto";
-  }
-  softLandingAudio.volume = SOFT_LANDING_VOLUME;
-  try {
-    softLandingAudio.currentTime = 0;
-  } catch {
-    // Ignore seek errors before the buffer is ready.
-  }
-  void softLandingAudio.play().catch(() => {
-    /* autoplay / gesture gates — ignore */
-  });
+  playClip(SOFT_LANDING_SRC, SOFT_LANDING_VOLUME);
 }
 
-const ANACH_REPAIR_SRC = "/assets/notehead/sfx/RU_TF_fx_reboot.wav";
+const BOREALIS_COLLECT_SRC = new URL(
+  "../assets/audio/sfx/generated/items/borealis-collect-v1.wav",
+  import.meta.url,
+).href;
+/** Sparkle under the pitched sine when a Borealis is gathered. */
+const BOREALIS_VOLUME = 0.1;
+
+/** Sparkle under the pitched sine when a Borealis is gathered. */
+export function playBorealisCollect(): void {
+  playClip(BOREALIS_COLLECT_SRC, BOREALIS_VOLUME);
+}
+
+const ANACH_REPAIR_SRC = new URL(
+  "../assets/audio/sfx/generated/items/anach-reboot-v1.wav",
+  import.meta.url,
+).href;
 /** Gain for the Anachrometer repair reboot cue. */
-const ANACH_REPAIR_VOLUME = 0.25;
-let anachRepairAudio: HTMLAudioElement | null = null;
+const ANACH_REPAIR_VOLUME = 0.1;
 
 /** Reboot sting when the Captain finishes repairing the Anachrometer. */
 export function playAnachRepair(): void {
-  resume();
-  if (typeof window === "undefined") return;
-  if (!anachRepairAudio) {
-    anachRepairAudio = new Audio(ANACH_REPAIR_SRC);
-    anachRepairAudio.preload = "auto";
-  }
-  anachRepairAudio.volume = ANACH_REPAIR_VOLUME;
-  try {
-    anachRepairAudio.currentTime = 0;
-  } catch {
-    // Ignore seek errors before the buffer is ready.
-  }
-  void anachRepairAudio.play().catch(() => {
-    /* autoplay / gesture gates — ignore */
-  });
+  playClip(ANACH_REPAIR_SRC, ANACH_REPAIR_VOLUME);
 }
 
+const ANACH_ENGAGE_SRC = new URL(
+  "../assets/audio/sfx/generated/flight/anach-engage-v2.wav",
+  import.meta.url,
+).href;
+const ANACH_ENGAGE_VOLUME = 0.25;
+const ANACH_RELEASE_SRC = new URL(
+  "../assets/audio/sfx/generated/flight/anach-release-v2.wav",
+  import.meta.url,
+).href;
+const ANACH_RELEASE_VOLUME = 0.2;
 const ANACH_WARP_SRC = "/assets/notehead/sfx/anach-warp-sound-loopable.wav";
-/** Sustained warp pulse while the Anachrometer is held. */
+/** Sustained warp hum while the Anachrometer is held. */
 const ANACH_WARP_VOLUME = 0.2;
-/**
- * Koala HOLD+LOOP style: play the attack once, then loop the energy pulse
- * at the sample tail (~0.14s period ending at EOF).
- */
+/** Loop the energy pulse at the sample tail. The head is the old attack. */
 const ANACH_WARP_LOOP_START = 0.419;
 const ANACH_WARP_FADE_OUT = 0.09;
 
@@ -210,18 +215,19 @@ function armAnachWarp(ctx: AudioContext, buffer: AudioBuffer): void {
   source.loopStart = loopStart;
   source.loopEnd = buffer.duration;
   source.connect(gain);
-  source.start(now);
+  source.start(now, loopStart);
   anachWarpGain = gain;
   anachWarpSource = source;
 }
 
 /**
- * Engage the Anachrometer warp pulse: full sample attack, then loop the
- * tail energy region until `stopAnachWarp`.
+ * Engage the Anachrometer: a one-shot attack, then the hum loops until
+ * `stopAnachWarp`.
  */
 export function startAnachWarp(): void {
   if (typeof window === "undefined") return;
   anachWarpWanted = true;
+  playClip(ANACH_ENGAGE_SRC, ANACH_ENGAGE_VOLUME);
   const ctx = context();
   if (!ctx) return;
   if (ctx.state === "suspended") void ctx.resume();
@@ -235,9 +241,12 @@ export function startAnachWarp(): void {
   });
 }
 
-/** Release the Anachrometer warp pulse with a short fade-out. */
+/** Release the Anachrometer: fade the hum and play the spring-back. */
 export function stopAnachWarp(): void {
+  const wasHeld =
+    anachWarpWanted || anachWarpGain !== null || anachWarpSource !== null;
   anachWarpWanted = false;
+  if (wasHeld) playClip(ANACH_RELEASE_SRC, ANACH_RELEASE_VOLUME);
   const ctx = context();
   const gain = anachWarpGain;
   const source = anachWarpSource;
@@ -269,7 +278,10 @@ export function stopAnachWarp(): void {
   }, (ANACH_WARP_FADE_OUT + 0.05) * 1000);
 }
 
-export function playPitch(pitch: string): void {
+/** Peak of the Borealis / interval sine. Borealis passes twice this. */
+const PITCH_PEAK = 0.18;
+
+export function playPitch(pitch: string, peak = PITCH_PEAK): void {
   const ctx = context();
   const hz = noteToHz(pitch);
   if (!ctx || !hz) return;
@@ -279,7 +291,7 @@ export function playPitch(pitch: string): void {
   osc.type = "sine";
   osc.frequency.setValueAtTime(hz, now);
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.18, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(peak, now + 0.015);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
   osc.connect(gain).connect(ctx.destination);
   osc.start(now);
@@ -287,14 +299,15 @@ export function playPitch(pitch: string): void {
 }
 
 const TYPE_TICK_SRCS = [
-  "/assets/notehead/sfx/ESM_Sci-fi_Device_or_Item_Noise_5_Computing_Glitch_Morph_Mechanism_Texture_Futuristic.wav",
-  "/assets/notehead/sfx/ESM_Scifi_Loading_Screen_Loop_27_Sci_Fi_Glitch_Morph_Mechanism_Texture_Futuristic.wav",
+  new URL("../assets/audio/sfx/generated/menu/cm-tick-a-v1.wav", import.meta.url).href,
+  new URL("../assets/audio/sfx/generated/menu/cm-tick-b-v1.wav", import.meta.url).href,
+  new URL("../assets/audio/sfx/generated/menu/cm-tick-c-v1.wav", import.meta.url).href,
 ] as const;
-/** Per-character burst from the CM glitch textures. */
-const TYPE_TICK_VOLUME = 0.16;
-const TYPE_TICK_DUR = 0.055;
+/** Per-character glass tick. Files are already a few dozen milliseconds. */
+const TYPE_TICK_VOLUME = 0.25;
 let typeTickBuffers: AudioBuffer[] | null = null;
 let typeTickLoading: Promise<AudioBuffer[] | null> | null = null;
+let typeTickCursor = 0;
 
 async function loadTypeTickBuffers(
   ctx: AudioContext,
@@ -320,44 +333,33 @@ async function loadTypeTickBuffers(
   return typeTickLoading;
 }
 
-const IDLE_FLASH_SRC = TYPE_TICK_SRCS[0];
+const IDLE_FLASH_SRC = new URL(
+  "../assets/audio/sfx/generated/menu/ui-idle-ping-v2.wav",
+  import.meta.url,
+).href;
 /** Gain for the idle HUD flash attract cue. */
-const IDLE_FLASH_VOLUME = 0.16;
-let idleFlashAudio: HTMLAudioElement | null = null;
+const IDLE_FLASH_VOLUME = 0.36;
 
-/** Glitch texture while the idle chrome flash marches across the HUD. */
+/** Quiet ping while the idle chrome flash marches across the HUD. */
 export function playIdleFlash(): void {
-  resume();
-  if (typeof window === "undefined") return;
-  if (!idleFlashAudio) {
-    idleFlashAudio = new Audio(IDLE_FLASH_SRC);
-    idleFlashAudio.preload = "auto";
-  }
-  idleFlashAudio.volume = IDLE_FLASH_VOLUME;
-  try {
-    idleFlashAudio.currentTime = 0;
-  } catch {
-    // Ignore seek errors before the buffer is ready.
-  }
-  void idleFlashAudio.play().catch(() => {
-    /* autoplay / gesture gates — ignore */
-  });
+  playClip(IDLE_FLASH_SRC, IDLE_FLASH_VOLUME);
 }
 
 /** Cut the idle flash cue when the attract ends or the player moves. */
 export function stopIdleFlash(): void {
-  if (!idleFlashAudio) return;
-  idleFlashAudio.pause();
+  const audio = clipAudio.get(IDLE_FLASH_SRC);
+  if (!audio) return;
+  audio.pause();
   try {
-    idleFlashAudio.currentTime = 0;
+    audio.currentTime = 0;
   } catch {
     // Ignore seek errors before the buffer is ready.
   }
 }
 
 /**
- * CM typewriter tick: short random slice from one of two glitch textures.
- * Picks a buffer at random each character so the crawl jumps between them.
+ * CM typewriter tick. Rotates three short glass ticks so a line doesn't
+ * machine-gun one sample.
  */
 export function playTypeTick(): void {
   const ctx = context();
@@ -366,17 +368,15 @@ export function playTypeTick(): void {
 
   const playSlice = (buffers: AudioBuffer[]) => {
     if (buffers.length === 0) return;
-    const buffer = buffers[Math.floor(Math.random() * buffers.length)]!;
-    const maxOffset = Math.max(0, buffer.duration - TYPE_TICK_DUR);
-    const offset = Math.random() * maxOffset;
+    const buffer = buffers[typeTickCursor % buffers.length]!;
+    typeTickCursor += 1;
     const now = ctx.currentTime;
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
     src.buffer = buffer;
     gain.gain.setValueAtTime(TYPE_TICK_VOLUME, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + TYPE_TICK_DUR);
     src.connect(gain).connect(ctx.destination);
-    src.start(now, offset, TYPE_TICK_DUR);
+    src.start(now);
   };
 
   if (typeTickBuffers) {
@@ -394,47 +394,63 @@ function aimIntervalMs(power: number): number {
   return AIM_INTERVAL_SLOW + (AIM_INTERVAL_FAST - AIM_INTERVAL_SLOW) * shaped;
 }
 
-/**
- * Short descending pluck (~35ms): bright attack ~650Hz settling ~420Hz.
- * Same gesture each tick; louder as the chart extends.
- */
+const AIM_TICK_SRCS = [
+  new URL("../assets/audio/sfx/generated/flight/aim-tick-a-v1.wav", import.meta.url).href,
+  new URL("../assets/audio/sfx/generated/flight/aim-tick-b-v1.wav", import.meta.url).href,
+  new URL("../assets/audio/sfx/generated/flight/aim-tick-c-v1.wav", import.meta.url).href,
+] as const;
+/** Full-extension gain. Shorter pulls scale down from here. */
+const AIM_TICK_VOLUME = 0.25;
+let aimTickBuffers: AudioBuffer[] | null = null;
+let aimTickLoading: Promise<AudioBuffer[] | null> | null = null;
+let aimTickCursor = 0;
+
+async function loadAimTickBuffers(
+  ctx: AudioContext,
+): Promise<AudioBuffer[] | null> {
+  if (aimTickBuffers) return aimTickBuffers;
+  if (!aimTickLoading) {
+    aimTickLoading = Promise.all(
+      AIM_TICK_SRCS.map(async (src) => {
+        const res = await fetch(src);
+        const raw = await res.arrayBuffer();
+        return ctx.decodeAudioData(raw.slice(0));
+      }),
+    )
+      .then((buffers) => {
+        aimTickBuffers = buffers;
+        return buffers;
+      })
+      .catch(() => {
+        aimTickLoading = null;
+        return null;
+      });
+  }
+  return aimTickLoading;
+}
+
+/** Rotating short plucks. Louder as the chart extends. */
 function playAimClick(ctx: AudioContext, power: number): void {
-  const now = ctx.currentTime;
-  const level = 0.045 + Math.min(1, power) * 0.09;
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.setValueAtTime(2400, now);
-  filter.frequency.exponentialRampToValueAtTime(1100, now + 0.03);
-  filter.Q.value = 0.85;
-  filter.connect(ctx.destination);
-
-  // Soft high tip on the attack.
-  const tip = ctx.createOscillator();
-  const tipGain = ctx.createGain();
-  tip.type = "triangle";
-  tip.frequency.setValueAtTime(980, now);
-  tip.frequency.exponentialRampToValueAtTime(520, now + 0.018);
-  tipGain.gain.setValueAtTime(0.0001, now);
-  tipGain.gain.exponentialRampToValueAtTime(level * 0.35, now + 0.003);
-  tipGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
-  tip.connect(tipGain).connect(filter);
-  tip.start(now);
-  tip.stop(now + 0.03);
-
-  // Main descending body.
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(650, now);
-  osc.frequency.exponentialRampToValueAtTime(420, now + 0.032);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(level, now + 0.004);
-  gain.gain.exponentialRampToValueAtTime(level * 0.45, now + 0.016);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
-  osc.connect(gain).connect(filter);
-  osc.start(now);
-  osc.stop(now + 0.045);
+  const play = (buffers: AudioBuffer[]) => {
+    if (buffers.length === 0) return;
+    const buffer = buffers[aimTickCursor % buffers.length]!;
+    aimTickCursor += 1;
+    const now = ctx.currentTime;
+    const level = AIM_TICK_VOLUME * (0.4 + 0.6 * Math.min(1, power));
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    src.buffer = buffer;
+    gain.gain.setValueAtTime(level, now);
+    src.connect(gain).connect(ctx.destination);
+    src.start(now);
+  };
+  if (aimTickBuffers) {
+    play(aimTickBuffers);
+    return;
+  }
+  void loadAimTickBuffers(ctx).then((buffers) => {
+    if (buffers && aimPower >= AIM_MIN_POWER) play(buffers);
+  });
 }
 
 function silenceAimLoop(): void {

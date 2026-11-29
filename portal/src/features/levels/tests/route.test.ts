@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cleanRouteName,
   addBand,
   addBorealis,
   addExit,
@@ -473,6 +474,39 @@ describe("route origin", () => {
     store.dispatch({ type: "setOrigin", id: "c" });
     store.dispatch({ type: "loadRoute", levels: route() });
     expect(store.getState().originId).toBeNull();
+  });
+
+  it("names the route apart from its levels", () => {
+    expect(cleanRouteName("  notch1_1 ")).toBe("notch1_1");
+    expect(cleanRouteName("my new route!")).toBe("my-new-route");
+    expect(cleanRouteName("  ")).toBeNull();
+    const levels = route();
+    expect(routeFileName(levels)).toBe("a.route.json");
+    expect(routeFileName(levels, "notch1_1")).toBe("notch1-1.route.json");
+    const file = JSON.parse(serializeRoute(levels, null, "tutorial"));
+    expect(file.id).toBe("tutorial");
+    expect(file.levels[0].id).toBe("a");
+    const parsed = parseLevelSet(serializeRoute(levels, null, "tutorial"));
+    expect(parsed.ok && parsed.routeId).toBe("tutorial");
+  });
+
+  it("keeps the route name in state: set, cleaned, cleared by a new import", () => {
+    const store = createEditorStore();
+    expect(store.getState().routeName).toBeNull();
+    store.dispatch({ type: "setRouteName", name: "tutorial 2" });
+    expect(store.getState().routeName).toBe("tutorial-2");
+    store.dispatch({ type: "setRouteName", name: "  " });
+    expect(store.getState().routeName).toBeNull();
+    store.dispatch({ type: "loadRoute", levels: route(), name: "tutorial" });
+    expect(store.getState().routeName).toBe("tutorial");
+    // The name survives edits and level changes.
+    store.dispatch({ type: "addLevel" });
+    expect(store.getState().routeName).toBe("tutorial");
+    store.dispatch({ type: "loadRoute", levels: route() });
+    expect(store.getState().routeName).toBeNull();
+    store.dispatch({ type: "setRouteName", name: "x" });
+    store.dispatch({ type: "load", level: createLevel("solo") });
+    expect(store.getState().routeName).toBeNull();
   });
 
   it("P plays the open level; Shift+P plays from the origin", () => {

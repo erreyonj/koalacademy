@@ -28,6 +28,10 @@ export interface RegionData {
   start: Body;
   /** Seed for the star field, so a level always shows the same sky. */
   skySeed: number;
+  /** Sky catalog id (`sky-bgs`). Absent plays the default background. */
+  sky?: string;
+  /** Terrain style id (`terrain-styles`). Absent draws ink. */
+  terrainStyle?: string;
 }
 
 const registry = new Map<string, RegionData>();

@@ -26,6 +26,7 @@ import { clampTonation } from "../../notehead/modules/tonation";
 import { TOOLS, TOOL_ORDER, handleKey, switchTool } from "../tools";
 import { playBlocker } from "../playtest/runtime";
 import type { LayerId } from "../types";
+import { DesignPanel } from "./DesignPanel";
 
 const LAYERS: { id: LayerId; label: string }[] = [
   { id: "terrain", label: "Terrain" },
@@ -410,6 +411,8 @@ export function Toolbar({
           })}
         </ul>
       </section>
+
+      <DesignPanel level={level} onEdit={(next) => store.dispatch({ type: "edit", level: next })} />
 
       </div>
 

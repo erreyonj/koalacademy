@@ -288,7 +288,7 @@ export function Inspector({
           </select>
         </Row>
         <p className="text-[10px] leading-snug text-zinc-500">
-          Changing the view keeps logical coordinates, so shapes re-project.
+          Changing the view keeps logical coordinates, so shapes re-project. Portrait plays that background's portrait video. Pick the background and terrain style under Design.
         </p>
         <p className="text-xs text-zinc-400">
           {level.terrain.length} terrain, {level.bands.length} bands, {level.borealis.length} Borealis,{" "}

@@ -9,6 +9,8 @@ import {
 } from "react";
 import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
+import { TerrainMass } from "../../notehead/components/TerrainMass";
+import { VideoSky } from "../../notehead/components/VideoSky";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { previewLevel } from "../adapter";
@@ -261,21 +263,19 @@ export function EditorCanvas({
           strokeDasharray="2 2"
         />
         <rect x={0} y={0} width={size.w} height={size.h} fill="#0b111d" />
+        <VideoSky
+          skyId={level.sky}
+          portrait={level.view === "portrait"}
+          width={size.w}
+          height={size.h}
+        />
         {gridPath && <path d={gridPath} stroke="#7f93ad" strokeWidth={0.12} opacity={0.35} fill="none" />}
 
         {/* Rock */}
         {layers.terrain.visible && (
           <g opacity={dim("terrain")} pointerEvents="none">
             {preview.masses.map((mass) => (
-              <g key={mass.id} data-testid={mass.id}>
-                <path className="notehead-terrain" d={pathOf(mass.outline, true)} />
-                {mass.ticks.length > 0 && (
-                  <path
-                    className="notehead-terrain-tick"
-                    d={mass.ticks.map((t) => pathOf(t)).join(" ")}
-                  />
-                )}
-              </g>
+              <TerrainMass key={mass.id} mass={mass} style={level.terrainStyle} scope="editor" />
             ))}
             {level.terrain.map((shape) => {
               const pts = shape.points.map((p) => toView(view, p));

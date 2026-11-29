@@ -10,11 +10,15 @@ const DUCK_RATIO = 0.25;
  * Looping background theme. Browsers block autoplay, so `start` must be called
  * from a user gesture. `ducked` lowers the theme while other notes play back.
  */
-export function useThemeMusic(src: string, ducked: boolean) {
+export function useThemeMusic(
+  src: string,
+  ducked: boolean,
+  initialVolume = DEFAULT_VOLUME,
+) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const userPausedRef = useRef(false);
   const [playing, setPlaying] = useState(false);
-  const [volume, setVolume] = useState(DEFAULT_VOLUME);
+  const [volume, setVolume] = useState(initialVolume);
 
   useEffect(() => {
     const audio = new Audio(src);

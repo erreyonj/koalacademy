@@ -94,7 +94,7 @@ describe("terrain masses", () => {
 
 describe("clearing shots fly through open sky", () => {
   const shots: [RegionId, Aim][] = [
-    ["landing1", { power: 0.5, angle: 0 }],
+    ["landing", { power: 0.5, angle: 0 }],
   ];
 
   for (const [regionId, aim] of shots) {

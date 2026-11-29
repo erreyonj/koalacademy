@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventsFor } from "../routes/events";
+import { DEFAULT_ROUTE_ID } from "../routes/registry";
 import {
   applyCollect,
   awardIfNew,
@@ -14,13 +15,13 @@ import {
   wipeTonation,
 } from "../modules/tonation";
 
-const challengeFor = (levelId: string) => eventsFor("notch1", levelId).tonation;
+const challengeFor = (levelId: string) => eventsFor(DEFAULT_ROUTE_ID, levelId).tonation;
 
 describe("Tonation", () => {
-  it("defines notch1 / stairs1 / zig1 payouts that sum to the cap", () => {
-    const notch = challengeFor("notch1")!;
-    const stairs = challengeFor("stairs1")!;
-    const zig = challengeFor("zig1")!;
+  it("defines notch / stairs / zig payouts that sum to the cap", () => {
+    const notch = challengeFor("notch")!;
+    const stairs = challengeFor("stairs")!;
+    const zig = challengeFor("zig")!;
     expect(notch.pitches).toEqual(["E4", "A4"]);
     expect(notch.payout).toBe(5);
     expect(stairs.payout).toBe(9);
@@ -29,17 +30,17 @@ describe("Tonation", () => {
   });
 
   it("awards once per level and clamps to the cap", () => {
-    const challenge = challengeFor("notch1")!;
+    const challenge = challengeFor("notch")!;
     let route = emptyRouteTonation();
-    route = awardIfNew(route, "notch1", challenge.payout);
+    route = awardIfNew(route, "notch", challenge.payout);
     expect(route.value).toBe(5);
-    route = awardIfNew(route, "notch1", challenge.payout);
+    route = awardIfNew(route, "notch", challenge.payout);
     expect(route.value).toBe(5);
     expect(clampTonation(99)).toBe(TONATION_CAP);
   });
 
   it("progresses, succeeds, and fails interval attempts", () => {
-    const challenge = challengeFor("notch1")!;
+    const challenge = challengeFor("notch")!;
     const mid = applyCollect(challenge, emptyAttempt(), "E4");
     expect(mid.kind).toBe("progress");
     const win = applyCollect(challenge, mid.attempt, "A4");
@@ -51,15 +52,15 @@ describe("Tonation", () => {
   });
 
   it("shows every requested pitch in the HUD, whatever the attempt state", () => {
-    const stairs = challengeFor("stairs1")!;
+    const stairs = challengeFor("stairs")!;
     expect(intervalHudPitches(stairs)).toEqual(["C4", "E4", "G4"]);
-    expect(intervalHudPitches(challengeFor("notch1")!)).toEqual(["E4", "A4"]);
+    expect(intervalHudPitches(challengeFor("notch")!)).toEqual(["E4", "A4"]);
     expect(intervalHudPitches({ pitches: ["C4"], label: "One", payout: 1 })).toBeNull();
   });
 
   it("hosts no interval on the levels in between", () => {
-    expect(challengeFor("landing1")).toBeUndefined();
-    expect(challengeFor("8thTail1")).toBeUndefined();
+    expect(challengeFor("landing")).toBeUndefined();
+    expect(challengeFor("8thTail")).toBeUndefined();
     expect(challengeFor("nowhere")).toBeUndefined();
   });
 
@@ -80,7 +81,7 @@ describe("Tonation", () => {
   });
 
   it("wipes the bank for Hard breach", () => {
-    let route = awardIfNew(emptyRouteTonation(), "stairs1", 9);
+    let route = awardIfNew(emptyRouteTonation(), "stairs", 9);
     expect(route.value).toBe(9);
     route = wipeTonation();
     expect(route).toEqual(emptyRouteTonation());

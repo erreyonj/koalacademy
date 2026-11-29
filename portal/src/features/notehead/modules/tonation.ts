@@ -5,7 +5,7 @@
  */
 import type { DifficultyId, PitchName } from "./sim";
 
-/** Tutorial route Tonation cap (notch1 5 + stairs1 9 + zig1 10). */
+/** Tutorial route Tonation cap (notch 5 + stairs 9 + zig 10). */
 export const TONATION_CAP = 24;
 
 /** Tonic for scale-degree scoring. */

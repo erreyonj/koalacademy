@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 import { useIdleAttract } from "../hooks/useIdleAttract";
+import { useIdleClass } from "../hooks/useIdleClass";
+import { PullHint } from "./PullHint";
 import {
   canWarp,
   followWarpBand,
@@ -15,6 +17,7 @@ import {
   WARP_TIME_SCALE,
 } from "../modules/anachrometer";
 import {
+  playBorealisCollect,
   playHullHit,
   playPitch,
   playSoftLanding,
@@ -129,7 +132,12 @@ import "../notehead.css";
 type Phase = GesturePhase;
 type ScreenPhase = "start" | "play";
 
-const THEME_SRC = "/assets/notehead/notehead-etheral-vibe.wav";
+const THEME_SRC = new URL(
+  "../assets/audio/music/te0transistor.wav",
+  import.meta.url,
+).href;
+/** Slider starts here. The control still runs 0–1. */
+const THEME_VOLUME = 0.6;
 /** Slow-mo while the band snaps and the ship falls out through the floor gap. */
 const BREAK_FALL_TIME_SCALE = 0.22;
 /** Hull-breach shatter before GI / level restart. */
@@ -171,11 +179,18 @@ type JumpFn = (
   opts?: JumpOpts,
 ) => void;
 
+/** Idle time before the pull hints turn white and flash. */
+const PULL_HINT_IDLE_MS = 12_000;
+/** Page taps on these are controls, not the start of a pull. */
+const PAGE_CONTROL_SELECTOR =
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-music, .notehead-cutscene";
+
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<SvgNoteheadView | null>(null);
   useIdleAttract(pageRef);
+  useIdleClass(pageRef, "is-pull-idle", PULL_HINT_IDLE_MS);
   const jumpRef = useRef<JumpFn | null>(null);
   const cutsceneOpenRef = useRef(false);
   const interruptQueueRef = useRef<StoryInterruptData[]>([]);
@@ -191,7 +206,7 @@ export function NoteheadApp() {
   const hullBreachTeachShownRef = useRef(false);
   const openInterruptRef = useRef<(id: StoryEventId) => void>(() => {});
   const openEnterRef = useRef<(id: string) => void>(() => {});
-  const gameRoute = getRoute("zig1perspective");
+  const gameRoute = getRoute("modulo3");
   const startBody = { ...gameRoute.scenes.get(gameRoute.origin)!.start };
   const placeRef = useRef<string>(gameRoute.origin);
   /** The slingshot lesson has been broken through (or left): the level is plain. */
@@ -242,7 +257,7 @@ export function NoteheadApp() {
   const screenPhaseRef = useRef<ScreenPhase>("start");
   const [activeInterrupt, setActiveInterrupt] =
     useState<StoryInterruptData | null>(null);
-  const music = useThemeMusic(THEME_SRC, false);
+  const music = useThemeMusic(THEME_SRC, false, THEME_VOLUME);
 
   const beginRun = (id: DifficultyId) => {
     difficultyRef.current = id;
@@ -1038,7 +1053,8 @@ export function NoteheadApp() {
       const place = placeRef.current;
       const challenge = eventsFor(gameRoute.id, place).tonation ?? null;
       for (const gem of borealisStep.collected) {
-        playPitch(gem.pitch);
+        playPitch(gem.pitch, 0.36);
+        playBorealisCollect();
         if (!visitedRef.current.includes(gem.id)) {
           visitedRef.current = [...visitedRef.current, gem.id];
         }
@@ -1249,7 +1265,18 @@ export function NoteheadApp() {
     };
   }, []);
 
+  // The whole page is the touch surface: a thumb in the black gutter (or
+  // anywhere off the frame) drags the ship exactly like one on the frame.
+  // Geometry and pointer capture still belong to the scene element.
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const host = hostRef.current;
+    if (!host) return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest(PAGE_CONTROL_SELECTOR)
+    ) {
+      return;
+    }
     if (screenPhaseRef.current !== "play") return;
     if (cutsceneOpenRef.current) return;
     if (phaseRef.current === "sparkle" || phaseRef.current === "breach") return;
@@ -1260,7 +1287,7 @@ export function NoteheadApp() {
       phaseRef.current !== "pulling" &&
       borealisRef.current.some((gem) => !gem.collected)
     ) {
-      const rect = event.currentTarget.getBoundingClientRect();
+      const rect = host.getBoundingClientRect();
       const regionId = placeRef.current;
       const view = svgViewFor(regionId);
       const svgX = ((event.clientX - rect.left) / rect.width) * view.w;
@@ -1272,7 +1299,7 @@ export function NoteheadApp() {
         return Math.hypot(gem.x - logical.x, gem.y - logical.y) <= tapR;
       });
       if (hit) {
-        playPitch(hit.pitch);
+        playPitch(hit.pitch, 0.36);
         return;
       }
     }
@@ -1301,7 +1328,7 @@ export function NoteheadApp() {
       warpRef.current = engaged.warp;
       timeScaleRef.current = WARP_TIME_SCALE;
       startAnachWarp();
-      event.currentTarget.setPointerCapture(event.pointerId);
+      host.setPointerCapture(event.pointerId);
       originX.current = event.clientX;
       originY.current = event.clientY;
       aimRef.current = { power: 0, angle: 0 };
@@ -1311,7 +1338,7 @@ export function NoteheadApp() {
       return;
     }
     if (phaseRef.current === "flight") return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    host.setPointerCapture(event.pointerId);
     originX.current = event.clientX;
     originY.current = event.clientY;
     aimRef.current = { power: 0, angle: 0 };
@@ -1322,7 +1349,9 @@ export function NoteheadApp() {
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (cutsceneOpenRef.current) return;
     if (phaseRef.current !== "pulling") return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    const host = hostRef.current;
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
     const pullX = (event.clientX - originX.current) * (WORLD_W / rect.width);
     const pullY = -(event.clientY - originY.current) * (WORLD_H / rect.height);
     const home =
@@ -1340,8 +1369,9 @@ export function NoteheadApp() {
   };
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+    const host = hostRef.current;
+    if (host?.hasPointerCapture(event.pointerId)) {
+      host.releasePointerCapture(event.pointerId);
     }
 
     // Still resolve an in-flight pull if the GI/CM opened mid-gesture.
@@ -1401,10 +1431,46 @@ export function NoteheadApp() {
     setHint("Flying…");
   };
 
+  // The page element is only as big as its layout box; a thumb can land in
+  // browser chrome margins or outside it entirely. Catch every press on the
+  // window that the page itself did not see and route it through the same
+  // handler. (Capture on the scene element then carries the drag.)
+  const pressRef = useRef(onPointerDown);
+  pressRef.current = onPointerDown;
+  useEffect(() => {
+    const onWindowDown = (event: PointerEvent) => {
+      const page = pageRef.current;
+      if (!page || !(event.target instanceof Node)) return;
+      if (page.contains(event.target)) return; // React already handled it
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          "button, input, a, [role='dialog'], [role='alertdialog']",
+        )
+      ) {
+        return;
+      }
+      if (
+        document.querySelector(
+          "[role='alertdialog'], [role='dialog'][data-state='open']",
+        )
+      ) {
+        return;
+      }
+      pressRef.current(event as unknown as ReactPointerEvent<HTMLDivElement>);
+    };
+    window.addEventListener("pointerdown", onWindowDown);
+    return () => window.removeEventListener("pointerdown", onWindowDown);
+  }, []);
+
   return (
     <div
       ref={pageRef}
       className="notehead-page"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
       data-testid="notehead-stage"
       data-orientation={
         isLandscapeRegion(placeId) ? "landscape" : "portrait"
@@ -1525,11 +1591,14 @@ export function NoteheadApp() {
           <div
             className="notehead-scene"
             ref={hostRef}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
           />
+          {screenPhase !== "start" ? (
+            <>
+              <PullHint side="left" variant="gutter" />
+              <PullHint side="right" variant="gutter" />
+              <PullHint variant="center" />
+            </>
+          ) : null}
           {activeInterrupt ? (
             <StoryInterrupt
               interrupt={activeInterrupt}
@@ -1543,7 +1612,7 @@ export function NoteheadApp() {
           </p>
         ) : null}
         <MusicTransport
-          title="Cosmic Aether Soul"
+          title="te-transistor"
           classPrefix="notehead-music"
           playing={music.playing}
           volume={music.volume}

@@ -1,4 +1,4 @@
-import borealisArt from "../assets/notehead-borealis-collectible-main.png";
+import borealisArt from "../assets/art/notehead-borealis-collectible-main.png";
 import { toSvg, type PitchName, type RegionId } from "../modules/sim";
 
 /** Cropped 640x640 -> 256x256 orb plate; matches the original 56-unit 1920w scale. */

@@ -1,0 +1,1454 @@
+{
+  "clips": [
+    {
+      "id": "aim-tick-a",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/aim-tick-a-v1.wav",
+      "seconds": 0.04,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -12,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.83,
+        "topPitch": "G",
+        "issues": []
+      }
+    },
+    {
+      "id": "aim-tick-b",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/aim-tick-b-v1.wav",
+      "seconds": 0.04,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -12,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.59,
+        "topPitch": "D#",
+        "issues": []
+      }
+    },
+    {
+      "id": "aim-tick-c",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/aim-tick-c-v1.wav",
+      "seconds": 0.04,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -12,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.19,
+        "topPitch": "C",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-engage",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/anach-engage-v1.wav",
+      "seconds": 0.68,
+      "loop": false,
+      "lufs": -15.8,
+      "peakDb": -6,
+      "suggestedGain": 0.19,
+      "check": {
+        "leadMs": 0.4,
+        "seamRatio": null,
+        "scaleFit": 0.78,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-engage",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/anach-engage-v2.wav",
+      "seconds": 0.68,
+      "loop": false,
+      "lufs": -17.9,
+      "peakDb": -6,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.85,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-hum",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/anach-hum-v1.wav",
+      "seconds": 5.7,
+      "loop": true,
+      "lufs": -22.5,
+      "peakDb": -14,
+      "suggestedGain": 0.42,
+      "check": {
+        "leadMs": 0,
+        "seamRatio": 2.21,
+        "scaleFit": 0.97,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-hum",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/anach-hum-v2.wav",
+      "seconds": 5.7,
+      "loop": true,
+      "lufs": -25.3,
+      "peakDb": -13.9,
+      "suggestedGain": 0.58,
+      "check": {
+        "leadMs": 0,
+        "seamRatio": 1.13,
+        "scaleFit": 0.96,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-ping",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/anach-ping-v1.wav",
+      "seconds": 0.48,
+      "loop": false,
+      "lufs": -16.7,
+      "peakDb": -8,
+      "suggestedGain": 0.22,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.99,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-ping",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/anach-ping-v2.wav",
+      "seconds": 0.48,
+      "loop": false,
+      "lufs": -17.3,
+      "peakDb": -8,
+      "suggestedGain": 0.23,
+      "check": {
+        "leadMs": 1.1,
+        "seamRatio": null,
+        "scaleFit": 0.04,
+        "topPitch": "A#",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-reboot",
+      "take": 1,
+      "category": "items",
+      "file": "items/anach-reboot-v1.wav",
+      "seconds": 2.429,
+      "loop": false,
+      "lufs": -9.9,
+      "peakDb": -4,
+      "suggestedGain": 0.1,
+      "check": {
+        "leadMs": 68.4,
+        "seamRatio": null,
+        "scaleFit": 0.78,
+        "topPitch": "G",
+        "issues": [
+          "lead 68ms"
+        ]
+      }
+    },
+    {
+      "id": "anach-reboot",
+      "take": 2,
+      "category": "items",
+      "file": "items/anach-reboot-v2.wav",
+      "seconds": 2.48,
+      "loop": false,
+      "lufs": -13.5,
+      "peakDb": -4,
+      "suggestedGain": 0.15,
+      "check": {
+        "leadMs": 1.3,
+        "seamRatio": null,
+        "scaleFit": 0,
+        "topPitch": "G#",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-release",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/anach-release-v1.wav",
+      "seconds": 0.596,
+      "loop": false,
+      "lufs": -17.4,
+      "peakDb": -5.8,
+      "suggestedGain": 0.23,
+      "check": {
+        "leadMs": 7,
+        "seamRatio": null,
+        "scaleFit": 0.58,
+        "topPitch": "F#",
+        "issues": []
+      }
+    },
+    {
+      "id": "anach-release",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/anach-release-v2.wav",
+      "seconds": 0.6,
+      "loop": false,
+      "lufs": -15.5,
+      "peakDb": -6,
+      "suggestedGain": 0.19,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.63,
+        "topPitch": "F#",
+        "issues": []
+      }
+    },
+    {
+      "id": "band-break",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/band-break-v1.wav",
+      "seconds": 2,
+      "loop": false,
+      "lufs": -24.7,
+      "peakDb": -3,
+      "suggestedGain": 0.54,
+      "check": {
+        "leadMs": 0.6,
+        "seamRatio": null,
+        "scaleFit": 0.81,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "band-break",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/band-break-v2.wav",
+      "seconds": 2,
+      "loop": false,
+      "lufs": -20.4,
+      "peakDb": -2.5,
+      "suggestedGain": 0.33,
+      "check": {
+        "leadMs": 7.3,
+        "seamRatio": null,
+        "scaleFit": 0.93,
+        "topPitch": "C#",
+        "issues": []
+      }
+    },
+    {
+      "id": "band-release",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/band-release-v1.wav",
+      "seconds": 1,
+      "loop": false,
+      "lufs": -17,
+      "peakDb": -6,
+      "suggestedGain": 0.22,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.04,
+        "topPitch": "A#",
+        "issues": []
+      }
+    },
+    {
+      "id": "band-release",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/band-release-v2.wav",
+      "seconds": 1,
+      "loop": false,
+      "lufs": -16.4,
+      "peakDb": -5.8,
+      "suggestedGain": 0.21,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.98,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "borealis-collect",
+      "take": 1,
+      "category": "items",
+      "file": "items/borealis-collect-v1.wav",
+      "seconds": 1,
+      "loop": false,
+      "lufs": -14.4,
+      "peakDb": -6,
+      "suggestedGain": 0.17,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.99,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "borealis-collect",
+      "take": 2,
+      "category": "items",
+      "file": "items/borealis-collect-v2.wav",
+      "seconds": 1,
+      "loop": false,
+      "lufs": -16.7,
+      "peakDb": -6,
+      "suggestedGain": 0.22,
+      "check": {
+        "leadMs": 0.5,
+        "seamRatio": null,
+        "scaleFit": 0.99,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "borealis-near",
+      "take": 1,
+      "category": "items",
+      "file": "items/borealis-near-v1.wav",
+      "seconds": 1.95,
+      "loop": true,
+      "lufs": -24,
+      "peakDb": -16,
+      "suggestedGain": 0.5,
+      "check": {
+        "leadMs": 0,
+        "seamRatio": 0.75,
+        "scaleFit": 1,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "borealis-near",
+      "take": 2,
+      "category": "items",
+      "file": "items/borealis-near-v2.wav",
+      "seconds": 1.95,
+      "loop": true,
+      "lufs": -26.4,
+      "peakDb": -16,
+      "suggestedGain": 0.66,
+      "check": {
+        "leadMs": 0,
+        "seamRatio": 3.9,
+        "scaleFit": 0.99,
+        "topPitch": "C#",
+        "issues": []
+      }
+    },
+    {
+      "id": "cm-tick-a",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/cm-tick-a-v1.wav",
+      "seconds": 0.06,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -12,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.84,
+        "topPitch": "F#",
+        "issues": []
+      }
+    },
+    {
+      "id": "cm-tick-b",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/cm-tick-b-v1.wav",
+      "seconds": 0.06,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -12,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.4,
+        "seamRatio": null,
+        "scaleFit": 0.98,
+        "topPitch": "G",
+        "issues": []
+      }
+    },
+    {
+      "id": "cm-tick-c",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/cm-tick-c-v1.wav",
+      "seconds": 0.06,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -12,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.76,
+        "topPitch": "G",
+        "issues": []
+      }
+    },
+    {
+      "id": "gi-close",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/gi-close-v1.wav",
+      "seconds": 0.6,
+      "loop": false,
+      "lufs": -14.9,
+      "peakDb": -6,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 0.5,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "gi-close",
+      "take": 2,
+      "category": "menu",
+      "file": "menu/gi-close-v2.wav",
+      "seconds": 0.6,
+      "loop": false,
+      "lufs": -14.7,
+      "peakDb": -6.1,
+      "suggestedGain": 0.17,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.09,
+        "topPitch": "C",
+        "issues": []
+      }
+    },
+    {
+      "id": "gi-open",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/gi-open-v1.wav",
+      "seconds": 0.68,
+      "loop": false,
+      "lufs": -16,
+      "peakDb": -6,
+      "suggestedGain": 0.2,
+      "check": {
+        "leadMs": 0.4,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "F#",
+        "issues": []
+      }
+    },
+    {
+      "id": "gi-open",
+      "take": 2,
+      "category": "menu",
+      "file": "menu/gi-open-v2.wav",
+      "seconds": 0.68,
+      "loop": false,
+      "lufs": -13.3,
+      "peakDb": -5.8,
+      "suggestedGain": 0.15,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.87,
+        "topPitch": "E",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-bump",
+      "take": 1,
+      "category": "hull",
+      "file": "hull/hull-bump-v1.wav",
+      "seconds": 0.48,
+      "loop": false,
+      "lufs": -17.3,
+      "peakDb": -8,
+      "suggestedGain": 0.23,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.98,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-bump",
+      "take": 2,
+      "category": "hull",
+      "file": "hull/hull-bump-v2.wav",
+      "seconds": 0.48,
+      "loop": false,
+      "lufs": -17.5,
+      "peakDb": -8,
+      "suggestedGain": 0.24,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.63,
+        "topPitch": "B",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-heal",
+      "take": 1,
+      "category": "hull",
+      "file": "hull/hull-heal-v1.wav",
+      "seconds": 1.48,
+      "loop": false,
+      "lufs": -15.5,
+      "peakDb": -6,
+      "suggestedGain": 0.19,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.99,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-heal",
+      "take": 2,
+      "category": "hull",
+      "file": "hull/hull-heal-v2.wav",
+      "seconds": 1.48,
+      "loop": false,
+      "lufs": -14.5,
+      "peakDb": -6,
+      "suggestedGain": 0.17,
+      "check": {
+        "leadMs": 0.3,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "C#",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-heal-big",
+      "take": 1,
+      "category": "hull",
+      "file": "hull/hull-heal-big-v1.wav",
+      "seconds": 2.2,
+      "loop": false,
+      "lufs": -15.6,
+      "peakDb": -6,
+      "suggestedGain": 0.19,
+      "check": {
+        "leadMs": 0.6,
+        "seamRatio": null,
+        "scaleFit": 0.99,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-heal-big",
+      "take": 2,
+      "category": "hull",
+      "file": "hull/hull-heal-big-v2.wav",
+      "seconds": 2.2,
+      "loop": false,
+      "lufs": -17,
+      "peakDb": -6,
+      "suggestedGain": 0.22,
+      "check": {
+        "leadMs": 3,
+        "seamRatio": null,
+        "scaleFit": 0.76,
+        "topPitch": "E",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-hit",
+      "take": 1,
+      "category": "hull",
+      "file": "hull/hull-hit-v1.wav",
+      "seconds": 1,
+      "loop": false,
+      "lufs": -20.2,
+      "peakDb": -3,
+      "suggestedGain": 0.32,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.68,
+        "topPitch": "G",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-hit",
+      "take": 2,
+      "category": "hull",
+      "file": "hull/hull-hit-v2.wav",
+      "seconds": 1,
+      "loop": false,
+      "lufs": -21.2,
+      "peakDb": -3,
+      "suggestedGain": 0.36,
+      "check": {
+        "leadMs": 0,
+        "seamRatio": null,
+        "scaleFit": 0.77,
+        "topPitch": "F#",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-hit-hard",
+      "take": 1,
+      "category": "hull",
+      "file": "hull/hull-hit-hard-v1.wav",
+      "seconds": 1.36,
+      "loop": false,
+      "lufs": -14.8,
+      "peakDb": -3,
+      "suggestedGain": 0.17,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.55,
+        "topPitch": "G#",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-hit-hard",
+      "take": 2,
+      "category": "hull",
+      "file": "hull/hull-hit-hard-v2.wav",
+      "seconds": 1.36,
+      "loop": false,
+      "lufs": -18.5,
+      "peakDb": -3,
+      "suggestedGain": 0.27,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.94,
+        "topPitch": "F#",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-low-loop",
+      "take": 1,
+      "category": "hull",
+      "file": "hull/hull-low-loop-v1.wav",
+      "seconds": 3.7,
+      "loop": true,
+      "lufs": -19.6,
+      "peakDb": -14,
+      "suggestedGain": 0.3,
+      "check": {
+        "leadMs": 1.2,
+        "seamRatio": 1.58,
+        "scaleFit": 0.88,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "hull-low-loop",
+      "take": 2,
+      "category": "hull",
+      "file": "hull/hull-low-loop-v2.wav",
+      "seconds": 3.7,
+      "loop": true,
+      "lufs": -23,
+      "peakDb": -14,
+      "suggestedGain": 0.45,
+      "check": {
+        "leadMs": 0,
+        "seamRatio": 3.17,
+        "scaleFit": 0.99,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "interval-lock",
+      "take": 1,
+      "category": "tonation",
+      "file": "tonation/interval-lock-v1.wav",
+      "seconds": 1.48,
+      "loop": false,
+      "lufs": -17.7,
+      "peakDb": -6,
+      "suggestedGain": 0.24,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.07,
+        "topPitch": "A#",
+        "issues": []
+      }
+    },
+    {
+      "id": "interval-lock",
+      "take": 2,
+      "category": "tonation",
+      "file": "tonation/interval-lock-v2.wav",
+      "seconds": 1.48,
+      "loop": false,
+      "lufs": -15.5,
+      "peakDb": -6,
+      "suggestedGain": 0.19,
+      "check": {
+        "leadMs": 1.1,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "land-band",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/land-band-v1.wav",
+      "seconds": 0.48,
+      "loop": false,
+      "lufs": -20.4,
+      "peakDb": -8,
+      "suggestedGain": 0.33,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.51,
+        "topPitch": "D#",
+        "issues": []
+      }
+    },
+    {
+      "id": "land-band",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/land-band-v2.wav",
+      "seconds": 0.48,
+      "loop": false,
+      "lufs": -16.9,
+      "peakDb": -8,
+      "suggestedGain": 0.22,
+      "check": {
+        "leadMs": 0.4,
+        "seamRatio": null,
+        "scaleFit": 0.76,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "land-step",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/land-step-v1.wav",
+      "seconds": 0.48,
+      "loop": false,
+      "lufs": -18,
+      "peakDb": -8,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.3,
+        "topPitch": "C",
+        "issues": []
+      }
+    },
+    {
+      "id": "land-step",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/land-step-v2.wav",
+      "seconds": 0.48,
+      "loop": false,
+      "lufs": -15.9,
+      "peakDb": -8,
+      "suggestedGain": 0.2,
+      "check": {
+        "leadMs": 0.8,
+        "seamRatio": null,
+        "scaleFit": 0.75,
+        "topPitch": "G",
+        "issues": []
+      }
+    },
+    {
+      "id": "level-arrive",
+      "take": 1,
+      "category": "items",
+      "file": "items/level-arrive-v1.wav",
+      "seconds": 1.2,
+      "loop": false,
+      "lufs": -12.2,
+      "peakDb": -6,
+      "suggestedGain": 0.13,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.05,
+        "topPitch": "D#",
+        "issues": []
+      }
+    },
+    {
+      "id": "level-arrive",
+      "take": 2,
+      "category": "items",
+      "file": "items/level-arrive-v2.wav",
+      "seconds": 1.2,
+      "loop": false,
+      "lufs": -18.4,
+      "peakDb": -6,
+      "suggestedGain": 0.26,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.98,
+        "topPitch": "G",
+        "issues": []
+      }
+    },
+    {
+      "id": "level-depart",
+      "take": 1,
+      "category": "items",
+      "file": "items/level-depart-v1.wav",
+      "seconds": 1.2,
+      "loop": false,
+      "lufs": -18.7,
+      "peakDb": -6,
+      "suggestedGain": 0.27,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "level-depart",
+      "take": 2,
+      "category": "items",
+      "file": "items/level-depart-v2.wav",
+      "seconds": 1.2,
+      "loop": false,
+      "lufs": -16.5,
+      "peakDb": -6,
+      "suggestedGain": 0.21,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.93,
+        "topPitch": "C#",
+        "issues": []
+      }
+    },
+    {
+      "id": "notetail-collect",
+      "take": 1,
+      "category": "items",
+      "file": "items/notetail-collect-v1.wav",
+      "seconds": 3.48,
+      "loop": false,
+      "lufs": -15.8,
+      "peakDb": -4,
+      "suggestedGain": 0.19,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "notetail-collect",
+      "take": 2,
+      "category": "items",
+      "file": "items/notetail-collect-v2.wav",
+      "seconds": 3.48,
+      "loop": false,
+      "lufs": -14.6,
+      "peakDb": -4,
+      "suggestedGain": 0.17,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.43,
+        "topPitch": "F#",
+        "issues": []
+      }
+    },
+    {
+      "id": "planet-air",
+      "take": 1,
+      "category": "flight",
+      "file": "flight/planet-air-v1.wav",
+      "seconds": 11.7,
+      "loop": true,
+      "lufs": -33.2,
+      "peakDb": -20,
+      "suggestedGain": 1,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": 1.65,
+        "scaleFit": 0.97,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "planet-air",
+      "take": 2,
+      "category": "flight",
+      "file": "flight/planet-air-v2.wav",
+      "seconds": 11.7,
+      "loop": true,
+      "lufs": -32.5,
+      "peakDb": -20,
+      "suggestedGain": 1,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": 1.2,
+        "scaleFit": 1,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "route-complete",
+      "take": 1,
+      "category": "items",
+      "file": "items/route-complete-v1.wav",
+      "seconds": 2.997,
+      "loop": false,
+      "lufs": -15.1,
+      "peakDb": -4,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 4.5,
+        "seamRatio": null,
+        "scaleFit": 0.01,
+        "topPitch": "G#",
+        "issues": []
+      }
+    },
+    {
+      "id": "route-complete",
+      "take": 2,
+      "category": "items",
+      "file": "items/route-complete-v2.wav",
+      "seconds": 3,
+      "loop": false,
+      "lufs": -15.5,
+      "peakDb": -4,
+      "suggestedGain": 0.19,
+      "check": {
+        "leadMs": 1.3,
+        "seamRatio": null,
+        "scaleFit": 0.99,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "ship-breach",
+      "take": 1,
+      "category": "ship",
+      "file": "ship/ship-breach-v1.wav",
+      "seconds": 1.76,
+      "loop": false,
+      "lufs": -21.8,
+      "peakDb": -3,
+      "suggestedGain": 0.39,
+      "check": {
+        "leadMs": 0.5,
+        "seamRatio": null,
+        "scaleFit": 0.95,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "ship-breach",
+      "take": 2,
+      "category": "ship",
+      "file": "ship/ship-breach-v2.wav",
+      "seconds": 1.76,
+      "loop": false,
+      "lufs": -16.1,
+      "peakDb": -3,
+      "suggestedGain": 0.2,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.48,
+        "topPitch": "G#",
+        "issues": []
+      }
+    },
+    {
+      "id": "ship-respawn",
+      "take": 1,
+      "category": "ship",
+      "file": "ship/ship-respawn-v1.wav",
+      "seconds": 2.48,
+      "loop": false,
+      "lufs": -18.3,
+      "peakDb": -5,
+      "suggestedGain": 0.26,
+      "check": {
+        "leadMs": 1.9,
+        "seamRatio": null,
+        "scaleFit": 0,
+        "topPitch": "A#",
+        "issues": []
+      }
+    },
+    {
+      "id": "ship-respawn",
+      "take": 2,
+      "category": "ship",
+      "file": "ship/ship-respawn-v2.wav",
+      "seconds": 2.474,
+      "loop": false,
+      "lufs": -15,
+      "peakDb": -5,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 147.8,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "D",
+        "issues": [
+          "lead 148ms"
+        ]
+      }
+    },
+    {
+      "id": "tonation-fail",
+      "take": 1,
+      "category": "tonation",
+      "file": "tonation/tonation-fail-v1.wav",
+      "seconds": 0.88,
+      "loop": false,
+      "lufs": -19.6,
+      "peakDb": -8,
+      "suggestedGain": 0.3,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.33,
+        "topPitch": "C",
+        "issues": []
+      }
+    },
+    {
+      "id": "tonation-fail",
+      "take": 2,
+      "category": "tonation",
+      "file": "tonation/tonation-fail-v2.wav",
+      "seconds": 0.88,
+      "loop": false,
+      "lufs": -17.3,
+      "peakDb": -8,
+      "suggestedGain": 0.23,
+      "check": {
+        "leadMs": 0.4,
+        "seamRatio": null,
+        "scaleFit": 0,
+        "topPitch": "D#",
+        "issues": []
+      }
+    },
+    {
+      "id": "tonation-gain-full",
+      "take": 1,
+      "category": "tonation",
+      "file": "tonation/tonation-gain-full-v1.wav",
+      "seconds": 3,
+      "loop": false,
+      "lufs": -14.9,
+      "peakDb": -4,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 63.9,
+        "seamRatio": null,
+        "scaleFit": 0,
+        "topPitch": "A#",
+        "issues": [
+          "lead 64ms"
+        ]
+      }
+    },
+    {
+      "id": "tonation-gain-full",
+      "take": 2,
+      "category": "tonation",
+      "file": "tonation/tonation-gain-full-v2.wav",
+      "seconds": 3,
+      "loop": false,
+      "lufs": -14.3,
+      "peakDb": -4,
+      "suggestedGain": 0.16,
+      "check": {
+        "leadMs": 51.2,
+        "seamRatio": null,
+        "scaleFit": 0.83,
+        "topPitch": "F#",
+        "issues": [
+          "lead 51ms"
+        ]
+      }
+    },
+    {
+      "id": "tonation-gain-mid",
+      "take": 1,
+      "category": "tonation",
+      "file": "tonation/tonation-gain-mid-v1.wav",
+      "seconds": 2.2,
+      "loop": false,
+      "lufs": -16.4,
+      "peakDb": -6,
+      "suggestedGain": 0.21,
+      "check": {
+        "leadMs": 49.1,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "D",
+        "issues": [
+          "lead 49ms"
+        ]
+      }
+    },
+    {
+      "id": "tonation-gain-mid",
+      "take": 2,
+      "category": "tonation",
+      "file": "tonation/tonation-gain-mid-v2.wav",
+      "seconds": 2.2,
+      "loop": false,
+      "lufs": -15,
+      "peakDb": -6,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 1.5,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "tonation-gain-small",
+      "take": 1,
+      "category": "tonation",
+      "file": "tonation/tonation-gain-small-v1.wav",
+      "seconds": 1.6,
+      "loop": false,
+      "lufs": -14,
+      "peakDb": -6,
+      "suggestedGain": 0.16,
+      "check": {
+        "leadMs": 0.5,
+        "seamRatio": null,
+        "scaleFit": 0.99,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "tonation-gain-small",
+      "take": 2,
+      "category": "tonation",
+      "file": "tonation/tonation-gain-small-v2.wav",
+      "seconds": 1.6,
+      "loop": false,
+      "lufs": -18.3,
+      "peakDb": -6,
+      "suggestedGain": 0.26,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.99,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-back",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/ui-back-v1.wav",
+      "seconds": 0.6,
+      "loop": false,
+      "lufs": -17.8,
+      "peakDb": -7,
+      "suggestedGain": 0.25,
+      "check": {
+        "leadMs": 0.5,
+        "seamRatio": null,
+        "scaleFit": 0.02,
+        "topPitch": "D#",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-back",
+      "take": 2,
+      "category": "menu",
+      "file": "menu/ui-back-v2.wav",
+      "seconds": 0.6,
+      "loop": false,
+      "lufs": -13.5,
+      "peakDb": -7,
+      "suggestedGain": 0.15,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-carousel",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/ui-carousel-v1.wav",
+      "seconds": 0.15,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -9,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.58,
+        "topPitch": "A#",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-carousel",
+      "take": 2,
+      "category": "menu",
+      "file": "menu/ui-carousel-v2.wav",
+      "seconds": 0.15,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -9,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 0.6,
+        "seamRatio": null,
+        "scaleFit": 0.93,
+        "topPitch": "F#",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-hover",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/ui-hover-v1.wav",
+      "seconds": 0.07,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -9,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.6,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-hover",
+      "take": 2,
+      "category": "menu",
+      "file": "menu/ui-hover-v2.wav",
+      "seconds": 0.07,
+      "loop": false,
+      "lufs": -70,
+      "peakDb": -9,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.68,
+        "topPitch": "B",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-idle-ping",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/ui-idle-ping-v1.wav",
+      "seconds": 1,
+      "loop": false,
+      "lufs": -22.5,
+      "peakDb": -8,
+      "suggestedGain": 0.42,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.98,
+        "topPitch": "A",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-idle-ping",
+      "take": 2,
+      "category": "menu",
+      "file": "menu/ui-idle-ping-v2.wav",
+      "seconds": 1,
+      "loop": false,
+      "lufs": -21.2,
+      "peakDb": -8,
+      "suggestedGain": 0.36,
+      "check": {
+        "leadMs": 0.3,
+        "seamRatio": null,
+        "scaleFit": 1,
+        "topPitch": "G",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-launch",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/ui-launch-v1.wav",
+      "seconds": 1.76,
+      "loop": false,
+      "lufs": -15.3,
+      "peakDb": -4,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.08,
+        "topPitch": "A#",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-launch",
+      "take": 2,
+      "category": "menu",
+      "file": "menu/ui-launch-v2.wav",
+      "seconds": 1.76,
+      "loop": false,
+      "lufs": -9.3,
+      "peakDb": -4,
+      "suggestedGain": 0.09,
+      "check": {
+        "leadMs": 13.8,
+        "seamRatio": null,
+        "scaleFit": 0.69,
+        "topPitch": "G",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-select",
+      "take": 1,
+      "category": "menu",
+      "file": "menu/ui-select-v1.wav",
+      "seconds": 0.8,
+      "loop": false,
+      "lufs": -15.3,
+      "peakDb": -6,
+      "suggestedGain": 0.18,
+      "check": {
+        "leadMs": 0.2,
+        "seamRatio": null,
+        "scaleFit": 0.98,
+        "topPitch": "D",
+        "issues": []
+      }
+    },
+    {
+      "id": "ui-select",
+      "take": 2,
+      "category": "menu",
+      "file": "menu/ui-select-v2.wav",
+      "seconds": 0.8,
+      "loop": false,
+      "lufs": -17.7,
+      "peakDb": -6,
+      "suggestedGain": 0.24,
+      "check": {
+        "leadMs": 0.1,
+        "seamRatio": null,
+        "scaleFit": 0.06,
+        "topPitch": "F",
+        "issues": []
+      }
+    }
+  ]
+}

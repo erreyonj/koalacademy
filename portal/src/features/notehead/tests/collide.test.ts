@@ -32,7 +32,7 @@ function buried(levelId: string): { x: number; y: number } {
 
 describe("solid terrain", () => {
   it("pushes the ship out of buried rock and then leaves it alone", () => {
-    for (const id of ["notch1", "stairs1", "zig1"]) {
+    for (const id of ["notch", "stairs", "zig"]) {
       const spot = buried(id);
       const body = { ...spot, vx: 200, vy: -100, restingOn: null as string | null };
       const result = resolveMasses(body, id);
@@ -46,15 +46,15 @@ describe("solid terrain", () => {
   });
 
   it("keeps a floor seat without clearing restingOn", () => {
-    const scene = route.scenes.get("landing1")!;
+    const scene = route.scenes.get("landing")!;
     const band = scene.ledges[0]!;
-    const result = stepSolid(restOn(band), [band], FIXED_DT, "landing1");
+    const result = stepSolid(restOn(band), [band], FIXED_DT, "landing");
     expect(result.body.restingOn).toBe(band.id);
     expect(result.massHit).toBe(false);
   });
 
   it("stops a drive into a wall; short taps stay below the hard-hit bar, slams cross it", () => {
-    const scene = route.scenes.get("landing1")!;
+    const scene = route.scenes.get("landing")!;
     // Drive left along the band's height until rock stops the ship.
     const band = scene.ledges[0]!;
     const start = restOn(band);
@@ -62,7 +62,7 @@ describe("solid terrain", () => {
       let body = { ...start, y: start.y + SHIP_R * 3, vx: -speed, restingOn: null as string | null };
       let hard = false;
       for (let frame = 0; frame < 240; frame++) {
-        const result = stepSolid(body, [], FIXED_DT, "landing1", 0, {
+        const result = stepSolid(body, [], FIXED_DT, "landing", 0, {
           breakSpeed: 0,
           catchBands: true,
         });
@@ -79,24 +79,24 @@ describe("solid terrain", () => {
   });
 
   it("finds the rock surface directly below a point", () => {
-    const scene = route.scenes.get("stairs1")!;
-    const spot = buried("stairs1");
+    const scene = route.scenes.get("stairs")!;
+    const spot = buried("stairs");
     // Straight above buried rock there is a surface at or below the point.
     const surface = surfaceBelow(scene.logical, spot.x, 1599);
     expect(surface).not.toBeNull();
     expect(surfaceBelow(scene.logical, spot.x, -50)).toBeNull();
   });
 
-  it("terminates chartShotSolid without rock-stalling across zig1perspective aims", () => {
+  it("terminates chartShotSolid without rock-stalling across zig aims", () => {
     const zigRoute = getRoute("zig1perspective");
-    const scene = zigRoute.scenes.get("zig1perspective")!;
+    const scene = zigRoute.scenes.get("zig")!;
     const band = scene.ledges[0]!;
     const start = restOn(band);
     for (const power of [0.25, 0.55, 0.85, 1]) {
       for (let deg = -160; deg <= 160; deg += 20) {
         const angle = (deg * Math.PI) / 180;
         const chart = chartShotSolid(
-          "zig1perspective",
+          "zig",
           start,
           { power, angle },
           0,
@@ -112,7 +112,7 @@ describe("solid terrain", () => {
   });
 
   it("interpolates fractional sub-steps smoothly up to FIXED_DT", () => {
-    const scene = route.scenes.get("notch1")!;
+    const scene = route.scenes.get("notch")!;
     const fly = {
       x: 450,
       y: 700,
@@ -120,21 +120,21 @@ describe("solid terrain", () => {
       vy: 420,
       restingOn: null as string | null,
     };
-    const zero = previewSubstepSolid(fly, scene.ledges, 0, "notch1", scene.openings);
+    const zero = previewSubstepSolid(fly, scene.ledges, 0, "notch", scene.openings);
     expect(zero).toEqual(fly);
 
     const half = previewSubstepSolid(
       fly,
       scene.ledges,
       FIXED_DT * 0.5,
-      "notch1",
+      "notch",
       scene.openings,
     );
     const full = previewSubstepSolid(
       fly,
       scene.ledges,
       FIXED_DT,
-      "notch1",
+      "notch",
       scene.openings,
     );
     const expected = step(fly, scene.ledges, FIXED_DT).body;

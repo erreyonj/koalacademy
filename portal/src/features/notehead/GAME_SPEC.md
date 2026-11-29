@@ -18,17 +18,18 @@ The game plays **route files** authored in the level editor (`features/levels`).
 
 The editor only authors geometry and links. What *happens* in a level beyond flying through it is code: `routes/events/` holds a table keyed by route id and level id (`eventsFor(routeId, levelId)`): enter stories, the Anachrometer grant, the rise-gate GI, the Tonation interval, hull teaching GIs, the Note-Tail position and the beat before the next level (`departMs`). A level with no entry has no special events. `routes/events/tutorial.ts` carries the tutorial route.
 
-There is no separate launch site. The run begins on the route's **origin** level, and the opening slingshot lesson is an event of that level (`LevelEvents.slingshot`, on `notch1` in the tutorial route).
+There is no separate launch site. The run begins on the route's **origin** level, and the opening slingshot lesson is an event of that level (`LevelEvents.slingshot`, on `landing` in the tutorial route).
 
-### The tutorial route (`notch1.route.json`, origin `landing1`)
+### The tutorial route (`modulo3.route.json`, id `modulo3`, origin `landing`)
 
 | Level | Frame | Role |
 | --- | --- | --- |
-| `landing1` | portrait | The start. Rise-in Enter pose onto the band; the slingshot lesson (vertical pull, guide at G4, band breaks); up → `stairs1`, down → `notch1` |
-| `notch1` | portrait | The crash. Entered at its authored Enter pose when the band breaks; Anachrometer grant, optional Ascending 4th (E4→A4); up → `landing1` |
-| `stairs1` | portrait | Optional arpeggio (C4→E4→G4); right → `zig1`, down → `landing1` |
-| `zig1` | landscape | Optional contour (C4→E4→A4); down-left → `stairs1`, down-right → `zig1` (soft re-entry), up → `8thTail1` |
-| `8thTail1` | portrait | Collect the eighth Note-Tail when Tonation/hull gates pass; down → `zig1` |
+| `landing` | portrait | The start. Rise-in Enter pose onto the band; the slingshot lesson (vertical pull, guide at G4, band breaks); up → `stairs`, down → `notch` |
+| `notch` | portrait | The crash. Entered at its authored Enter pose when the band breaks; Anachrometer grant, optional Ascending 4th (E4→A4); up → `landing` |
+| `stairs` | portrait | Optional arpeggio (C4→E4→G4); right → `zig`, down → `landing` |
+| `zig` | landscape | Optional contour (C4→E4→A4); down-left → `stairs`, down-right → `zig` (soft re-entry), up → `8thTail` |
+| `8thTail` | portrait | Collect the eighth Note-Tail when Tonation/hull gates pass; down → `zig` |
+| `heatsink` | portrait | No events yet; up → `zig` |
 
 ### Travel
 
@@ -65,9 +66,9 @@ While falling faster than `BREAK_SPEED`, the ship does not land on `kind: "band"
 
 | Level | Interval | Pitches (order) | Payout |
 | --- | --- | --- | --- |
-| `notch1` | Ascending 4th | E4 → A4 | +5 |
-| `stairs1` | Arpeggio | C4 → E4 → G4 | +9 |
-| `zig1` | Contour | C4 → E4 → A4 | +10 |
+| `notch` | Ascending 4th | E4 → A4 | +5 |
+| `stairs` | Arpeggio | C4 → E4 → G4 | +9 |
+| `zig` | Contour | C4 → E4 → A4 | +10 |
 
 - Wrong-order collect **consumes** the gem and **fails** the attempt (0 Tonation this visit). Remaining gems stay collectable — nothing locks. All orbs regen when the Captain leaves the level and returns (a soft re-entry keeps them), so the interval can be retried then.
 - The first Tonation banked in a run opens the `tonation-first` GI (four cards: energy source / correct interval order calibrates Tonation / this route's interval group / other routes may differ). It replaces the old Notch exit GI; leaving Notch never interrupts.
@@ -81,7 +82,7 @@ While falling faster than `BREAK_SPEED`, the ship does not land on `kind: "band"
 Reverse travel uses **floor gaps** (a `down` exit, `bottomOpening(x0, x1)`), not side corners. The floor inside a gap is unsealed; the route fires the moment a **falling** hull touches the floor there (`vy ≤ 0`, `y − SHIP_R ≤ 0`, x inside the span: `touchedOpening`, via `matchDeparture`). Rising enter bodies never fire them, so rise-in arrivals pass through safely. Frame edges that are not an exit stay sealed. The editor playtest refuses to start a level whose ship flies out an exit before landing on anything.
 
 - HUD `interval:` always shows every required pitch of the level's interval (`intervalHudPitches`), regardless of progress. Tap it to hear the whole sequence.
-- The eighth Note-Tail (`LevelEvents.noteTail`, on `8thTail1`) requires Tonation ≥ **19** (Easy/Med) or **24** (Hard), plus hull ≥ **2** (Med) / ≥ **3** (Hard). Easy has no hull gate beyond staying alive.
+- The eighth Note-Tail (`LevelEvents.noteTail`, on `8thTail`) requires Tonation ≥ **19** (Easy/Med) or **24** (Hard), plus hull ≥ **2** (Med) / ≥ **3** (Hard). Easy has no hull gate beyond staying alive.
 
 ## Hull (HP)
 
@@ -91,7 +92,7 @@ A simple hull bar in the HUD. Easy **10** / Medium **8** / Hard **5** (`profile.
 - Landings on steps / blocks cost 1 HP only when fall speed ≥ `LANDING_HIT_SPEED` (~6 ship-radii freefall). Short hops onto adjacent terrain stay free.
 - Hard rock impacts (`resolveMasses` into a wall at ≥ `MASS_HIT_SPEED`) also cost 1 HP — pocket grazes on a short hop do not.
 - Sealed exit-frame barriers bounce on every dial; they cost 1 HP **only on Hard**.
-- First exit from a level after **completing** its interval (`notch1` / `stairs1` / `zig1`) heals Easy/Med **+3**, Hard **+1**. Leaving without the interval does not heal, so hull damage carries into the next level (`exitHealsHull`).
+- First exit from a level after **completing** its interval (`notch` / `stairs` / `zig`) heals Easy/Med **+3**, Hard **+1**. Leaving without the interval does not heal, so hull damage carries into the next level (`exitHealsHull`).
 - At 0 HP the ship plays a short shatter burst (`phase: "breach"`), then any hull teach GI, then the level restarts with a full hull. **Hard** also wipes the Tonation bank; Easy/Med keep Tonation.
 
 ## Solid terrain
@@ -100,7 +101,7 @@ Rock masses are solid. The ship cannot pass through mass outlines; `resolveMasse
 
 ## Anachrometer (press-to-warp)
 
-Granted on first entry to a level whose events say so (`grant.anachrometer`; `notch1` in the tutorial route), so `repair.anachrometer = true`.
+Granted on first entry to a level whose events say so (`grant.anachrometer`; `notch` in the tutorial route), so `repair.anachrometer = true`.
 
 While airborne, a press with Anachrometer on:
 
@@ -123,7 +124,7 @@ If the ship touches a real surface (tread, band, block) while still holding an a
 - Rock, bands, Borealis, exits and the Enter pose come from the level file. A level is drawn by one generic renderer (`LevelArt`) and played through the same sim helpers, keyed by level id.
 - Portrait levels use the portrait frame (900 × 1600 logical). Landscape levels use the landscape frame (`554×308` art in the same logical world); force landscape device orientation with an on-screen prompt when portrait.
 - The landscape camera shows the frame edge to edge (`LANDSCAPE_CAMERA = 1`, no sky gutter), so the editor frame, the game frame and pointer mapping all line up. The stage keeps the frame's ratio and grows with the window, at 90% of the size where the HUD, hint and music bar would overflow the viewport.
-- The landscape view is `554×308` units against portrait's `200×360`, so one view unit is about the same pixels in both. Anything drawn in view units (ship `rx 8 / ry 6`, band width, rock stroke, gems) reads the same size in every level. A band's width in view units sets how large it looks: author a landscape band about 24 view units wide (about 39 logical) to match stairs1.
+- The landscape view is `554×308` units against portrait's `200×360`, so one view unit is about the same pixels in both. Anything drawn in view units (ship `rx 8 / ry 6`, band width, rock stroke, gems) reads the same size in every level. A band's width in view units sets how large it looks: author a landscape band about 24 view units wide (about 39 logical) to match stairs.
 - The collision circle is unchanged (31 logical). It is anisotropic in landscape, so it is wider on screen than the drawn ship.
 - Bands are the only ledge kind the editor authors. A Borealis gem's pitch is its own (A3 to E5).
 - Hull-teach, enter stories and the rise-gate GI come from the events table, not from level geometry.

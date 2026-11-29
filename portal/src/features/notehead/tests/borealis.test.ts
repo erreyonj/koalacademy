@@ -30,8 +30,8 @@ describe("Borealis", () => {
       expect(list.map((gem) => gem.pitch)).toEqual(level.borealis.map((spot) => spot.pitch));
       expect(list.every((gem) => !gem.collected && gem.homeX === gem.x)).toBe(true);
     }
-    expect(gems("landing1")).toEqual([]);
-    expect(gems("8thTail1")).toEqual([]);
+    expect(gems("landing")).toEqual([]);
+    expect(gems("8thTail")).toEqual([]);
   });
 
   it("gives every interval level the pitches its challenge needs", () => {
@@ -53,7 +53,7 @@ describe("Borealis", () => {
   });
 
   it("magnetizes any uncollected gem toward the ship then collects", () => {
-    const list = gems("stairs1");
+    const list = gems("stairs");
     const second = list[1]!;
     // Second gem first: any-order collect is allowed.
     const body = { ...at(second), x: second.x + MAGNET_RANGE * 0.5 };
@@ -71,8 +71,8 @@ describe("Borealis", () => {
   });
 
   it("keeps collecting after a wrong-order pick fails the interval", () => {
-    const challenge = eventsFor(route.id, "notch1").tonation!;
-    const list = gems("notch1");
+    const challenge = eventsFor(route.id, "notch").tonation!;
+    const list = gems("notch");
     const high = list.find((gem) => gem.pitch === "A4")!;
     const low = list.find((gem) => gem.pitch === "E4")!;
 
@@ -88,14 +88,14 @@ describe("Borealis", () => {
   });
 
   it("ignores already-collected gems", () => {
-    const [gem] = gems("notch1");
+    const [gem] = gems("notch");
     const taken = { ...gem!, collected: true };
     const result = stepBorealis([taken], at(gem!), 1 / 60);
     expect(result.collected).toHaveLength(0);
   });
 
   it("plants an exit Frequency Band on the rock under a gem", () => {
-    for (const id of ["notch1", "stairs1", "zig1"]) {
+    for (const id of ["notch", "stairs", "zig"]) {
       const s = scene(id);
       for (const gem of gems(id)) {
         const band = exitBandFor(gem, s.logical, s.ledges);
@@ -109,8 +109,8 @@ describe("Borealis", () => {
       }
     }
     // At least the stairs and notch gems have rock beneath them.
-    const stairs = scene("stairs1");
-    const planted = gems("stairs1").filter((gem) =>
+    const stairs = scene("stairs");
+    const planted = gems("stairs").filter((gem) =>
       exitBandFor(gem, stairs.logical, stairs.ledges),
     );
     expect(planted.length).toBeGreaterThan(0);
@@ -118,7 +118,7 @@ describe("Borealis", () => {
 
   it("prefers a ledge that sits above the rock", () => {
     const ledge = { id: "l", x0: 0, x1: 900, y: 500, pitch: "C4" as const, kind: "band" as const };
-    const gem = { ...gems("stairs1")[0]!, x: 450, y: 800, homeX: 450 };
+    const gem = { ...gems("stairs")[0]!, x: 450, y: 800, homeX: 450 };
     const band = exitBandFor(gem, [], [ledge]);
     expect(band?.y).toBeGreaterThan(500);
     expect(band?.y).toBeLessThan(800);

@@ -45,25 +45,25 @@ describe("launch apex", () => {
 });
 
 describe("route level shots", () => {
-  it("a gentle straight-up pull on landing1 comes back down to its band", () => {
-    const band = getRoute().scenes.get("landing1")!.ledges[0]!;
-    const shot = flyShot("landing1", easy, { power: 0.4, angle: 0 });
+  it("a gentle straight-up pull on landing comes back down to its band", () => {
+    const band = getRoute().scenes.get("landing")!.ledges[0]!;
+    const shot = flyShot("landing", easy, { power: 0.4, angle: 0 });
     expect(shot.landedOn).toBe(band.id);
     expect(shot.body.restingOn).toBe(band.id);
   });
 
   it("charts the same landing the flight lands on", () => {
     const aim: Aim = { power: 0.4, angle: 0 };
-    const shot = flyShot("landing1", easy, aim);
-    const chart = chartShot("landing1", restBody("landing1"), aim, easy.aimInset);
+    const shot = flyShot("landing", easy, aim);
+    const chart = chartShot("landing", restBody("landing"), aim, easy.aimInset);
     expect(chart.points.length).toBeGreaterThan(4);
     expect(chart.apex).not.toBeNull();
     expect(chart.landedOn).toBe(shot.landedOn);
   });
 
   it("a harder pull rises higher", () => {
-    const low = chartShot("landing1", restBody("landing1"), { power: 0.3, angle: 0 }, 0);
-    const high = chartShot("landing1", restBody("landing1"), { power: 0.6, angle: 0 }, 0);
+    const low = chartShot("landing", restBody("landing"), { power: 0.3, angle: 0 }, 0);
+    const high = chartShot("landing", restBody("landing"), { power: 0.6, angle: 0 }, 0);
     expect(high.apex!.y).toBeGreaterThan(low.apex!.y);
   });
 });
@@ -71,18 +71,18 @@ describe("route level shots", () => {
 describe("aim cone", () => {
   it("route levels share the editor's cone: portrait 0.95, landscape 1.0", () => {
     const wide: Aim = { power: 1, angle: 1.2 };
-    expect(clampAim(wide, "notch1", "band-1").angle).toBeCloseTo(0.95);
-    expect(clampAim(wide, "zig1", "band-1").angle).toBeCloseTo(1.0);
-    expect(clampAim({ power: 1, angle: -1.2 }, "zig1", "band-1").angle).toBeCloseTo(-1.0);
+    expect(clampAim(wide, "notch", "band-1").angle).toBeCloseTo(0.95);
+    expect(clampAim(wide, "zig", "band-1").angle).toBeCloseTo(1.0);
+    expect(clampAim({ power: 1, angle: -1.2 }, "zig", "band-1").angle).toBeCloseTo(-1.0);
   });
 
   it("hard shaves a wide aim back into the cone", () => {
     const wide: Aim = { power: 1, angle: 0.93 };
-    expect(clampAim(wide, "notch1", "band-1", PROFILES.easy.aimInset).angle).toBeCloseTo(
+    expect(clampAim(wide, "notch", "band-1", PROFILES.easy.aimInset).angle).toBeCloseTo(
       0.93,
     );
     expect(
-      clampAim(wide, "notch1", "band-1", PROFILES.hard.aimInset).angle,
+      clampAim(wide, "notch", "band-1", PROFILES.hard.aimInset).angle,
     ).toBeLessThan(0.9);
   });
 

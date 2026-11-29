@@ -99,6 +99,13 @@ describe("autosave", () => {
     expect(loadDraft()?.levels[0]?.id).toBe("new");
   });
 
+  it("restores the route name, and tells it apart from the first level", () => {
+    saveDraft([createLevel("first"), createLevel("second")], 0, null, "tutorial");
+    expect(loadDraft()?.name).toBe("tutorial");
+    saveDraft([createLevel("first"), createLevel("second")], 0);
+    expect(loadDraft()?.name).toBeUndefined();
+  });
+
   it("returns null when nothing is saved", () => {
     expect(loadDraft()).toBeNull();
   });
@@ -140,6 +147,15 @@ describe("importing files", () => {
       { name: "c.level.json", text: text("c") },
     ]);
     expect(mixed.ok && mixed.levels.map((l) => l.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("carries the route id of an imported route file", () => {
+    const named = parseLevelTexts([
+      { name: "tutorial.route.json", text: serializeRoute([createLevel("a"), createLevel("b")], null, "tutorial") },
+    ]);
+    expect(named.ok && named.routeId).toBe("tutorial");
+    const bare = parseLevelTexts([{ name: "a.level.json", text: text("a") }]);
+    expect(bare.ok && bare.routeId).toBeUndefined();
   });
 
   it("rejects the whole import for a bad file, naming it", () => {

@@ -2,6 +2,12 @@
  * Pure level operations: create, edit helpers, validation, JSON round trip.
  * Nothing here touches React or the DOM.
  */
+import { isSkyBgId, SKY_BGS } from "../notehead/modules/sky-bgs";
+import {
+  DEFAULT_TERRAIN_STYLE_ID,
+  isTerrainStyleId,
+  TERRAIN_STYLES,
+} from "../notehead/modules/terrain-styles";
 import type {
   BorealisSpot,
   EnterPoint,
@@ -323,6 +329,15 @@ export function validateLevel(input: unknown): string[] {
   if (!VIEWS.includes(lv.view as LevelView)) {
     errors.push('view must be "portrait" or "landscape"');
   }
+  if (lv.sky !== undefined && (typeof lv.sky !== "string" || !isSkyBgId(lv.sky))) {
+    errors.push(`sky must be one of ${SKY_BGS.map((bg) => bg.id).join(", ")}`);
+  }
+  if (
+    lv.terrainStyle !== undefined &&
+    (typeof lv.terrainStyle !== "string" || !isTerrainStyleId(lv.terrainStyle))
+  ) {
+    errors.push(`terrainStyle must be one of ${TERRAIN_STYLES.map((s) => s.id).join(", ")}`);
+  }
 
   const arrays = ["terrain", "bands", "borealis", "exits"] as const;
   for (const key of arrays) {
@@ -416,6 +431,10 @@ function clean(lv: LevelFile): LevelFile {
     version: 1,
     id: lv.id,
     view: lv.view,
+    ...(lv.sky ? { sky: lv.sky } : {}),
+    ...(lv.terrainStyle && lv.terrainStyle !== DEFAULT_TERRAIN_STYLE_ID
+      ? { terrainStyle: lv.terrainStyle }
+      : {}),
     terrain: lv.terrain.map((s) => ({
       id: s.id,
       points: s.points.map((p) => ({ x: p.x, y: p.y })),
@@ -580,15 +599,28 @@ export function levelFileName(level: LevelFile): string {
   return `${slugOf(level.id)}.level.json`;
 }
 
-/** A route exports as one route file, named after its first level. */
-export function routeFileName(levels: readonly LevelFile[]): string {
-  return `${slugOf(levels[0]?.id ?? "route")}.route.json`;
+/**
+ * A route name as the route file's `id`: letters, digits, `_` and `-`, with
+ * whitespace turned into `-`. Empty means unnamed (null).
+ */
+export function cleanRouteName(raw: string): string | null {
+  const name = raw.trim().replace(/\s+/g, "-").replace(/[^A-Za-z0-9_-]/g, "");
+  return name === "" ? null : name;
+}
+
+/**
+ * A route exports as one route file, named after the route (its name when it
+ * has one, else its first level).
+ */
+export function routeFileName(levels: readonly LevelFile[], name?: string | null): string {
+  return `${slugOf(name || (levels[0]?.id ?? "route"))}.route.json`;
 }
 
 /**
  * The text of a route file: `{version, id, origin, levels}` with the levels in
  * route order. The origin is the level the game starts the route on; it
- * defaults to the first level, and the id to that level's id.
+ * defaults to the first level. `id` is the route's name; an unnamed route
+ * falls back to its first level's id.
  */
 export function serializeRoute(
   levels: readonly LevelFile[],

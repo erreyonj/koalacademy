@@ -1,11 +1,11 @@
 {
   "version": 1,
   "id": "notch1",
-  "origin": "landing1",
+  "origin": "landing",
   "levels": [
     {
       "version": 1,
-      "id": "notch1",
+      "id": "notch",
       "view": "portrait",
       "terrain": [
         {
@@ -235,13 +235,13 @@
           "x1": 828.41,
           "y0": 1600,
           "y1": 1600,
-          "to": "landing1"
+          "to": "landing"
         }
       ]
     },
     {
       "version": 1,
-      "id": "landing1",
+      "id": "landing",
       "view": "portrait",
       "terrain": [
         {
@@ -391,7 +391,7 @@
           "x1": 646,
           "y0": 1600,
           "y1": 1600,
-          "to": "stairs1"
+          "to": "stairs"
         },
         {
           "id": "exit-2",
@@ -400,13 +400,13 @@
           "x1": 609,
           "y0": 0,
           "y1": 0,
-          "to": "notch1"
+          "to": "notch"
         }
       ]
     },
     {
       "version": 1,
-      "id": "stairs1",
+      "id": "stairs",
       "view": "portrait",
       "terrain": [
         {
@@ -512,7 +512,7 @@
           "x1": 900,
           "y0": 924.44,
           "y1": 1546.67,
-          "to": "zig1"
+          "to": "zig"
         },
         {
           "id": "exit-2",
@@ -521,13 +521,13 @@
           "x1": 170,
           "y0": 0,
           "y1": 0,
-          "to": "landing1"
+          "to": "landing"
         }
       ]
     },
     {
       "version": 1,
-      "id": "zig1",
+      "id": "zig",
       "view": "landscape",
       "terrain": [
         {
@@ -763,7 +763,7 @@
           "x1": 230,
           "y0": 0,
           "y1": 0,
-          "to": "stairs1"
+          "to": "stairs"
         },
         {
           "id": "exit-2",
@@ -772,7 +772,7 @@
           "x1": 850,
           "y0": 0,
           "y1": 0,
-          "to": "zig1"
+          "to": "zig"
         },
         {
           "id": "exit-3",
@@ -781,13 +781,13 @@
           "x1": 640,
           "y0": 1600,
           "y1": 1600,
-          "to": "8thTail1"
+          "to": "8thTail"
         }
       ]
     },
     {
       "version": 1,
-      "id": "8thTail1",
+      "id": "8thTail",
       "view": "portrait",
       "terrain": [
         {
@@ -901,7 +901,7 @@
           "x1": 846,
           "y0": 0,
           "y1": 0,
-          "to": "zig1"
+          "to": "zig"
         }
       ]
     }

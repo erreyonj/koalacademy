@@ -9,7 +9,8 @@ import {
   getRoute,
   loadRouteText,
 } from "../routes/registry";
-import { buildLevelScene } from "../routes/scene";
+import { buildLevelScene, registerScene } from "../routes/scene";
+import { regionData } from "../modules/regions";
 import { massesFor } from "../modules/terrain";
 import { ledgesFor, regionById, svgViewFor } from "../modules/sim";
 import { playBlocker } from "../../levels/playtest/runtime";
@@ -18,14 +19,15 @@ describe("route registry", () => {
   it("ships the tutorial route with its origin", () => {
     expect(ROUTE_IDS).toContain(DEFAULT_ROUTE_ID);
     const route = getRoute();
-    expect(route.id).toBe("notch1");
-    expect(route.origin).toBe("landing1");
+    expect(route.id).toBe(DEFAULT_ROUTE_ID);
+    expect(route.origin).toBe("landing");
     expect(route.levels.map((level) => level.id)).toEqual([
-      "notch1",
-      "landing1",
-      "stairs1",
-      "zig1",
-      "8thTail1",
+      "notch",
+      "landing",
+      "stairs",
+      "zig",
+      "8thTail",
+      "heatsink",
     ]);
     expect(getRoute()).toBe(route);
   });
@@ -49,9 +51,9 @@ describe("route registry", () => {
 
   it("plays landscape levels in the landscape frame", () => {
     const route = getRoute();
-    expect(route.scenes.get("zig1")!.view).toBe("landscape");
-    expect(route.scenes.get("zig1")!.size.w).toBeGreaterThan(route.scenes.get("zig1")!.size.h);
-    expect(route.scenes.get("notch1")!.size.h).toBeGreaterThan(route.scenes.get("notch1")!.size.w);
+    expect(route.scenes.get("zig")!.view).toBe("landscape");
+    expect(route.scenes.get("zig")!.size.w).toBeGreaterThan(route.scenes.get("zig")!.size.h);
+    expect(route.scenes.get("notch")!.size.h).toBeGreaterThan(route.scenes.get("notch")!.size.w);
   });
 
   it("only ships levels the editor playtest also accepts", () => {
@@ -78,7 +80,7 @@ describe("route registry", () => {
         ? { ...level, exits: level.exits.map((exit) => ({ ...exit, to: "missing" })) }
         : level,
     );
-    expect(() => loadRouteText(serializeRoute(broken, "notch1", "x"))).toThrow(/missing/);
+    expect(() => loadRouteText(serializeRoute(broken, "notch", "x"))).toThrow(/missing/);
   });
 
   it("rejects a route whose origin is not a level", () => {
@@ -88,12 +90,12 @@ describe("route registry", () => {
 
   it("round-trips the origin through the route file", () => {
     const route = getRoute();
-    const text = serializeRoute([...route.levels], "stairs1", "copy");
+    const text = serializeRoute([...route.levels], "stairs", "copy");
     const parsed = parseLevelSet(text);
-    expect(parsed.ok && parsed.origin).toBe("stairs1");
+    expect(parsed.ok && parsed.origin).toBe("stairs");
     expect(parsed.ok && parsed.routeId).toBe("copy");
     const copy = loadRouteText(text);
-    expect(copy.origin).toBe("stairs1");
+    expect(copy.origin).toBe("stairs");
     expect(copy.id).toBe("copy");
     // Put the shipped levels back under the default route.
     getRoute();
@@ -122,7 +124,7 @@ describe("events table", () => {
 
   it("returns an empty set for unknown routes and levels", () => {
     expect(eventsFor(route.id, "nowhere")).toEqual({});
-    expect(eventsFor("other", "notch1")).toEqual({});
+    expect(eventsFor("other", "notch")).toEqual({});
   });
 
   it("matches every Tonation interval to its level's gem pitches", () => {
@@ -139,16 +141,16 @@ describe("events table", () => {
 
   it("places the Note-Tail in the frame, on the last level only", () => {
     const withTail = route.levels.filter((level) => eventsFor(route.id, level.id).noteTail);
-    expect(withTail.map((level) => level.id)).toEqual(["8thTail1"]);
-    const tail = eventsFor(route.id, "8thTail1").noteTail!;
+    expect(withTail.map((level) => level.id)).toEqual(["8thTail"]);
+    const tail = eventsFor(route.id, "8thTail").noteTail!;
     expect(tail.x).toBeGreaterThan(0);
     expect(tail.x).toBeLessThan(900);
     expect(tail.y).toBeGreaterThan(0);
     expect(tail.y).toBeLessThan(1600);
   });
 
-  it("opens on landing1 with the slingshot lesson", () => {
-    expect(route.origin).toBe("landing1");
+  it("opens on landing with the slingshot lesson", () => {
+    expect(route.origin).toBe("landing");
     const events = eventsFor(route.id, route.origin);
     expect(events.enter).toEqual(["launch-enter"]);
     expect(events.slingshot).toMatchObject({ goal: "G4", miss: "launch-guide-miss" });
@@ -162,10 +164,10 @@ describe("events table", () => {
   it("breaks the band out the floor gap into the crash level", () => {
     const scene = route.scenes.get(route.origin)!;
     const down = scene.level.exits.filter((exit) => exit.facing === "down");
-    expect(down.map((exit) => exit.to)).toContain("notch1");
+    expect(down.map((exit) => exit.to)).toContain("notch");
     const band = scene.ledges.find((ledge) => ledge.kind === "band")!;
     // The lesson's band sits over the gap that leads to the crash level.
-    const gap = down.find((exit) => exit.to === "notch1")!;
+    const gap = down.find((exit) => exit.to === "notch")!;
     expect((band.x0 + band.x1) / 2).toBeGreaterThan(gap.x0);
     expect((band.x0 + band.x1) / 2).toBeLessThan(gap.x1);
     // The guide fits inside the frame.
@@ -173,9 +175,26 @@ describe("events table", () => {
   });
 
   it("teaches the Anachrometer on the crash level", () => {
-    const events = eventsFor(route.id, "notch1");
+    const events = eventsFor(route.id, "notch");
     expect(events.grant?.anachrometer).toBe(true);
     expect(events.riseGate?.y).toBeGreaterThan(0);
     expect(events.enter).toEqual(["notch-calibrate-enter"]);
+  });
+});
+
+describe("level design fields", () => {
+  it("registers a level's sky and terrain style with its region", () => {
+    const base = getRoute().levels[0]!;
+    const level = { ...base, id: "design-fields", sky: "motion-1", terrainStyle: "flash" };
+    registerScene(buildLevelScene(level));
+    expect(regionData("design-fields")?.sky).toBe("motion-1");
+    expect(regionData("design-fields")?.terrainStyle).toBe("flash");
+
+    // The route's own levels may set a design; strip it for the "absent" case.
+    const { sky: _sky, terrainStyle: _terrain, ...bare } = base;
+    const plain = { ...bare, id: "design-plain" };
+    registerScene(buildLevelScene(plain));
+    expect(regionData("design-plain")?.sky).toBeUndefined();
+    expect(regionData("design-plain")?.terrainStyle).toBeUndefined();
   });
 });

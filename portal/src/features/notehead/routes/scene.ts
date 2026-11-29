@@ -77,5 +77,7 @@ export function registerScene(scene: LevelScene): void {
     exitZones: scene.exitZones.flatMap((entry) => (entry.zone ? [entry.zone] : [])),
     start: scene.start,
     skySeed: skySeedOf(scene.id),
+    sky: scene.level.sky,
+    terrainStyle: scene.level.terrainStyle,
   });
 }

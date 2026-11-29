@@ -1,4 +1,4 @@
-import ethArt from "../assets/notehead-ship-eth-blue.png";
+import ethArt from "../assets/art/notehead-ship-eth-blue.png";
 import { toSvg, type RegionId } from "../modules/sim";
 
 const SRC_W = 1920;

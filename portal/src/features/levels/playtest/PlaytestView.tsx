@@ -10,6 +10,8 @@ import {
 } from "react";
 import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
+import { TerrainMass } from "../../notehead/components/TerrainMass";
+import { VideoSky } from "../../notehead/components/VideoSky";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { Ship, type ShipLook } from "../../notehead/components/Ship";
@@ -132,14 +134,6 @@ function previewPlaytestSubstep(
   return { ...state, body: subBody, warp: subWarp, clock: state.clock + dt };
 }
 
-function pathOf(points: readonly Pt[], closed = false): string {
-  if (points.length === 0) return "";
-  return (
-    points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(" ") +
-    (closed ? " Z" : "")
-  );
-}
-
 function lookFor(state: PlaytestState, whole: number): ShipLook {
   const { vx, vy } = state.body;
   const speed = Math.hypot(vx, vy);
@@ -191,18 +185,6 @@ export function PlaytestView({
     [base, session.extraBorealis],
   );
   const preview = useMemo(() => previewLevel(level), [level]);
-  const terrainPaths = useMemo(
-    () =>
-      preview.masses.map((mass) => ({
-        id: mass.id,
-        outline: pathOf(mass.outline, true),
-        ticks:
-          mass.ticks.length > 0
-            ? mass.ticks.map((t) => pathOf(t)).join(" ")
-            : "",
-      })),
-    [preview.masses],
-  );
   const view = level.view;
   const size = viewSizeOf(view);
   const outer = outerRect(view);
@@ -496,15 +478,22 @@ export function PlaytestView({
           fill="#05080f"
         />
         <rect x={0} y={0} width={size.w} height={size.h} fill="#0b111d" />
+        <VideoSky
+          skyId={level.sky}
+          portrait={view === "portrait"}
+          width={size.w}
+          height={size.h}
+        />
 
         <g pointerEvents="none">
-          {terrainPaths.map((mass) => (
-            <g key={mass.id} data-testid={`play-${mass.id}`}>
-              <path className="notehead-terrain" d={mass.outline} />
-              {mass.ticks.length > 0 && (
-                <path className="notehead-terrain-tick" d={mass.ticks} />
-              )}
-            </g>
+          {preview.masses.map((mass) => (
+            <TerrainMass
+              key={mass.id}
+              mass={mass}
+              style={level.terrainStyle}
+              scope="play"
+              testId={`play-${mass.id}`}
+            />
           ))}
 
           {preview.ledges.map((ledge) => {

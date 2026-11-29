@@ -46,6 +46,7 @@
     "vexflow": "^5.0.0"
   },
   "devDependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.80.0",
     "@playwright/test": "^1.63.0",
     "@types/mdx": "^2.0.14",
     "@types/node": "^24.13.3",

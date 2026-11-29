@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { enterStoryReady, interruptsForEvent } from "../modules/story";
 import { eventsFor } from "../routes/events";
-import { getRoute } from "../routes/registry";
+import { DEFAULT_ROUTE_ID, getRoute } from "../routes/registry";
 
 describe("enter stories", () => {
   const seated = { pending: true, phase: "idle", seated: true, mustCatch: false };
@@ -19,13 +19,13 @@ describe("enter stories", () => {
     expect(enterStoryReady({ ...flying, phase: "pulling" })).toBe(false);
   });
 
-  it("warns the player on zig1perspective", () => {
-    const events = eventsFor("zig1perspective", "zig1perspective");
+  it("warns the player on zig", () => {
+    const events = eventsFor(DEFAULT_ROUTE_ID, "zig");
     expect(events.enter).toEqual(["zig-perspective-enter"]);
     const [cm] = interruptsForEvent("zig-perspective-enter");
     expect(cm?.kind).toBe("cm");
     expect(cm?.lines.join(" ")).toContain("gravitational readings");
-    const level = getRoute("zig1perspective").scenes.get("zig1perspective")!.level;
+    const level = getRoute().scenes.get("zig")!.level;
     expect(level.enter?.mustCatch).toBe(true);
   });
 });

@@ -77,6 +77,16 @@ export interface LevelFile {
   version: 1;
   id: string;
   view: LevelView;
+  /**
+   * Sky catalog id (`notehead/modules/sky-bgs`). Absent means the default.
+   * A path never goes in the file: the catalog owns the asset.
+   */
+  sky?: string;
+  /**
+   * Terrain style id (`notehead/modules/terrain-styles`). Absent means ink.
+   * Styles are drawn as vector art, so the file never names an image.
+   */
+  terrainStyle?: string;
   terrain: TerrainShape[];
   /** Landable surfaces (`kind`: band | step | block). Never inferred from terrain. */
   bands: BandSpot[];

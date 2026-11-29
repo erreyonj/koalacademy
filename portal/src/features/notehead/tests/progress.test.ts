@@ -72,7 +72,7 @@ describe("slingshot lesson", () => {
   });
 
   it("ignores sideways drag in vertical mode, on any level", () => {
-    const side = launchVelocity("zig1", "band-1", { power: 0.6, angle: 0.8 }, 0, "vertical");
+    const side = launchVelocity("zig", "band-1", { power: 0.6, angle: 0.8 }, 0, "vertical");
     expect(side.vx).toBe(0);
     expect(side.vy).toBeGreaterThan(0);
   });
@@ -144,11 +144,11 @@ describe("run memory and repairs", () => {
 
   it("includes exit and warp bands in live ledges", () => {
     const { warp } = applyWarp({ x: 450, y: 900, vx: 0, vy: -100, restingOn: null });
-    const ledges = liveLedges("notch1", warp);
+    const ledges = liveLedges("notch", warp);
     expect(ledges.some((ledge) => ledge.id === WARP_BAND_ID)).toBe(true);
-    expect(liveLedges("notch1", null)).toHaveLength(ledges.length - 1);
+    expect(liveLedges("notch", null)).toHaveLength(ledges.length - 1);
     const exit = { ...warp, id: "exit-band" };
-    expect(liveLedges("notch1", null, exit).some((ledge) => ledge.id === "exit-band")).toBe(
+    expect(liveLedges("notch", null, exit).some((ledge) => ledge.id === "exit-band")).toBe(
       true,
     );
   });

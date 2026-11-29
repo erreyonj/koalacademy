@@ -6,7 +6,9 @@ import {
   type RegionId,
 } from "../modules/sim";
 import type { GesturePhase } from "../modules/view";
+import { regionData } from "../modules/regions";
 import { Sky } from "./Sky";
+import { VideoSky } from "./VideoSky";
 import { Terrain } from "./Terrain";
 
 /**
@@ -23,28 +25,37 @@ const SceneBackdrop = memo(function SceneBackdrop({
   const W = camera?.view.w ?? content.w;
   const H = camera?.view.h ?? content.h;
   return (
-    <svg
-      className="notehead-backdrop-svg"
-      viewBox={`0 0 ${W} ${H}`}
-      preserveAspectRatio="xMidYMid meet"
-      aria-hidden="true"
-    >
-      <defs>
-        <clipPath id={`nh-bg-frame-${regionId}`}>
-          <rect width={W} height={H} rx={7} />
-        </clipPath>
-      </defs>
-      <g clipPath={`url(#nh-bg-frame-${regionId})`}>
-        <Sky regionId={regionId} />
-        {camera ? (
-          <g transform={`translate(${camera.ox} ${camera.oy})`}>
+    <>
+      <VideoSky
+        layer
+        skyId={regionData(regionId)?.sky}
+        portrait={!isLandscapeRegion(regionId)}
+        width={W}
+        height={H}
+      />
+      <svg
+        className="notehead-backdrop-svg"
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="xMidYMid meet"
+        aria-hidden="true"
+      >
+        <defs>
+          <clipPath id={`nh-bg-frame-${regionId}`}>
+            <rect width={W} height={H} rx={7} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#nh-bg-frame-${regionId})`}>
+          <Sky regionId={regionId} />
+          {camera ? (
+            <g transform={`translate(${camera.ox} ${camera.oy})`}>
+              <Terrain regionId={regionId} />
+            </g>
+          ) : (
             <Terrain regionId={regionId} />
-          </g>
-        ) : (
-          <Terrain regionId={regionId} />
-        )}
-      </g>
-    </svg>
+          )}
+        </g>
+      </svg>
+    </>
   );
 });
 

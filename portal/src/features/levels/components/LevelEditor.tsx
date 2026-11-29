@@ -47,7 +47,7 @@ export function LevelEditor() {
   useEffect(() => {
     const draft = loadDraft();
     if (draft) {
-      store.dispatch({ type: "loadRoute", levels: draft.levels });
+      store.dispatch({ type: "loadRoute", levels: draft.levels, name: draft.name });
       store.dispatch({ type: "selectLevel", index: draft.activeIndex });
       if (draft.origin) store.dispatch({ type: "setOrigin", id: draft.origin });
     }
@@ -58,11 +58,11 @@ export function LevelEditor() {
   useEffect(() => {
     if (!restored.current || state.base) return;
     const timer = window.setTimeout(
-      () => saveDraft(state.library, state.activeIndex, state.originId),
+      () => saveDraft(state.library, state.activeIndex, state.originId, state.routeName),
       AUTOSAVE_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [state.library, state.activeIndex, state.originId, state.base]);
+  }, [state.library, state.activeIndex, state.originId, state.routeName, state.base]);
 
   // Opening another level re-fits the canvas to it.
   useEffect(() => {
@@ -111,7 +111,12 @@ export function LevelEditor() {
       ) {
         return;
       }
-      store.dispatch({ type: "loadRoute", levels: result.levels, origin: result.origin });
+      store.dispatch({
+        type: "loadRoute",
+        levels: result.levels,
+        origin: result.origin,
+        name: result.routeId,
+      });
       const count = result.levels.length;
       setNotice(count === 1 ? `Imported ${files[0]?.name}.` : `Imported ${count} levels as a route.`);
       setZoomKey((n) => n + 1);
@@ -165,8 +170,12 @@ export function LevelEditor() {
         onImport={onImport}
         onCopy={onCopy}
         onExportRoute={() => {
-          downloadRoute(state.library, state.originId);
-          setNotice("Exported the route as one file.");
+          const file = downloadRoute(state.library, state.originId, state.routeName);
+          setNotice(
+            state.routeName
+              ? `Exported route "${state.routeName}" as ${file}.`
+              : `Exported ${file}. The route is unnamed, so its id is the first level's. Name it under Route.`,
+          );
         }}
         onFit={() => setZoomKey((n) => n + 1)}
       />

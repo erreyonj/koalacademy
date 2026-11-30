@@ -1283,6 +1283,23 @@
   color: #ffffff;
 }
 
+/* Held while the interval-direction GI is on screen: the idle-flash look, persistent. */
+.notehead-interval-btn.is-gi-pulse {
+  background: color-mix(in srgb, var(--nh-band) 28%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nh-band) 55%, transparent);
+  animation: notehead-idle-flash 0.85s ease-in-out infinite;
+}
+
+.notehead-interval-btn.is-gi-pulse strong {
+  color: #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-interval-btn.is-gi-pulse {
+    animation: none;
+  }
+}
+
 .notehead-hull[data-idle-flash].is-idle-flash {
   color: var(--nh-ink);
   border-radius: 0.35rem;

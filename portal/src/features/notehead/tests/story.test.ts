@@ -28,4 +28,14 @@ describe("enter stories", () => {
     const level = getRoute().scenes.get("zig")!.level;
     expect(level.enter?.mustCatch).toBe(true);
   });
+
+  it("teaches interval direction as a GI on arrival at stairs", () => {
+    const events = eventsFor(DEFAULT_ROUTE_ID, "stairs");
+    expect(events.enter).toEqual(["stairs-interval-direction"]);
+    const [gi] = interruptsForEvent("stairs-interval-direction");
+    expect(gi?.kind).toBe("gi");
+    expect(gi?.accent).toBe("interval");
+    expect(gi?.lines.join(" ")).toContain("intervals have a direction");
+    expect(gi?.lines.join(" ")).toContain("Tap Borealis");
+  });
 });

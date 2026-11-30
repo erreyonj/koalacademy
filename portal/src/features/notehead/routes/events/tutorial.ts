@@ -3,7 +3,7 @@
  * `landing`). It carries the game's special events: the slingshot lesson on
  * `landing` (the start; breaking its band crashes the ship into `notch`), the
  * Anachrometer repair and first Tonation interval on `notch`, an interval on
- * each of `stairs` and `zig`, and the first Note-Tail on `8thTail`, the last
+ * each of `stairs` (opened by a GI about interval direction) and `zig`, and the first Note-Tail on `8thTail`, the last
  * level (the route has no `heatsink` yet).
  *
  * Level ids are fixed names in route order (notch, landing, stairs, zig,
@@ -42,6 +42,7 @@ export const TUTORIAL_EVENTS: RouteEvents = {
       departMs: 280,
     },
     stairs: {
+      enter: ["stairs-interval-direction"],
       tonation: { pitches: ["C4", "E4", "G4"], label: "Arpeggio", payout: 9 },
     },
     zig: {

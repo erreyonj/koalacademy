@@ -13,6 +13,7 @@ export type StoryEventId =
   | "notch-calibrate-hull-hit"
   | "notch-calibrate-hull-breach"
   | "tonation-first"
+  | "stairs-interval-direction"
   | "zig-perspective-enter"
   | "8thTail1-enter";
 
@@ -27,7 +28,7 @@ export interface StoryInterrupt {
   /** Parallel to `lines` — play when that line index starts. */
   lineSfx?: readonly (StoryLineSfx | null)[];
   /** Optional HUD accent while this interrupt is on screen. */
-  accent?: "hull" | "tonation";
+  accent?: "hull" | "tonation" | "interval";
 }
 
 const CAPTAIN = "Captain LittleCastle";
@@ -108,6 +109,16 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
         "Collecting Borealis orbs in the correct interval order calibrates Tonation for the ship.",
         "In this route it's gathered by a specific interval group.",
         "Other routes may have other requirements.",
+      ],
+    },
+  ],
+  "stairs-interval-direction": [
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      accent: "interval",
+      lines: [
+        "Remember, intervals have a direction. Tap the Interval display to hear the order. Tap Borealis to hear its Tonation.",
       ],
     },
   ],

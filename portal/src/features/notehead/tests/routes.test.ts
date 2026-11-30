@@ -27,7 +27,6 @@ describe("route registry", () => {
       "stairs",
       "zig",
       "8thTail",
-      "heatsink",
     ]);
     expect(getRoute()).toBe(route);
   });

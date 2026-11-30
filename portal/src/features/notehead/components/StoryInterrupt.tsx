@@ -21,6 +21,8 @@ function playLineSfx(id: StoryLineSfx | null | undefined): void {
 const CHAR_MS = 28;
 /** GI fade-out before the queue advances. */
 const GI_FADE_MS = 140;
+/** GI: wait this long after the first line shows before "Tap to continue". */
+const GI_PROMPT_DELAY_MS = 1800;
 
 function shouldTickChar(char: string): boolean {
   return char.trim().length > 0;
@@ -38,6 +40,7 @@ export function StoryInterrupt({
   const [shown, setShown] = useState("");
   const [complete, setComplete] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [giPromptOn, setGiPromptOn] = useState(false);
   const fullText = interrupt.lines[lineIndex] ?? "";
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
@@ -99,6 +102,17 @@ export function StoryInterrupt({
       }
     };
   }, [fullText, lineIndex, interrupt, isGi]);
+
+  // GI: the "Tap to continue" line sits under the first line only, after a beat.
+  useEffect(() => {
+    setGiPromptOn(false);
+    if (!isGi || lineIndex !== 0) return;
+    const timer = window.setTimeout(
+      () => setGiPromptOn(true),
+      GI_PROMPT_DELAY_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [isGi, lineIndex, interrupt]);
 
   useEffect(() => {
     return () => {
@@ -200,6 +214,14 @@ export function StoryInterrupt({
         {!isGi ? (
           <p className="notehead-cutscene-prompt" aria-hidden="true">
             {complete ? "tap to continue" : ""}
+          </p>
+        ) : lineIndex === 0 ? (
+          <p
+            className={`notehead-gi-prompt${giPromptOn ? " is-on" : ""}`}
+            data-testid="gi-prompt"
+            aria-hidden="true"
+          >
+            Tap to continue
           </p>
         ) : null}
       </div>

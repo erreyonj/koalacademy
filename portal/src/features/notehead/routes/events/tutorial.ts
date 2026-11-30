@@ -1,10 +1,10 @@
 /**
- * The tutorial route (`../modulo3.route.json`, id `modulo3`, origin
+ * The tutorial route (`../tutorial.route.json`, id `tutorial`, origin
  * `landing`). It carries the game's special events: the slingshot lesson on
  * `landing` (the start; breaking its band crashes the ship into `notch`), the
  * Anachrometer repair and first Tonation interval on `notch`, an interval on
- * each of `stairs` and `zig`, and the first Note-Tail on `8thTail`. `heatsink`
- * has no events yet.
+ * each of `stairs` and `zig`, and the first Note-Tail on `8thTail`, the last
+ * level (the route has no `heatsink` yet).
  *
  * Level ids are fixed names in route order (notch, landing, stairs, zig,
  * 8thTail, heatsink), independent of the route's own name.
@@ -18,7 +18,7 @@ import type { RouteEvents } from "./types";
 export const NOTCH_TEACH_Y = 906;
 
 export const TUTORIAL_EVENTS: RouteEvents = {
-  routeId: "modulo3",
+  routeId: "tutorial",
   levels: {
     landing: {
       enter: ["launch-enter"],

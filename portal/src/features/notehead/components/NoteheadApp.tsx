@@ -24,7 +24,9 @@ import {
   resume,
   setAimTone,
   setClimb,
+  startAmbience,
   startAnachWarp,
+  stopAmbience,
   stopAnachWarp,
 } from "../modules/audio";
 import {
@@ -133,7 +135,7 @@ type Phase = GesturePhase;
 type ScreenPhase = "start" | "play";
 
 const THEME_SRC = new URL(
-  "../assets/audio/music/te0transistor.wav",
+  "../assets/audio/music/spectral-transistor.mp3",
   import.meta.url,
 ).href;
 /** Slider starts here. The control still runs 0–1. */
@@ -206,7 +208,7 @@ export function NoteheadApp() {
   const hullBreachTeachShownRef = useRef(false);
   const openInterruptRef = useRef<(id: StoryEventId) => void>(() => {});
   const openEnterRef = useRef<(id: string) => void>(() => {});
-  const gameRoute = getRoute("modulo3");
+  const gameRoute = getRoute("tutorial");
   const startBody = { ...gameRoute.scenes.get(gameRoute.origin)!.start };
   const placeRef = useRef<string>(gameRoute.origin);
   /** The slingshot lesson has been broken through (or left): the level is plain. */
@@ -258,6 +260,13 @@ export function NoteheadApp() {
   const [activeInterrupt, setActiveInterrupt] =
     useState<StoryInterruptData | null>(null);
   const music = useThemeMusic(THEME_SRC, false, THEME_VOLUME);
+
+  // Space atmosphere loops for the whole run, from Launch until the game closes.
+  useEffect(() => {
+    if (screenPhase !== "play") return;
+    startAmbience();
+    return stopAmbience;
+  }, [screenPhase]);
 
   const beginRun = (id: DifficultyId) => {
     difficultyRef.current = id;
@@ -1612,7 +1621,7 @@ export function NoteheadApp() {
           </p>
         ) : null}
         <MusicTransport
-          title="te-transistor"
+          title="spectral.transistor"
           classPrefix="notehead-music"
           playing={music.playing}
           volume={music.volume}

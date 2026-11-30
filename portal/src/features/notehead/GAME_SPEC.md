@@ -20,7 +20,7 @@ The editor only authors geometry and links. What *happens* in a level beyond fly
 
 There is no separate launch site. The run begins on the route's **origin** level, and the opening slingshot lesson is an event of that level (`LevelEvents.slingshot`, on `landing` in the tutorial route).
 
-### The tutorial route (`modulo3.route.json`, id `modulo3`, origin `landing`)
+### The tutorial route (`tutorial.route.json`, id `tutorial`, origin `landing`)
 
 | Level | Frame | Role |
 | --- | --- | --- |
@@ -29,7 +29,6 @@ There is no separate launch site. The run begins on the route's **origin** level
 | `stairs` | portrait | Optional arpeggio (C4→E4→G4); right → `zig`, down → `landing` |
 | `zig` | landscape | Optional contour (C4→E4→A4); down-left → `stairs`, down-right → `zig` (soft re-entry), up → `8thTail` |
 | `8thTail` | portrait | Collect the eighth Note-Tail when Tonation/hull gates pass; down → `zig` |
-| `heatsink` | portrait | No events yet; up → `zig` |
 
 ### Travel
 

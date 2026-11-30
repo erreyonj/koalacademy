@@ -153,6 +153,7 @@ describe("model", () => {
     const parsed = parseLevel(JSON.stringify(withSky));
     expect(parsed.ok && parsed.level.sky).toBe("motion-1");
     expect(validateLevel({ ...sample(), sky: "motion-2" })).toEqual([]);
+    expect(validateLevel({ ...sample(), sky: "motion-3" })).toEqual([]);
 
     const missing = sample();
     expect(validateLevel(missing)).toEqual([]);
@@ -161,7 +162,7 @@ describe("model", () => {
     if (plain.ok) expect(plain.level.sky).toBeUndefined();
 
     const unknown = { ...sample(), sky: "nope" };
-    expect(validateLevel(unknown).join("\n")).toMatch(/sky must be one of motion-1, motion-2/);
+    expect(validateLevel(unknown).join("\n")).toMatch(/sky must be one of motion-1, motion-2, motion-3/);
   });
 
   it("strips unknown keys when parsing", () => {

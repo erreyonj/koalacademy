@@ -13,6 +13,7 @@ export interface SkyBg {
 export const SKY_BGS: readonly SkyBg[] = [
   { id: "motion-1", label: "Motion 1" },
   { id: "motion-2", label: "Motion 2" },
+  { id: "motion-3", label: "Motion 3" },
 ];
 
 export const DEFAULT_SKY_ID = SKY_BGS[0]!.id;

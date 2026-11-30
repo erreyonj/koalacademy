@@ -30,6 +30,16 @@ const SOURCES: Record<string, SkyClip> = {
       import.meta.url,
     ).href,
   },
+  "motion-3": {
+    landscape: new URL(
+      "../assets/sky/Notehead v.05-motion-bg-3.mp4",
+      import.meta.url,
+    ).href,
+    portrait: new URL(
+      "../assets/sky/Notehead v.05-motion-bg90dcw-3.mp4",
+      import.meta.url,
+    ).href,
+  },
 };
 
 /** Seconds the outgoing copy fades while the incoming copy fades up. */

@@ -58,6 +58,34 @@ export function resume(): void {
   if (ctx?.state === "suspended") void ctx.resume();
 }
 
+/** Large-room hum: the vacuum-of-space bed under the whole run. */
+const AMBIENCE_SRC = new URL(
+  "../assets/audio/sfx/stock/BRS_Roomtone_Large_Hum_Calm.wav",
+  import.meta.url,
+).href;
+/** The file is quiet (mean about -39 dB), so this sits well under the music. */
+const AMBIENCE_VOLUME = 0.5;
+let ambienceAudio: HTMLAudioElement | null = null;
+
+/** Loop the space atmosphere. Call from a gesture; safe to call twice. */
+export function startAmbience(): void {
+  if (typeof window === "undefined") return;
+  if (!ambienceAudio) {
+    ambienceAudio = new Audio(AMBIENCE_SRC);
+    ambienceAudio.loop = true;
+    ambienceAudio.preload = "auto";
+  }
+  ambienceAudio.volume = AMBIENCE_VOLUME;
+  if (!ambienceAudio.paused) return;
+  void ambienceAudio.play().catch(() => {
+    /* autoplay / gesture gates — ignore */
+  });
+}
+
+export function stopAmbience(): void {
+  ambienceAudio?.pause();
+}
+
 const clipAudio = new Map<string, HTMLAudioElement>();
 
 /** Restart a short sample. One element per file, so a repeat cuts the last play. */
@@ -303,11 +331,21 @@ const TYPE_TICK_SRCS = [
   new URL("../assets/audio/sfx/generated/menu/cm-tick-b-v1.wav", import.meta.url).href,
   new URL("../assets/audio/sfx/generated/menu/cm-tick-c-v1.wav", import.meta.url).href,
 ] as const;
-/** Per-character glass tick. Files are already a few dozen milliseconds. */
-const TYPE_TICK_VOLUME = 0.25;
+/** Per-character glass tick, under the original glitch slice. */
+const TYPE_TICK_VOLUME = 0.12;
 let typeTickBuffers: AudioBuffer[] | null = null;
 let typeTickLoading: Promise<AudioBuffer[] | null> | null = null;
 let typeTickCursor = 0;
+
+const TYPE_GLITCH_SRCS = [
+  "/assets/notehead/sfx/ESM_Sci-fi_Device_or_Item_Noise_5_Computing_Glitch_Morph_Mechanism_Texture_Futuristic.wav",
+  "/assets/notehead/sfx/ESM_Scifi_Loading_Screen_Loop_27_Sci_Fi_Glitch_Morph_Mechanism_Texture_Futuristic.wav",
+] as const;
+/** Original CM glitch slice, layered with the quieter glass ticks. */
+const TYPE_GLITCH_VOLUME = 0.4;
+const TYPE_GLITCH_DUR = 0.055;
+let typeGlitchBuffers: AudioBuffer[] | null = null;
+let typeGlitchLoading: Promise<AudioBuffer[] | null> | null = null;
 
 async function loadTypeTickBuffers(
   ctx: AudioContext,
@@ -333,14 +371,36 @@ async function loadTypeTickBuffers(
   return typeTickLoading;
 }
 
-const IDLE_FLASH_SRC = new URL(
-  "../assets/audio/sfx/generated/menu/ui-idle-ping-v2.wav",
-  import.meta.url,
-).href;
-/** Gain for the idle HUD flash attract cue. */
-const IDLE_FLASH_VOLUME = 0.36;
+async function loadTypeGlitchBuffers(
+  ctx: AudioContext,
+): Promise<AudioBuffer[] | null> {
+  if (typeGlitchBuffers) return typeGlitchBuffers;
+  if (!typeGlitchLoading) {
+    typeGlitchLoading = Promise.all(
+      TYPE_GLITCH_SRCS.map(async (src) => {
+        const res = await fetch(src);
+        const raw = await res.arrayBuffer();
+        return ctx.decodeAudioData(raw.slice(0));
+      }),
+    )
+      .then((buffers) => {
+        typeGlitchBuffers = buffers;
+        return buffers;
+      })
+      .catch(() => {
+        typeGlitchLoading = null;
+        return null;
+      });
+  }
+  return typeGlitchLoading;
+}
 
-/** Quiet ping while the idle chrome flash marches across the HUD. */
+/** The original stock glitch texture, as before the Eleven pass. */
+const IDLE_FLASH_SRC = TYPE_GLITCH_SRCS[0];
+/** Gain for the idle HUD flash attract cue: 45% of the 0.36 Eleven ping. */
+const IDLE_FLASH_VOLUME = 0.16;
+
+/** Glitch texture while the idle chrome flash marches across the HUD. */
 export function playIdleFlash(): void {
   playClip(IDLE_FLASH_SRC, IDLE_FLASH_VOLUME);
 }
@@ -358,15 +418,15 @@ export function stopIdleFlash(): void {
 }
 
 /**
- * CM typewriter tick. Rotates three short glass ticks so a line doesn't
- * machine-gun one sample.
+ * CM typewriter tick. A short random slice of the original glitch textures
+ * plays with a rotating glass tick, so a line doesn't machine-gun one sample.
  */
 export function playTypeTick(): void {
   const ctx = context();
   if (!ctx) return;
   if (ctx.state === "suspended") void ctx.resume();
 
-  const playSlice = (buffers: AudioBuffer[]) => {
+  const playTick = (buffers: AudioBuffer[]) => {
     if (buffers.length === 0) return;
     const buffer = buffers[typeTickCursor % buffers.length]!;
     typeTickCursor += 1;
@@ -379,13 +439,34 @@ export function playTypeTick(): void {
     src.start(now);
   };
 
-  if (typeTickBuffers) {
-    playSlice(typeTickBuffers);
-    return;
+  const playGlitch = (buffers: AudioBuffer[]) => {
+    if (buffers.length === 0) return;
+    const buffer = buffers[Math.floor(Math.random() * buffers.length)]!;
+    const maxOffset = Math.max(0, buffer.duration - TYPE_GLITCH_DUR);
+    const offset = Math.random() * maxOffset;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    src.buffer = buffer;
+    gain.gain.setValueAtTime(TYPE_GLITCH_VOLUME, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + TYPE_GLITCH_DUR);
+    src.connect(gain).connect(ctx.destination);
+    src.start(now, offset, TYPE_GLITCH_DUR);
+  };
+
+  if (typeTickBuffers) playTick(typeTickBuffers);
+  else {
+    void loadTypeTickBuffers(ctx).then((buffers) => {
+      if (buffers) playTick(buffers);
+    });
   }
-  void loadTypeTickBuffers(ctx).then((buffers) => {
-    if (buffers) playSlice(buffers);
-  });
+
+  if (typeGlitchBuffers) playGlitch(typeGlitchBuffers);
+  else {
+    void loadTypeGlitchBuffers(ctx).then((buffers) => {
+      if (buffers) playGlitch(buffers);
+    });
+  }
 }
 
 function aimIntervalMs(power: number): number {

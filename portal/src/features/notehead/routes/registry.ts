@@ -12,6 +12,7 @@ import zig1perspective from "./zig1perspective.route.json";
 import taurus from "./taurus.route.json";
 import modulo from "./modulo.route.json";
 import modulo3 from "./modulo3.route.json";
+import tutorial from "./tutorial.route.json";
 import { buildLevelScene, registerScene, type LevelScene } from "./scene";
 
 export interface GameRoute {
@@ -22,7 +23,7 @@ export interface GameRoute {
   scenes: ReadonlyMap<string, LevelScene>;
 }
 
-export const DEFAULT_ROUTE_ID = "modulo3";
+export const DEFAULT_ROUTE_ID = "tutorial";
 
 const SOURCES: Record<string, unknown> = {
   notch1,
@@ -31,6 +32,7 @@ const SOURCES: Record<string, unknown> = {
   taurus,
   modulo,
   modulo3,
+  tutorial,
 };
 
 /** Route ids the game ships. */

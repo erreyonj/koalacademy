@@ -55,6 +55,14 @@ Fires once per run, the first time an interval in pitch order banks Tonation. On
 - **GI:** In this route it's gathered by a specific interval group.
 - **GI:** Other routes may have other requirements.
 
+## Stairs (`stairs`)
+
+### Enter — GI
+
+Fires on first arrival, once the ship is seated. The Interval HUD element is highlighted (the Tonation GI's pulse) while the card is up.
+
+- **GI:** Remember, intervals have a direction. Tap the Interval display to hear the order. Tap Borealis to hear its Tonation.
+
 ## Perspective (`zig`)
 
 Landscape level whose Enter point is `mustCatch`: the ship leaves an exit before it lands, so the player has to catch it with an Anachrometer warp.

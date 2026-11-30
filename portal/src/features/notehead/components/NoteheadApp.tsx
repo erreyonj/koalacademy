@@ -1569,7 +1569,7 @@ export function NoteheadApp() {
           {intervalChallenge && intervalPitches ? (
             <button
               type="button"
-              className="notehead-interval-btn"
+              className={`notehead-interval-btn${activeInterrupt?.accent === "interval" ? " is-gi-pulse" : ""}`}
               data-testid="interval-hud"
               data-idle-flash=""
               aria-label={`Interval ${intervalChallenge.label} ${intervalPitches.join(" ")}`}

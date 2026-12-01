@@ -9,8 +9,8 @@
 import {
   LANDSCAPE_REGION,
   LAUNCH_REGION,
-  WORLD_H,
-  WORLD_W,
+  WIDE_REGION,
+  worldOfView,
   fromSvgPoint,
   ledgeYAt,
   svgViewFor,
@@ -37,6 +37,7 @@ export const OVER = 16;
 
 /** The plain frame region the editor uses for a view (not a route level). */
 export function regionOf(view: LevelView): RegionId {
+  if (view === "wide") return WIDE_REGION;
   return view === "landscape" ? LANDSCAPE_REGION : LAUNCH_REGION;
 }
 
@@ -55,7 +56,8 @@ export function fromView(view: LevelView, p: Pt): Pt {
 /** Logical points per view unit, per axis. */
 export function scaleOf(view: LevelView): { sx: number; sy: number } {
   const size = viewSizeOf(view);
-  return { sx: WORLD_W / size.w, sy: WORLD_H / size.h };
+  const world = worldOfView(view);
+  return { sx: world.w / size.w, sy: world.h / size.h };
 }
 
 export interface Rect {
@@ -68,8 +70,8 @@ export interface Rect {
 /** The frame plus the bleed the game draws rock into (zig adds its camera pad). */
 export function outerRect(view: LevelView): Rect {
   const size = viewSizeOf(view);
-  if (view === "landscape") {
-    const { ox, oy } = landscapeCameraFrame();
+  if (view !== "portrait") {
+    const { ox, oy } = landscapeCameraFrame(size);
     return {
       x0: -ox - OVER,
       y0: -oy - OVER,
@@ -236,13 +238,14 @@ export function exitSegmentView(
   view: LevelView,
   exit: Pick<ExitOpening, "facing" | "x0" | "x1" | "y0" | "y1">,
 ): [Pt, Pt] {
+  const world = worldOfView(view);
   if (exit.facing === "right") {
     return [
-      toView(view, { x: WORLD_W, y: exit.y0 }),
-      toView(view, { x: WORLD_W, y: exit.y1 }),
+      toView(view, { x: world.w, y: exit.y0 }),
+      toView(view, { x: world.w, y: exit.y1 }),
     ];
   }
-  const edge = exit.facing === "up" ? WORLD_H : 0;
+  const edge = exit.facing === "up" ? world.h : 0;
   return [
     toView(view, { x: exit.x0, y: edge }),
     toView(view, { x: exit.x1, y: edge }),

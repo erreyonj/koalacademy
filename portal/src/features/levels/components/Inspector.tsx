@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
-import { C_MAJOR, type LedgeKind } from "../../notehead/modules/sim";
+import { C_MAJOR, worldOfView, type LedgeKind } from "../../notehead/modules/sim";
 import {
   bandById,
   borealisById,
   exitById,
   flipTerrain,
   hashSeed,
+  type ImageFormat,
   patchBand,
   patchBorealis,
   patchExit,
@@ -20,7 +21,8 @@ import {
   validateLevel,
 } from "../model";
 import type { EditorState, EditorStore } from "../store";
-import { deleteSelection } from "../tools";
+import { applySkeleton, CELL_MAX, CELL_MIN, DEFAULT_SKELETON, type SkeletonAlgorithm, type SkeletonOptions } from "../skeleton";
+import { copyTerrainSelection, deleteSelection, pasteTerrainClip } from "../tools";
 import { axisOf, exitRange, openingFor } from "../tools/gestures";
 import type { LevelFile, PitchName } from "../types";
 
@@ -29,7 +31,7 @@ import { RouteConfig, ExitTargetSelect } from "./RouteConfig";
 import { RouteList } from "./RouteList";
 import { BorealisPitchSelect, NumberField, Row, Section, button, field, select } from "./fields";
 
-const KINDS: LedgeKind[] = ["band", "step", "block"];
+const KINDS: LedgeKind[] = ["band", "step", "block", "void"];
 
 export function Inspector({
   store,
@@ -40,6 +42,9 @@ export function Inspector({
   onExportRoute,
   onCopy,
   onFit,
+  onExportImage,
+  transparent,
+  onTransparent,
 }: {
   store: EditorStore;
   state: EditorState;
@@ -49,12 +54,27 @@ export function Inspector({
   onExportRoute: () => void;
   onCopy: () => void;
   onFit: () => void;
+  onExportImage: (format: ImageFormat) => void;
+  transparent: boolean;
+  onTransparent: (on: boolean) => void;
 }) {
   const { level, selection, options } = state;
   const fileRef = useRef<HTMLInputElement>(null);
   const errors = useMemo(() => validateLevel(level), [level]);
   const edit = (next: LevelFile) => store.dispatch({ type: "edit", level: next });
   const setOptions = (next: typeof options) => store.dispatch({ type: "options", options: next });
+  const [skeleton, setSkeleton] = useState<SkeletonOptions>(DEFAULT_SKELETON);
+  const terrainLocked = state.layers.terrain.locked;
+  const generate = () => {
+    if (terrainLocked) return;
+    if (
+      level.terrain.length > 0 &&
+      !window.confirm(`Replace the ${level.terrain.length} terrain shape(s) with a generated skeleton?`)
+    ) {
+      return;
+    }
+    edit(applySkeleton(level, skeleton));
+  };
   const [idText, setIdText] = useState(level.id);
   useEffect(() => setIdText(level.id), [level.id]);
   const [idError, setIdError] = useState<string | null>(null);
@@ -203,12 +223,12 @@ export function Inspector({
             <NumberField
               label={`${axis} from`}
               value={lo}
-              onCommit={(n) => n < hi && edit(patchExit(level, exit.id, openingFor(exit.facing, n, hi)))}
+              onCommit={(n) => n < hi && edit(patchExit(level, exit.id, openingFor(exit.facing, n, hi, worldOfView(level.view))))}
             />
             <NumberField
               label={`${axis} to`}
               value={hi}
-              onCommit={(n) => n > lo && edit(patchExit(level, exit.id, openingFor(exit.facing, lo, n)))}
+              onCommit={(n) => n > lo && edit(patchExit(level, exit.id, openingFor(exit.facing, lo, n, worldOfView(level.view))))}
             />
             <Row label="Goes to">
               <ExitTargetSelect
@@ -285,15 +305,61 @@ export function Inspector({
           >
             <option value="portrait">portrait 200x360</option>
             <option value="landscape">landscape 554x308</option>
+            <option value="wide">wide 1108x616 (viewfinder)</option>
           </select>
         </Row>
         <p className="text-[10px] leading-snug text-zinc-500">
-          Changing the view keeps logical coordinates, so shapes re-project. Portrait plays that background's portrait video. Pick the background and terrain style under Design.
+          Changing the view keeps logical coordinates, so shapes re-project (a wide level has twice the logical extent each way, so existing shapes sit in its lower-left quarter). Wide plays through a camera that follows the ship. Portrait plays that background's portrait video. Pick the background and terrain style under Design.
         </p>
         <p className="text-xs text-zinc-400">
           {level.terrain.length} terrain, {level.bands.length} bands, {level.borealis.length} Borealis,{" "}
           {level.exits.length} exits, enter {level.enter ? "set" : "missing"}.
         </p>
+      </Section>
+
+      <Section title="Generate">
+        <Row label="Algorithm">
+          <select
+            className={select}
+            value={skeleton.algorithm}
+            aria-label="Skeleton algorithm"
+            onChange={(e) => setSkeleton({ ...skeleton, algorithm: e.target.value as SkeletonAlgorithm })}
+          >
+            <option value="cave">cave</option>
+            <option value="rooms">rooms</option>
+          </select>
+        </Row>
+        <NumberField
+          label="Seed"
+          value={skeleton.seed}
+          onCommit={(n) => setSkeleton({ ...skeleton, seed: Math.trunc(n) })}
+        />
+        <button
+          type="button"
+          className={button}
+          title="Pick a new seed"
+          onClick={() => setSkeleton({ ...skeleton, seed: Math.floor(Math.random() * 100000) })}
+        >
+          Random seed
+        </button>
+        <NumberField
+          label="Cell size"
+          value={skeleton.cell}
+          onCommit={(n) => setSkeleton({ ...skeleton, cell: Math.min(CELL_MAX, Math.max(CELL_MIN, n)) })}
+        />
+        <button
+          type="button"
+          className={button}
+          disabled={terrainLocked}
+          title={
+            terrainLocked
+              ? "Unlock the terrain layer to generate"
+              : "Replace the terrain with a generated skeleton (one undo step)"
+          }
+          onClick={generate}
+        >
+          Generate terrain
+        </button>
       </Section>
 
       <Section title="Route">
@@ -348,6 +414,28 @@ export function Inspector({
           Delete selection
         </button>
       )}
+      <div className="flex flex-wrap gap-1">
+        <button
+          type="button"
+          className={button}
+          disabled={selection?.kind !== "terrain"}
+          title="Copy the selected terrain shape (Command-C)"
+          onClick={() => copyTerrainSelection(store)}
+        >
+          Copy terrain
+        </button>
+        <button
+          type="button"
+          className={button}
+          disabled={
+            !state.terrainClip || !state.layers.terrain.visible || state.layers.terrain.locked
+          }
+          title="Paste the copied terrain shape (Command-V)"
+          onClick={() => pasteTerrainClip(store)}
+        >
+          Paste terrain
+        </button>
+      </div>
 
       <Section title="File">
         <RouteList store={store} state={state} />
@@ -375,6 +463,33 @@ export function Inspector({
           <button type="button" className={button} onClick={onFit}>
             Fit view
           </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            className={button}
+            data-testid="export-png"
+            onClick={() => onExportImage("png")}
+          >
+            Export PNG
+          </button>
+          <button
+            type="button"
+            className={button}
+            data-testid="export-svg"
+            onClick={() => onExportImage("svg")}
+          >
+            Export SVG
+          </button>
+          <label className="flex items-center gap-1 text-xs text-zinc-400">
+            <input
+              type="checkbox"
+              checked={transparent}
+              data-testid="export-transparent"
+              onChange={(e) => onTransparent(e.target.checked)}
+            />
+            Transparent
+          </label>
         </div>
         <input
           ref={fileRef}

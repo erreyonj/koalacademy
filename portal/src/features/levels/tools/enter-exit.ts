@@ -1,3 +1,4 @@
+import { worldOfView } from "../../notehead/modules/sim";
 import { findEnter, findExit, scaleOf, toView } from "../geometry";
 import {
   DEFAULT_SPAN_VIEW,
@@ -80,7 +81,7 @@ export const enterExitTool: EditorTool = {
     const { sx, sy } = scaleOf(view);
     const half = (DEFAULT_SPAN_VIEW * (axis === "x" ? sx : sy)) / 2;
     const centre = axis === "x" ? at.x : at.y;
-    const o = openingFor(facing, centre - half, centre + half);
+    const o = openingFor(facing, centre - half, centre + half, worldOfView(view));
     const a = toView(view, { x: o.x0, y: o.y0 });
     const b = toView(view, { x: o.x1, y: o.y1 });
     const nudge = facing === "down" ? -5 : facing === "up" ? 9 : 0;

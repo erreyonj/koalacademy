@@ -89,6 +89,7 @@ import {
   WORLD_W,
   aimFromPull,
   fromSvgPoint,
+  hitsVoid,
   isDockableBand,
   isLandscapeRegion,
   isSlopedStep,
@@ -98,6 +99,7 @@ import {
   regionById,
   step,
   svgViewFor,
+  worldFor,
 } from "../modules/sim";
 import {
   applyCollect,
@@ -385,6 +387,28 @@ export function NoteheadApp() {
         hullBreachTeachShownRef.current = true;
         openInterruptRef.current(hull.breach);
       }
+    };
+
+    /**
+     * A void boundary: shatter the ship, then retry this level. Same restart
+     * as a hull breach (Hard wipes Tonation) without the hull-teaching GI.
+     */
+    const handleVoid = () => {
+      setHint("Void");
+      stopAnachWarp();
+      timeScaleRef.current = 1;
+      warpRef.current = null;
+      phaseRef.current = "breach";
+      setPhase("breach");
+      window.setTimeout(() => {
+        if (breachWipesTonation(difficultyRef.current)) {
+          tonationRef.current = wipeTonation();
+          healedRef.current = [];
+          syncTonationHud();
+        }
+        jumpTo(placeRef.current, repairRef.current);
+        setHull(maxHp(difficultyRef.current));
+      }, HULL_BREACH_MS);
     };
 
     /**
@@ -803,6 +827,7 @@ export function NoteheadApp() {
         exitBandRef.current,
       );
       const rising = bodyRef.current.vy > 0;
+      const prevX = bodyRef.current.x;
       const prevY = bodyRef.current.y;
       const prevBottom = bodyRef.current.y - SHIP_R;
       const result = step(
@@ -827,7 +852,11 @@ export function NoteheadApp() {
         openings.length > 0 &&
         (!bodyRef.current.restingOn || isSlopedStep(seat))
       ) {
-        const sealed = containAgainstOpenings(bodyRef.current, openings);
+        const sealed = containAgainstOpenings(
+          bodyRef.current,
+          openings,
+          worldFor(regionId),
+        );
         bodyRef.current = sealed.body;
         exitBarrierHit = sealed.hit;
       }
@@ -837,6 +866,11 @@ export function NoteheadApp() {
           warpRef.current.pitch,
         );
       }
+      if (hitsVoid({ x: prevX, y: prevY }, bodyRef.current, ledges)) {
+        handleVoid();
+        return;
+      }
+
       tRef.current += FIXED_DT;
       if (bodyRef.current.y > apexRef.current) apexRef.current = bodyRef.current.y;
 
@@ -912,15 +946,20 @@ export function NoteheadApp() {
         if (departure && takeDeparture(departure)) return;
       }
 
+      const world = worldFor(regionId);
       if (
         bodyRef.current.y < -240 ||
-        bodyRef.current.y > WORLD_H + 240 ||
+        bodyRef.current.y > world.h + 240 ||
         bodyRef.current.x < -120 ||
-        bodyRef.current.x > WORLD_W + 120
+        bodyRef.current.x > world.w + 120
       ) {
         if (openings.length > 0) {
           // Sealed frame: bounce back instead of losing the Borealis run.
-          const bounced = containAgainstOpenings(bodyRef.current, openings);
+          const bounced = containAgainstOpenings(
+            bodyRef.current,
+            openings,
+            world,
+          );
           bodyRef.current = bounced.body;
           if (bounced.hit) {
             const prev = hpRef.current;
@@ -1299,8 +1338,15 @@ export function NoteheadApp() {
       const rect = host.getBoundingClientRect();
       const regionId = placeRef.current;
       const view = svgViewFor(regionId);
-      const svgX = ((event.clientX - rect.left) / rect.width) * view.w;
-      const svgY = ((event.clientY - rect.top) / rect.height) * view.h;
+      // On a wide level the screen shows the camera's window, not the whole view.
+      const win = viewRef.current?.cameraWindow() ?? {
+        x: 0,
+        y: 0,
+        w: view.w,
+        h: view.h,
+      };
+      const svgX = win.x + ((event.clientX - rect.left) / rect.width) * win.w;
+      const svgY = win.y + ((event.clientY - rect.top) / rect.height) * win.h;
       const logical = fromSvgPoint(svgX, svgY, regionId);
       const tapR = COLLECT_RADIUS * 1.8;
       const hit = borealisRef.current.find((gem) => {

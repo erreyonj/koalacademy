@@ -15,6 +15,7 @@ import { VideoSky } from "../../notehead/components/VideoSky";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { Ship, type ShipLook } from "../../notehead/components/Ship";
+import { ShipBreach } from "../../notehead/components/ShipBreach";
 import { Trajectory } from "../../notehead/components/Trajectory";
 import {
   WARP_BAND_ID,
@@ -24,11 +25,19 @@ import {
 } from "../../notehead/modules/anachrometer";
 import { REST_GLOW } from "../../notehead/modules/momentum";
 import {
+  cameraStart,
+  stepCamera,
+  windowOf,
+  type CameraState,
+  type CameraWindow,
+} from "../../notehead/modules/camera";
+import {
   FIXED_DT,
   isDockableBand,
   isSlopedStep,
   ledgeById,
   step,
+  svgViewFor,
   toSvg,
 } from "../../notehead/modules/sim";
 import { previewLevel } from "../adapter";
@@ -69,10 +78,15 @@ interface Frame {
   /** Hull bleach while warping, 0..1 (wall-clock, like the game's). */
   whole: number;
   pull: Pull | null;
+  /** The viewfinder window on a wide level, view units. Null on a plain frame. */
+  cam: CameraWindow | null;
 }
 
 function sameRestingFrame(prev: Frame, next: Frame): boolean {
   if (prev.whole !== next.whole || prev.pull !== next.pull) return false;
+  if (prev.cam?.x !== next.cam?.x || prev.cam?.y !== next.cam?.y || prev.cam?.w !== next.cam?.w) {
+    return false;
+  }
   const a = prev.state;
   const b = next.state;
   if (
@@ -83,7 +97,8 @@ function sameRestingFrame(prev: Frame, next: Frame): boolean {
     a.hardHits !== b.hardHits ||
     a.resets !== b.resets ||
     a.notice !== b.notice ||
-    a.warp !== b.warp
+    a.warp !== b.warp ||
+    a.shatter !== b.shatter
   ) {
     return false;
   }
@@ -115,7 +130,7 @@ function previewPlaytestSubstep(
   state: PlaytestState,
   rem: number,
 ): PlaytestState {
-  if (rem <= 1e-6 || state.cleared || state.departed) return state;
+  if (rem <= 1e-6 || state.cleared || state.departed || state.shatter > 0) return state;
   const dt = Math.min(rem, FIXED_DT);
   const seat = ledgeById(scene.ledges, state.body.restingOn);
   if (state.body.restingOn && !isSlopedStep(seat)) {
@@ -199,6 +214,8 @@ export function PlaytestView({
     value: ReturnType<typeof chartShot>;
   } | null>(null);
   const warpStartRef = useRef(0);
+  // The viewfinder for a wide level, eased in the loop like the game's.
+  const camRef = useRef<{ scene: PlaytestScene; state: CameraState } | null>(null);
   const indexRef = useRef(index);
   // A state built by travel, waiting for the level swap to render.
   const pendingRef = useRef<{ id: string } | null>(null);
@@ -224,7 +241,7 @@ export function PlaytestView({
       dispatch({ type: "session", patch: { anachrometer: true } });
     }
     setFrame(
-      stateRef.current ? { state: stateRef.current, whole: 0, pull: null } : null,
+      stateRef.current ? { state: stateRef.current, whole: 0, pull: null, cam: null } : null,
     );
   }, [base, index, level.id]);
 
@@ -306,10 +323,33 @@ export function PlaytestView({
         const whole = renderState.warp
           ? wholePulseAmount((now - warpStartRef.current) / 1000)
           : 0;
+        let cam: CameraWindow | null = null;
+        if (live.view === "wide") {
+          const world = svgViewFor(live.regionId);
+          const ship = toSvg(renderState.body.x, renderState.body.y, live.regionId);
+          const prev = camRef.current;
+          const state =
+            prev && prev.scene === live
+              ? stepCamera(prev.state, {
+                  world,
+                  ship,
+                  calm:
+                    renderState.body.restingOn !== null &&
+                    pullRef.current === null &&
+                    renderState.warp === null,
+                  dt: real,
+                })
+              : cameraStart(world, ship);
+          camRef.current = { scene: live, state };
+          cam = windowOf(state, world);
+        } else {
+          camRef.current = null;
+        }
         const nextFrame: Frame = {
           state: renderState,
           whole,
           pull: pullRef.current,
+          cam,
         };
         setFrame((prev) =>
           prev && sameRestingFrame(prev, nextFrame) ? prev : nextFrame,
@@ -365,7 +405,7 @@ export function PlaytestView({
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     if (e.button !== 0 || !scene || session.borealisTool) return;
     let current = stateRef.current;
-    if (!current || current.cleared || current.departed) return;
+    if (!current || current.cleared || current.departed || current.shatter > 0) return;
     if (!current.body.restingOn) {
       // Mid-flight: only an Anachrometer warp opens an aim.
       if (!canEngageWarp(current, session.anachrometer)) return;
@@ -427,7 +467,9 @@ export function PlaytestView({
   }
 
   const pad = 14;
-  const box = {
+  // A wide level is seen through the camera window. Every other level shows its whole frame.
+  const cam = frame?.cam ?? null;
+  const box = cam ?? {
     x: outer.x0 - pad,
     y: outer.y0 - pad,
     w: outer.x1 - outer.x0 + pad * 2,
@@ -513,7 +555,13 @@ export function PlaytestView({
             ) : (
               <line
                 key={ledge.id}
-                className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
+                className={
+                  ledge.kind === "void"
+                    ? "notehead-void"
+                    : ledge.kind === "band"
+                      ? "notehead-band"
+                      : "notehead-tread"
+                }
                 x1={a.x}
                 y1={a.y}
                 x2={b.x}
@@ -595,15 +643,26 @@ export function PlaytestView({
             />
           )}
 
-          <Ship
-            cx={ship.x}
-            cy={ship.y}
-            rx={8}
-            ry={6}
-            look={lookFor(state, frame?.whole ?? 0)}
-            testId="playtest-ship"
-            regionId={scene.regionId}
-          />
+          {state.shatter > 0 ? (
+            <ShipBreach
+              cx={ship.x}
+              cy={ship.y}
+              rx={8}
+              ry={6}
+              regionId={scene.regionId}
+              testId="playtest-ship-breach"
+            />
+          ) : (
+            <Ship
+              cx={ship.x}
+              cy={ship.y}
+              rx={8}
+              ry={6}
+              look={lookFor(state, frame?.whole ?? 0)}
+              testId="playtest-ship"
+              regionId={scene.regionId}
+            />
+          )}
         </g>
       </svg>
 

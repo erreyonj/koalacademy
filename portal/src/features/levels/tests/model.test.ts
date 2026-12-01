@@ -7,6 +7,8 @@ import {
   createLevel,
   flipTerrain,
   hashSeed,
+  imageFileName,
+  imageScale,
   levelFileName,
   nextId,
   BOREALIS_PITCHES,
@@ -21,8 +23,10 @@ import {
 import {
   distToSegment,
   fromView,
+  scaleOf,
   snapToGrid,
   toView,
+  viewSizeOf,
 } from "../geometry";
 import type { LevelFile } from "../types";
 
@@ -173,6 +177,10 @@ describe("model", () => {
 
   it("names files by slug", () => {
     expect(levelFileName(createLevel("Zig Run #2"))).toBe("zig-run-2.level.json");
+    expect(imageFileName(createLevel("Zig Run #2"), "png")).toBe("zig-run-2.png");
+    expect(imageFileName(createLevel("Zig Run #2"), "svg")).toBe("zig-run-2.svg");
+    expect(imageScale({ w: 600, h: 1000 })).toBe(2);
+    expect(imageScale({ w: 5000, h: 5000 })).toBe(1);
   });
 
   it("flips terrain direction", () => {
@@ -211,12 +219,20 @@ describe("model", () => {
 
 describe("geometry", () => {
   it("round-trips logical and view space in both views", () => {
-    for (const view of ["portrait", "landscape"] as const) {
+    for (const view of ["portrait", "landscape", "wide"] as const) {
       const p = { x: 123.5, y: 456.25 };
       const back = fromView(view, toView(view, p));
       expect(back.x).toBeCloseTo(p.x, 6);
       expect(back.y).toBeCloseTo(p.y, 6);
     }
+  });
+
+  it("gives a wide level twice the logical extent with the same scale per view unit", () => {
+    expect(scaleOf("wide")).toEqual(scaleOf("landscape"));
+    expect(viewSizeOf("wide")).toEqual({ w: 1108, h: 616 });
+    const far = toView("wide", { x: 1700, y: 3100 });
+    expect(far.x).toBeGreaterThan(viewSizeOf("landscape").w);
+    expect(far.x).toBeLessThan(viewSizeOf("wide").w);
   });
 
   it("snaps to a view-space grid", () => {

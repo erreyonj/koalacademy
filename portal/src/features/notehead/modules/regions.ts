@@ -13,7 +13,7 @@ import type { ExitZone } from "./exit-zone";
 import type { Body, Ledge } from "./sim";
 import type { Mass } from "./terrain";
 
-export type RegionView = "portrait" | "landscape";
+export type RegionView = "portrait" | "landscape" | "wide";
 
 export interface RegionData {
   id: string;

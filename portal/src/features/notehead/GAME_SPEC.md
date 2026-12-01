@@ -98,6 +98,8 @@ A simple hull bar in the HUD. Easy **10** / Medium **8** / Hard **5** (`profile.
 
 Rock masses are solid. The ship cannot pass through mass outlines; `resolveMasses` pushes it out and kills inward velocity. Frequency Band break-through still applies only to `kind: "band"` ledges, not to rock.
 
+**Traction.** Rock tops and the frame floor grip (Coulomb friction, `FRICTION_MU` = 0.5, `applyTraction` in `sim.ts`). Each contact brakes the slide by μ × the speed the surface took out of the ship, so a hard landing skids less than a soft one and a ship at rest on flat ground loses μ·g of speed per second. Slopes steeper than `atan(μ)` (~27°) still slide; gentler ones hold. Walls and ceilings give no traction. Frequency Bands and stair treads keep their own docking / slide rules.
+
 ## Anachrometer (press-to-warp)
 
 Granted on first entry to a level whose events say so (`grant.anachrometer`; `notch` in the tutorial route), so `repair.anachrometer = true`.
@@ -162,7 +164,7 @@ interface Ledge {
   x1: number;
   y: number;
   pitch: PitchName;
-  kind: "band" | "step" | "block";
+  kind: "band" | "step" | "block" | "void";
   /** Rise over run (+y up). Steps use a small slope so the ship slides off. */
   slope?: number;
 }

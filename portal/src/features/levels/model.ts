@@ -23,9 +23,9 @@ import type {
   TerrainShape,
 } from "./types";
 
-const VIEWS: readonly LevelView[] = ["portrait", "landscape"];
+const VIEWS: readonly LevelView[] = ["portrait", "landscape", "wide"];
 const FACINGS: readonly ExitFacing[] = ["up", "right", "down"];
-const KINDS = ["band", "step", "block"] as const;
+const KINDS = ["band", "step", "block", "void"] as const;
 /** Pitches a Borealis can be assigned, low to high. Height means nothing. */
 export const BOREALIS_PITCHES: readonly PitchName[] = [
   "A3",
@@ -146,6 +146,41 @@ export function terrainById(
   id: string,
 ): TerrainShape | undefined {
   return level.terrain.find((s) => s.id === id);
+}
+
+/**
+ * How far (logical px, +y up) each paste sits from the shape it was copied
+ * from, so a duplicate never lands exactly on the original.
+ */
+export const TERRAIN_PASTE_NUDGE: Pt = { x: 40, y: 40 };
+
+/** A copied terrain shape: geometry only. The paste mints a fresh id and seed. */
+export interface TerrainClip {
+  points: Pt[];
+  closed: boolean;
+}
+
+export function terrainClipOf(shape: TerrainShape): TerrainClip {
+  return {
+    points: shape.points.map((p) => ({ x: p.x, y: p.y })),
+    closed: shape.closed,
+  };
+}
+
+/**
+ * Add a copy of `clip`, nudged so it does not sit on the source. The returned
+ * clip is that copy, so the next paste steps further along.
+ */
+export function pasteTerrain(
+  level: LevelFile,
+  clip: TerrainClip,
+  nudge: Pt = TERRAIN_PASTE_NUDGE,
+): { level: LevelFile; id: string; clip: TerrainClip } | null {
+  if (clip.points.length < 2) return null;
+  const id = nextId("terrain", level.terrain);
+  const points = clip.points.map((p) => roundPt({ x: p.x + nudge.x, y: p.y + nudge.y }));
+  const next = addTerrain(level, { id, points, closed: clip.closed, tickSeed: hashSeed(id) });
+  return { level: next, id, clip: { points, closed: clip.closed } };
 }
 
 // Bands
@@ -327,7 +362,7 @@ export function validateLevel(input: unknown): string[] {
     errors.push("id must be a non-empty string");
   }
   if (!VIEWS.includes(lv.view as LevelView)) {
-    errors.push('view must be "portrait" or "landscape"');
+    errors.push('view must be "portrait", "landscape" or "wide"');
   }
   if (lv.sky !== undefined && (typeof lv.sky !== "string" || !isSkyBgId(lv.sky))) {
     errors.push(`sky must be one of ${SKY_BGS.map((bg) => bg.id).join(", ")}`);
@@ -375,7 +410,7 @@ export function validateLevel(input: unknown): string[] {
       errors.push(`bands[${i}]: x0 must be less than x1`);
     }
     if (!KINDS.includes(b.kind as (typeof KINDS)[number])) {
-      errors.push(`bands[${i}]: kind must be band, step, or block`);
+      errors.push(`bands[${i}]: kind must be band, step, block, or void`);
     }
     if (b.slope !== undefined && !finite(b.slope)) {
       errors.push(`bands[${i}]: slope must be a number`);
@@ -597,6 +632,18 @@ function slugOf(id: string): string {
 /** File name convention for `portal/src/features/notehead/levels/`. */
 export function levelFileName(level: LevelFile): string {
   return `${slugOf(level.id)}.level.json`;
+}
+
+export type ImageFormat = "png" | "svg";
+
+/** File name for a level's reference image: `<id>.png` or `<id>.svg`. */
+export function imageFileName(level: LevelFile, format: ImageFormat): string {
+  return `${slugOf(level.id)}.${format}`;
+}
+
+/** PNG pixels per view unit, so the longer side of the frame lands near `target` pixels. */
+export function imageScale(size: { w: number; h: number }, target = 2400): number {
+  return Math.max(1, Math.round(target / Math.max(size.w, size.h, 1)));
 }
 
 /**

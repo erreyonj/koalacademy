@@ -31,7 +31,12 @@ import {
   addBand,
   addExit,
 } from "../model";
-import { WORLD_H, WORLD_W, ledgeYAt } from "../../notehead/modules/sim";
+import {
+  FRAME_WORLD,
+  ledgeYAt,
+  worldOfView,
+  type WorldSize,
+} from "../../notehead/modules/sim";
 import type { BandSpot, ExitFacing, ExitOpening, LevelFile, Pt } from "../types";
 import type { ToolCtx } from "./types";
 
@@ -58,13 +63,14 @@ export function openingFor(
   facing: ExitFacing,
   lo: number,
   hi: number,
+  world: WorldSize = FRAME_WORLD,
 ): Pick<ExitOpening, "facing" | "x0" | "x1" | "y0" | "y1"> {
-  const max = facing === "right" ? WORLD_H : WORLD_W;
+  const max = facing === "right" ? world.h : world.w;
   const a = round2(Math.max(0, Math.min(max, lo)));
   const b = round2(Math.max(0, Math.min(max, hi)));
-  if (facing === "up") return { facing, x0: a, x1: b, y0: WORLD_H, y1: WORLD_H };
+  if (facing === "up") return { facing, x0: a, x1: b, y0: world.h, y1: world.h };
   if (facing === "down") return { facing, x0: a, x1: b, y0: 0, y1: 0 };
-  return { facing, x0: WORLD_W, x1: WORLD_W, y0: a, y1: b };
+  return { facing, x0: world.w, x1: world.w, y0: a, y1: b };
 }
 
 export function exitRange(exit: ExitOpening): { lo: number; hi: number } {
@@ -248,7 +254,7 @@ export function beginExitCreate(
   const id = nextId("exit", ctx.level.exits);
   const exit: ExitOpening = {
     id,
-    ...openingFor(facing, anchor - half, anchor + half),
+    ...openingFor(facing, anchor - half, anchor + half, worldOfView(ctx.level.view)),
   };
   live(ctx, addExit(ctx.level, exit));
   ctx.dispatch({ type: "select", selection: { kind: "exit", id } });
@@ -432,17 +438,18 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
       const half = defaultSpan(ctx, axis) / 2;
       const lo = wide ? Math.min(g.anchor, cur) : g.anchor - half;
       const hi = wide ? Math.max(g.anchor, cur) : g.anchor + half;
-      live(ctx, patchExit(level, g.id, openingFor(g.facing, lo, hi)));
+      live(ctx, patchExit(level, g.id, openingFor(g.facing, lo, hi, worldOfView(view))));
       return;
     }
     case "exit-move": {
       const axis = axisOf(g.origin.facing);
       const { lo, hi } = exitRange(g.origin);
       const width = hi - lo;
-      const max = g.origin.facing === "right" ? WORLD_H : WORLD_W;
+      const world = worldOfView(view);
+      const max = g.origin.facing === "right" ? world.h : world.w;
       const moved = snapAxis(ctx, axis, lo + (axisValue(axis, p) - g.grab));
       const start = Math.max(0, Math.min(max - width, moved));
-      live(ctx, patchExit(level, g.id, openingFor(g.origin.facing, start, start + width)));
+      live(ctx, patchExit(level, g.id, openingFor(g.origin.facing, start, start + width, world)));
       return;
     }
   }

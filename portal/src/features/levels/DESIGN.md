@@ -132,6 +132,8 @@ This is unidirectional data flow, the same shape as Redux or Elm, in about 40 li
 - **Rules live in the reducer, not the UI.** Visibility and lock are plain state. Their effect (a hidden layer cannot be picked) is enforced in `hitTest`. While a playtest runs, the reducer refuses every action except stopping or loading. The toolbar then needs only `inert` and a dimmed look, with no per-button guards.
 - **Custom store, not a library.** `createEditorStore` is `getState`, `dispatch`, `subscribe`, read through `useSyncExternalStore`. That keeps the store usable without React, so tool tests run in node through a harness that drives the same functions the canvas calls. Zustand or Redux Toolkit would work, but would add a dependency for what is now a 40-line file.
 - **Undo is a reducer feature.** `past` and `future` stacks, with `live` edits and `base` so one drag is one undo step. The toolbar's buttons only dispatch `undo` and `redo`, and read `past.length` and `future.length` to disable themselves.
+- **Void bands.** The band tool's Kind menu includes `void`. A void band is drawn as a dashed boundary and is not a surface: `hitsVoid` is true when the ship's path comes within a ship-radius of it, in the game and in the playtest. The game shatters the ship and retries the current level (Hard still wipes Tonation, the same as a hull breach, with no hull-teaching GI). The playtest holds the ship-shatter animation (`SHATTER_FRAMES`, the same 880 ms as a hull breach) and then resets the run with the notice "Void."
+- **Terrain copy and paste.** Command-C (Ctrl-C) or the Copy terrain button copies the selected terrain shape, vertex pick included (`copyTerrainSelection`). Command-V or Paste terrain adds a duplicate nudged by `TERRAIN_PASTE_NUDGE` (logical px, up and to the right) and selects it; that is one undo step. `EditorState.terrainClip` holds geometry only (a fresh id and `tickSeed` are minted on paste), is not part of undo, and survives switching levels, so a shape can move between levels of the route. Each paste advances the clip, so repeats step apart. A hidden or locked terrain layer, or a gesture in progress, refuses the paste.
 - **Accessible by default.** `role="toolbar"`, `aria-label`, `aria-pressed` on toggles, `aria-label` on icon-only buttons, and `title` carrying the shortcut.
 - **Plain Tailwind, no component kit.** Dev-only tool, so a shared `button` class string and `clsx` are enough.
 
@@ -173,6 +175,7 @@ Terrain styles are vector, not images. `ink` is a solid fill with score marks. `
 - **Library.** `EditorState.library` holds every level of the route and `activeIndex` the open one. `state.level` is still the single thing the canvas and tools edit; `syncLibrary` (one choke point in `reduce`) keeps `library[activeIndex] === state.level` after every action, so edit, undo and redo all land in the route with no per-action bookkeeping. Opening another level (`selectLevel`, `addLevel`, `removeLevel`, `loadRoute`) starts fresh history for it, so undo never crosses levels.
 - **Explicit links.** An exit may carry `to`, the id of the level it leads to (`ExitOpening.to`). Absent means a dead end, exactly as before, so single level files are unchanged. Links are by id, not by list position, so a route can be a graph and reordering the list never rewires it. Renaming a level retargets the exits that pointed at it (in the same reducer step, so undo restores them). Duplicate ids are refused everywhere (import, Id field); a `to` naming a level that is not in the route is a warning, not an error.
 - **Files.** Import takes any number of files, each a level or an array of levels, joined in the order given; any bad file or repeated id rejects the whole import (`parseLevelTexts`). Export JSON writes the open level; Export route writes one **route file** (`<route-name>.route.json`): `{version: 1, id, origin, levels}`. The **Route name** field (Route section; `EditorState.routeName`, letters, digits, `_` and `-`) is that `id` and the file name slug, kept apart from level ids so a route is never mistaken for its first level. Unnamed (null) falls back to the first level's id. Import restores the name from the file's `id`, and autosave keeps it. Bare arrays and single level files still import; they have no origin, so the first level is used. Autosave stores the whole route and the open index under a v2 key and still reads the old single-level key once.
+- **Image export.** Export PNG / Export SVG (File section) save the open level's playable frame as `<id>.png` / `<id>.svg` for use as an image reference (`export-image.tsx`). The level is redrawn in a detached clean SVG (rock in the level's terrain style, bands, Borealis; no handles, grid, labels, exits or video sky) on the sky gradient, or with **Transparent** on nothing. Hidden layers are left out. Styles and the Borealis image are inlined so the SVG stands alone; the PNG is that SVG rasterized at `imageScale` (long side near 2400px).
 - **Editor UI.** The File section lists the route (click to open, drag to reorder, cross to remove; native drag and drop). The Route section under Level shows "Level n of m" and a "goes to" select per exit, with "Auto-link by order" filling empty targets (up and right to the next level, down to the previous). The selected exit has the same select.
 - **Play across a door.** `advance` treats an exit with `to` as a door and sets `departed` instead of clearing. A door is never locked by Borealis or Tonation (a player may skip them at any time in the tutorial route); only an exit with no target still needs every Borealis ("Left early" otherwise). `playtest/route.ts` (pure) decides the landing: forward goes to the target's Enter point and velocity; back through a down door comes in through the target's own door that leads here (x or y kept inside that gap, falling or flying in), else the Enter point. The run's shots, hard hits, resets and clock carry over; Borealis added during play stay with the level they were added in. `R` restarts the level, Shift+R restarts from the level Play was pressed on. "Level cleared" shows only at an exit with no target.
 - **Origin and keys.** `EditorState.originId` is the level the route begins on, even out of list order; null means the first level. It is set only in the Route section ("Set Origin"). P (and the Play button) plays from the open level; Shift+P plays from the origin. `EditorState.playFrom` records which level the running playtest began on and is what `PlaytestView` receives, so Shift+R restarts from there. A blocked start (for example the origin has no enter point) shows its reason as a short alert over the canvas for Shift+P. The origin follows renames, clears when its level is removed or a new route is imported, and is written into the route file (`origin`) as well as the autosave, so the game starts the route there. Importing a route file restores it; an `origin` naming a level that is not in the file rejects the import. Shift+Command+arrow (Ctrl on Windows) opens the level the open level's exit facing that way leads to (`exitDestination` in `store.ts`); no exit that way, no target, or a target outside the route shows a short alert over the canvas ("No right exit"). Left never has an exit.
@@ -209,7 +212,102 @@ Height used to map to a pitch (the game's launch ladder), which only made sense 
 - `buildScene` only applies the static checks (valid file, enter point, exit). The flight check lives in `playBlocker`, so the playtest runtime and its tests can still build scenes for levels that are deliberately degenerate.
 - A level with 0 Borealis still clears the moment the ship leaves through an exit. That is intentional (nothing to collect), but it is why this bug read as "cleared" instead of "left early".
 
+## Report: orientation and device support
+
+Written after phone screenshots of the tutorial (Nov 29). Status: decided for now, with the triggers below that reopen it.
+
+### What the screenshots show
+
+Both shots are the `zig` level, the one landscape level in the tutorial, on a phone.
+
+- **Phone held upright:** the 554x308 frame is squeezed to the screen width, about 330 to 360 px wide and under 200 px tall, in the middle of a mostly black screen.
+- **Phone held sideways:** no better. The frame is still about 360 px wide, under half the width and about half the height of the screen. The cause is the HUD row, hint line and music bar, which reserve `--nh-chrome` (10.5rem, about 168 px) of a roughly 390 px tall screen. The frame is sized to what is left, so rotating the phone does not help.
+- **The rotate prompt is gone.** `GAME_SPEC.md` says landscape levels "force landscape device orientation with an on-screen prompt when portrait". The CSS (`.notehead-landscape-prompt`) is still in `notehead.css` but no component renders it. iOS Safari cannot lock orientation, so a prompt is the only tool the web has.
+
+### Why Staff Decode works everywhere and Notehead does not
+
+Staff Decode is DOM layout. Its phone layout is a media query (`max-width: 700px` or `max-height: 500px`) that reflows the same elements, so there is no fixed shape to protect.
+
+Notehead is an aspect-locked frame. The physics runs in a 900x1600 logical world, the portrait view is 200x360 and the landscape view is 554x308 (`sim.ts`). A level is authored for one of those shapes, and the ship, bands, gems and aim cone are all sized against it. The game cannot reflow: shrinking is the only response to a screen of the wrong shape. A phone layout is therefore not a CSS pass. It is a second set of levels, or a rotation or crop of the existing ones.
+
+### The tutorial route today
+
+| Level | Orientation |
+| --- | --- |
+| `notch` | portrait |
+| `landing` | portrait |
+| `stairs` | portrait |
+| `zig` | landscape |
+| `8thTail` | portrait |
+
+Four portrait levels and one landscape level. A player who holds the device one way for the first three levels has to turn it for `zig` and turn it back for `8thTail`. The mixed route is the real problem, more than any one device.
+
+### What the class actually uses
+
+The curriculum plans around 1:1 iPads (6-8) and a limited iPad rotation (3-5). Notehead is a classroom game on the portal, not a phone game. An iPad (about 4:3) is close enough to square that both frames fit at a usable size in either orientation: from the stage CSS, the landscape frame comes out around 650 to 850 px wide on an iPad, and the portrait frame is a centered column up to 28rem wide. The mixed route works on an iPad without turning the device, because each frame just scales to fit. Only the phone, with its much taller and narrower shape plus the fixed chrome, breaks.
+
+### Decision
+
+1. **The supported targets are iPad, Chromebook and laptop.** Test and tune there. Both orientations stay available as an authoring choice, because the editor, the sim and the stage CSS already handle both and neither is worse on a tablet.
+2. **Phones are best effort.** The game should load, run and be completable, but we do not build a phone layout, do not author phone-specific levels, and do not trade away iPad quality for phone quality. Staff Decode remains the phone-friendly game.
+3. **We do not pick one global orientation yet.** Making the whole game portrait would mean redrawing `zig` and giving up wide levels. Making it landscape would mean redrawing four levels and losing the tall climb that the slingshot lesson is built on. Neither is justified while the real audience is on iPads, where both work.
+4. **A route should still avoid flipping orientation more than it must.** When a level is not teaching something that needs the wide frame, author it in the same orientation as its neighbours. Group landscape levels together rather than alternating.
+
+### Tutorial fix (proposed, not built)
+
+The tutorial is the first thing a student sees, so a phone should not look broken there. Two small changes cover it without a phone layout:
+
+1. **Bring the rotate prompt back, for phone-sized screens only.** Use the same breakpoint as the rest of the game (`max-width: 700px`, `max-height: 500px`). Show it when a level's orientation does not match how the phone is held, and let the player dismiss it and play anyway. iPads and laptops never see it.
+2. **Give the frame the height on a phone held sideways.** Under the same breakpoint, collapse the HUD row, hint line and music bar (stack them, shrink them, or tuck the music bar into a corner) so `--nh-chrome` drops from about 10.5rem to about 4rem. By the same stage formula that takes the landscape frame from about 360 px to about 520 px wide on an 844 px wide phone.
+
+The longer fix, if phones ever matter, is to give `zig` a portrait version so the tutorial is portrait end to end.
+
+### Update: the viewfinder (decided, supersedes point 3)
+
+Point 3 above left the orientation open. The answer is: **every level is landscape, and a level can be bigger than the screen.**
+
+- The 554 by 308 frame we draw today becomes the viewfinder. A *wide* level is a world twice that in each direction (1108 by 616 view units, four times the area). The ship, bands and gems keep their on-screen size, so a level reads as a much larger world.
+- The camera follows the ship, eased and clamped to the world. Once the ship is seated and still for about 2.4 s it eases out to the whole level, and it eases back in on the next pointer-down (`modules/camera.ts`, pure, tested).
+- **The camera belongs to the view, not the physics.** `SvgNoteheadView` steps it each paint and writes one CSS transform onto the world layer, so a camera move never re-renders React. Nothing in the sim reads it. Pulls are sized by screen pixels at the viewfinder's scale, so aiming feels the same however far out the camera is.
+- **The sky is one file.** `motion-1.mp4` is already 3840 by 2160. The video sits in the world layer, which is twice the frame, so the 4K master is panned and zoomed by the camera. No quadrant files, no second encode, no CDN. A larger master would only be needed if a world grew past 2x.
+- The editor playtest runs the same camera (`PlaytestView`), by moving its SVG `viewBox` to the camera window. The editor canvas itself shows the whole world so a level can be authored end to end.
+
+**How the world scale is stored (deviation from the plan).** The plan asked for a world scale field on the level, default 1. Instead it is a third value of the level's existing `view` field: `"portrait" | "landscape" | "wide"`. `view` already threads through geometry, the adapter, the cursor, the editor and the sim, and a separate field would have to be kept in step with it everywhere. Existing files are unchanged because none of them say `"wide"`. The cost is that scale is two sizes (1x and 2x) rather than any number. If a 3x world is ever wanted, `WIDE_SCALE` in `sim.ts` is the one number, and an authored `scale` can replace the string at that point.
+
+**Why the world and the view grow together.** The collision ship is a fixed 31 logical units and the physics constants are in logical units. If the view grew but the 900 by 1600 world did not, the drawn ship would stay the same size while its hit circle halved (or the opposite). So a wide level has a logical world of 1800 by 3200 and a view of 1108 by 616. Logical units per view unit are the same as in a plain landscape level (`scalesFor` in `sim.ts` reads both sizes per region), so no physics constant changes. A test pins this.
+
+**Switching an existing level to wide.** The editor keeps logical coordinates when you change the view, so everything lands in the lower-left quarter of the new world. Rebuilding a tutorial level is then a move-and-extend exercise rather than a redraw: pull the exits out to the new edges and stretch the rock and bands across.
+
+**Not in this pass.** Redrawing the five tutorial levels, a phone layout or rotate prompt, encoding the sky larger than 4K, and removing the portrait view from the sim. All shipped levels still use `portrait` or `landscape` and play exactly as before.
+
+**Verified.** The camera maths, the wide world's physics and edges, and the level model have unit tests. In a desktop browser, with the tutorial's `notch` and `zig` temporarily switched to `wide` (reverted), the camera followed the ship, eased out to the whole world after the idle beat (transform settling at `scale(0.5)`), and eased back in on a pointer-down. The 4K sky video showed across the whole world.
+
+**Not verified.** An iPad, a long play session, and the editor playtest's camera in a browser (it is covered by typing and the shared camera module only). Video decode cost at 2x the frame on a low-end Chromebook is untested.
+
+### What would reopen this
+
+- Usage numbers or teacher reports showing students play Notehead on phones at home.
+- A Chromebook or tablet size where either frame lands too small.
+- A new Note-Tail family (RESOURCING.md: the quarter-note staff runner, the eighth-note mazes) that needs one fixed orientation to read well. That is the likely moment to choose a global orientation, with a tablet readability prototype first, as RESOURCING already suggests.
+
+### Not verified
+
+The numbers above come from the stage CSS and the two screenshots, not from a device measurement. I did not test on a physical iPad.
+
+## skeleton.ts (terrain skeletons)
+
+The Generate section of the inspector replaces the level's terrain with a sketch from rot.js (`Map.Cellular` for caves, `Map.Digger` for rooms). It is a starting point to edit by hand, not a level generator.
+
+- **Editor only.** `skeleton.ts` is the only file that imports `rot-js`; the game and the saved level never see it. Once generated, the shapes are ordinary `TerrainShape`s.
+- **Deterministic.** `RNG.setSeed(seed)` runs inside `generateSkeleton`, so a seed plus view plus cell size always gives the same terrain.
+- **Grid in view space.** The wall grid covers the view (cell size is in view units, default 18, about 80 logical px on a portrait frame), so cells stay square on the landscape frame. Corners map back to logical space with `fromView`.
+- **Tracing.** Each wall/floor edge is directed with the wall on its right, then chained into polylines. A wall touching the frame becomes an open line (grid-border edges are skipped, so its ends sit on the frame and `terrainOutline` closes it off-frame). A free-standing wall becomes a closed ring. A wall that runs all the way round the floor (Digger always does) would fill the floor if closed, so it becomes an open line with a zero-width slit out to the frame; the frame closure then walks a full lap and the rock is the frame minus the floor.
+- **Only terrain.** Bands, Borealis, void lines, the enter point and exits are never generated; place those by hand. Generate is one `edit` (one undo step), asks before replacing existing terrain, and does nothing while the terrain layer is locked.
+- **Not checked.** A generated cave is one flyable space, but nothing checks that the ship fits through its narrowest gap. Try a larger cell size if it is too tight.
+
 ## What is deliberately not here
+
+- A phone-specific layout or phone-specific levels (see the orientation report above).
 
 - The game reading `src/features/notehead/levels/*.level.json`.
 - Curved terrain, rock boolean operations, or a spatial index.

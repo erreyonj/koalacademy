@@ -16,7 +16,7 @@ import {
   leftFrameThroughOpening,
   touchedOpening,
 } from "../modules/exit-zone";
-import { SHIP_R, WORLD_H, WORLD_W, type Body } from "../modules/sim";
+import { SHIP_R, worldOfView, type Body } from "../modules/sim";
 import type { GameRoute } from "./registry";
 import type { LevelScene } from "./scene";
 
@@ -65,7 +65,9 @@ export function matchDeparture(
   body: { x: number; y: number; vy: number },
 ): Departure | null {
   const index = scene.openings.findIndex(
-    (opening) => leftFrameThroughOpening(opening, body) || touchedOpening(opening, body),
+    (opening) =>
+      leftFrameThroughOpening(opening, body, worldOfView(scene.view)) ||
+      touchedOpening(opening, body),
   );
   if (index < 0) return null;
   return { exit: index, to: scene.doors[index]?.to ?? null };
@@ -110,7 +112,7 @@ export function arrive(
     return enter(
       {
         x: within(ship.x, door.x0, door.x1),
-        y: WORLD_H + PUSH_IN,
+        y: worldOfView(target.view).h + PUSH_IN,
         vx: clamp(ship.vx, -FALL_MAX, FALL_MAX),
         vy: clamp(ship.vy, -FALL_MAX, -FALL_MIN),
         restingOn: null,
@@ -120,7 +122,7 @@ export function arrive(
   }
   return enter(
     {
-      x: WORLD_W + PUSH_IN,
+      x: worldOfView(target.view).w + PUSH_IN,
       y: within(ship.y, door.y0, door.y1),
       vx: -clamp(Math.abs(ship.vx), 150, 600),
       vy: 0,

@@ -88,7 +88,7 @@ export function zoneFromExit(
   if (exit.facing === "up") {
     const a = toView(view, { x: exit.x0, y: exit.y0 });
     const b = toView(view, { x: exit.x1, y: exit.y1 });
-    const inset = view === "landscape" ? 12 : 20;
+    const inset = view === "portrait" ? 20 : 12;
     return {
       regionId,
       facing: "up",

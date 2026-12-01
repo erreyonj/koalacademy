@@ -54,10 +54,11 @@ function pathOf(points: readonly Pt[], closed = false): string {
 }
 
 const HINTS: Record<string, string> = {
-  select: "Click to pick, drag to move, Delete removes, F flips a terrain line, Esc clears.",
+  select:
+    "Click to pick, drag to move, Delete removes, F flips a terrain line, Esc clears. Command-C copies a terrain shape, Command-V pastes it.",
   terrain:
     "Click to add points. Click the first point or press Enter to finish. Backspace drops a point. Alt-click starts a new line over rock. Rock sits on the right of the line you draw.",
-  band: "Drag to draw a ledge. Drag an end to resize (Shift tilts it). Drag the body to move it.",
+  band: "Drag to draw a ledge. Drag an end to resize (Shift tilts it). Drag the body to move it. Kind 'void' is a boundary: touching it destroys the ship and retries the level.",
   borealis: "Click to place the next gem. Drag to move. Shift-drag onto another gem to reorder.",
   "enter-exit-enter": "Click to place the ship, drag out to aim its launch velocity. Press E for exits.",
   "enter-exit-exit": "Click near the top, right, or bottom edge, drag along it to set the span. Press E for enter.",
@@ -321,7 +322,13 @@ export function EditorCanvas({
                     <Band x0={a.x} x1={b.x} y={a.y} sag={{ x: 0, y: 0 }} testId={`band-${ledge.id}`} />
                   ) : (
                     <line
-                      className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
+                      className={
+                        ledge.kind === "void"
+                          ? "notehead-void"
+                          : ledge.kind === "band"
+                            ? "notehead-band"
+                            : "notehead-tread"
+                      }
                       x1={a.x}
                       y1={a.y}
                       x2={b.x}

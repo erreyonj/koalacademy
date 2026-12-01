@@ -142,7 +142,13 @@ export function LevelArt({
         return (
           <line
             key={ledge.id}
-            className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
+            className={
+              ledge.kind === "void"
+                ? "notehead-void"
+                : ledge.kind === "band"
+                  ? "notehead-band"
+                  : "notehead-tread"
+            }
             x1={a.x}
             y1={a.y}
             x2={b.x}

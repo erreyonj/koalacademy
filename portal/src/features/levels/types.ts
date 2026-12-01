@@ -14,7 +14,7 @@ export interface Pt {
 }
 
 /** Portrait mirrors launch / stairs / notch (200×360); landscape mirrors zig (554×308). */
-export type LevelView = "portrait" | "landscape";
+export type LevelView = "portrait" | "landscape" | "wide";
 
 /** One rock mass. Open lines are closed off-frame by the adapter. */
 export interface TerrainShape {

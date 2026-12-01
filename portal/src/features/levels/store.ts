@@ -9,11 +9,13 @@ import {
   cleanRouteName,
   createLevel,
   nextId,
+  pasteTerrain,
   round2,
   validateRoute,
+  type TerrainClip,
 } from "./model";
-import { defaultLayers } from "./geometry";
-import { WORLD_H, WORLD_W } from "../notehead/modules/sim";
+import { defaultLayers, editable } from "./geometry";
+import { worldOfView } from "../notehead/modules/sim";
 import { maxHp } from "../notehead/modules/health";
 import { TONATION_CAP, clampTonation } from "../notehead/modules/tonation";
 import { PLAY_GEM_ID, playBlocker } from "./playtest/runtime";
@@ -28,6 +30,7 @@ import type {
   BorealisSpot,
   Ledge,
   LevelFile,
+  LevelView,
   PitchName,
   Pt,
   Selection,
@@ -141,6 +144,11 @@ export interface EditorState {
   hover: Pt | null;
   layers: Layers;
   options: EditorOptions;
+  /**
+   * The terrain shape last copied. Survives switching levels, so a shape can
+   * be pasted into another level of the route. Not part of undo.
+   */
+  terrainClip: TerrainClip | null;
   /** Playtest is running. The level is read-only until it stops. */
   playing: boolean;
   /** Library index of the level the running playtest began on. */
@@ -164,6 +172,8 @@ export type Action =
   | { type: "setRouteName"; name: string | null }
   | { type: "setTool"; tool: ToolId }
   | { type: "select"; selection: Selection | null }
+  | { type: "copyTerrain"; clip: TerrainClip }
+  | { type: "pasteTerrain" }
   | { type: "draft"; draft: TerrainDraft | null }
   | { type: "gesture"; gesture: Gesture | null }
   | { type: "hover"; p: Pt | null }
@@ -219,6 +229,7 @@ export function createState(level: LevelFile = createLevel()): EditorState {
     base: null,
     tool: "select",
     selection: null,
+    terrainClip: null,
     draft: null,
     gesture: null,
     hover: null,
@@ -265,7 +276,12 @@ function clampTo(n: number, max: number): number {
   return Math.max(0, Math.min(max, n));
 }
 
-function reduceGems(play: PlaySession, action: { type: "gem" } & GemAction): PlaySession {
+function reduceGems(
+  play: PlaySession,
+  action: { type: "gem" } & GemAction,
+  view: LevelView,
+): PlaySession {
+  const world = worldOfView(view);
   switch (action.op) {
     case "add": {
       const spot: BorealisSpot = {
@@ -284,8 +300,8 @@ function reduceGems(play: PlaySession, action: { type: "gem" } & GemAction): Pla
             ? {
                 ...gem,
                 ...action.patch,
-                x: clampTo(action.patch.x ?? gem.x, WORLD_W),
-                y: clampTo(action.patch.y ?? gem.y, WORLD_H),
+                x: clampTo(action.patch.x ?? gem.x, world.w),
+                y: clampTo(action.patch.y ?? gem.y, world.h),
               }
             : gem,
         ),
@@ -505,6 +521,23 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       return { ...state, tool: action.tool };
     case "select":
       return { ...state, selection: action.selection };
+    case "copyTerrain":
+      return { ...state, terrainClip: action.clip };
+    case "pasteTerrain": {
+      if (!state.terrainClip || state.base || state.gesture) return state;
+      if (!editable(state.layers, "terrain")) return state;
+      const pasted = pasteTerrain(state.level, state.terrainClip);
+      if (!pasted) return state;
+      return {
+        ...state,
+        level: pasted.level,
+        terrainClip: pasted.clip,
+        past: pushPast(state.past, state.level),
+        future: [],
+        base: null,
+        selection: { kind: "terrain", id: pasted.id },
+      };
+    }
     case "draft":
       return { ...state, draft: action.draft };
     case "gesture":
@@ -546,7 +579,7 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
     }
     case "gem": {
       if (!state.playing) return state;
-      return { ...state, play: reduceGems(state.play, action) };
+      return { ...state, play: reduceGems(state.play, action, state.level.view) };
     }
   }
 }

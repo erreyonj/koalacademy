@@ -48,11 +48,12 @@ import {
 } from "../../notehead/modules/exit-zone";
 import {
   BREAK_SPEED,
+  chartFaded,
   FIXED_DT,
   GRAVITY,
-  WORLD_H,
-  WORLD_W,
+  worldOfView,
   aimFromPull,
+  hitsVoid,
   isSlopedStep,
   launchVelocity,
   ledgeById,
@@ -130,10 +131,18 @@ export interface PlaytestState {
   warp: Ledge | null;
   /** Why the last reset happened, for the HUD. */
   notice: string | null;
+  /**
+   * Frames left in the ship-shatter animation after a void hit. The body
+   * stays where it broke until this reaches 0, then the level retries.
+   */
+  shatter: number;
 }
 
 /** The reset notice `advance` sets when the ship leaves before collecting everything. */
 const LEFT_EARLY = "Left early. Collect every Borealis first.";
+/** How long the void shatter plays before the retry. Matches the game's hull breach. */
+const SHATTER_S = 0.88;
+export const SHATTER_FRAMES = Math.max(1, Math.round(SHATTER_S / FIXED_DT));
 /** Frames of hands-off flight checked for a free ride out an exit (10 s). */
 const UNATTENDED_FRAMES = 600;
 
@@ -227,6 +236,7 @@ export function createState(
     departed: null,
     warp: null,
     notice,
+    shatter: 0,
   };
 }
 
@@ -244,12 +254,13 @@ export function resetState(
   return createState(scene, state, notice);
 }
 
-function outOfBounds(body: Body): boolean {
+function outOfBounds(scene: PlaytestScene, body: Body): boolean {
+  const world = worldOfView(scene.view);
   return (
     body.y < -OOB_Y ||
-    body.y > WORLD_H + OOB_Y ||
+    body.y > world.h + OOB_Y ||
     body.x < -OOB_X ||
-    body.x > WORLD_W + OOB_X
+    body.x > world.w + OOB_X
   );
 }
 
@@ -269,7 +280,11 @@ export function stepBody(
     next = solid.body;
     hit = solid.hit;
     if (scene.openings.length > 0) {
-      const sealed = containAgainstOpenings(next, scene.openings);
+      const sealed = containAgainstOpenings(
+        next,
+        scene.openings,
+        worldOfView(scene.view),
+      );
       next = sealed.body;
       hit = hit || sealed.hit;
     }
@@ -284,6 +299,10 @@ export function advance(
   opts: { gems?: boolean } = {},
 ): PlaytestState {
   if (runOver(state)) return state;
+  if (state.shatter > 0) {
+    if (state.shatter === 1) return resetState(scene, state, "Void.");
+    return { ...state, shatter: state.shatter - 1 };
+  }
 
   const moved = stepBody(scene, state.body);
   const body = moved.body;
@@ -298,7 +317,8 @@ export function advance(
 
   const leftBy = scene.openings.findIndex(
     (opening) =>
-      leftFrameThroughOpening(opening, body) || touchedOpening(opening, body),
+      leftFrameThroughOpening(opening, body, worldOfView(scene.view)) ||
+      touchedOpening(opening, body),
   );
   const left = leftBy >= 0;
   const next: PlaytestState = {
@@ -313,6 +333,16 @@ export function advance(
     notice: state.notice,
   };
 
+  if (hitsVoid(state.body, body, scene.ledges)) {
+    return {
+      ...next,
+      body: { ...body, vx: 0, vy: 0, restingOn: null },
+      warp: null,
+      shatter: SHATTER_FRAMES,
+      notice: "Void.",
+    };
+  }
+
   const door = left ? scene.doors[leftBy] : null;
   if (left && door) {
     // A door to another level is open whatever has been collected.
@@ -322,7 +352,7 @@ export function advance(
     if (allCollected) return { ...next, cleared: true, notice: null };
     return resetState(scene, next, LEFT_EARLY);
   }
-  if (outOfBounds(body)) {
+  if (outOfBounds(scene, body)) {
     return resetState(scene, next, "Out of bounds.");
   }
 
@@ -489,6 +519,8 @@ export function chartShot(
   let apex = { x: current.x, y: current.y };
   let landedOn: string | null = null;
   let stillFrames = 0;
+  let length = 0;
+  let apexLength = 0;
 
   for (let frame = 0; frame < CHART_FRAMES && !landedOn; frame++) {
     const prevX = current.x;
@@ -496,18 +528,26 @@ export function chartShot(
     const result = stepBody(scene, current);
     current = result.body;
     if (frame % 2 === 0) points.push({ x: current.x, y: current.y });
-    if (current.y >= apex.y) apex = { x: current.x, y: current.y };
+    length += Math.hypot(current.x - prevX, current.y - prevY);
+    if (current.y >= apex.y) {
+      apex = { x: current.x, y: current.y };
+      apexLength = length;
+    }
+    if (chartFaded(current.vy, length, apexLength)) {
+      points.push({ x: current.x, y: current.y });
+      break;
+    }
     if (
       scene.openings.some(
         (opening) =>
-          leftFrameThroughOpening(opening, current) ||
+          leftFrameThroughOpening(opening, current, worldOfView(scene.view)) ||
           touchedOpening(opening, current),
       )
     ) {
       points.push({ x: current.x, y: current.y });
       break;
     }
-    if (outOfBounds(current)) break;
+    if (outOfBounds(scene, current)) break;
     const moveDx = current.x - prevX;
     const moveDy = current.y - prevY;
     if (!current.restingOn && moveDx * moveDx + moveDy * moveDy < 0.25) {

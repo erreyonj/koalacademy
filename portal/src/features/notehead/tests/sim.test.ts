@@ -8,6 +8,7 @@ import {
   chartShot,
   clampAim,
   dockOnBand,
+  hitsVoid,
   isDockableBand,
   pullForLaunchDegree,
   flyShot,
@@ -124,5 +125,32 @@ describe("Frequency Band dock", () => {
       FIXED_DT,
     );
     expect(seated.body.x).toBeGreaterThan(LAUNCH_BAND.x0 + 40);
+  });
+});
+
+describe("void boundary", () => {
+  const boundary = {
+    id: "void-1",
+    x0: 100,
+    x1: 800,
+    y: 400,
+    pitch: "C4" as const,
+    kind: "void" as const,
+  };
+
+  it("never seats the ship", () => {
+    const result = step(
+      { x: 450, y: 430, vx: 0, vy: -80, restingOn: null },
+      [boundary],
+      FIXED_DT,
+    );
+    expect(result.landedId).toBeNull();
+    expect(result.body.restingOn).toBeNull();
+  });
+
+  it("is hit when the ship crosses it and missed when the ship passes beside it", () => {
+    expect(hitsVoid({ x: 450, y: 460 }, { x: 450, y: 340 }, [boundary])).toBe(true);
+    expect(hitsVoid({ x: 20, y: 460 }, { x: 20, y: 340 }, [boundary])).toBe(false);
+    expect(hitsVoid({ x: 450, y: 460 }, { x: 450, y: 340 }, [LAUNCH_BAND])).toBe(false);
   });
 });

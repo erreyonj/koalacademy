@@ -11,7 +11,7 @@
  *   and falling or flying into the frame. Without such a door it falls back
  *   to the Enter point.
  */
-import { WORLD_H, WORLD_W, SHIP_R, type Body } from "../../notehead/modules/sim";
+import { SHIP_R, worldOfView, type Body } from "../../notehead/modules/sim";
 import type { LevelFile } from "../types";
 import {
   buildScene,
@@ -82,7 +82,7 @@ export function arrive(
       scene,
       body: {
         x: within(ship.x, door.x0, door.x1),
-        y: WORLD_H + PUSH_IN,
+        y: worldOfView(target.view).h + PUSH_IN,
         vx: clamp(ship.vx, -FALL_MAX, FALL_MAX),
         vy: clamp(ship.vy, -FALL_MAX, -FALL_MIN),
         restingOn: null,
@@ -93,7 +93,7 @@ export function arrive(
     index,
     scene,
     body: {
-      x: WORLD_W + PUSH_IN,
+      x: worldOfView(target.view).w + PUSH_IN,
       y: within(ship.y, door.y0, door.y1),
       vx: -clamp(Math.abs(ship.vx), 150, 600),
       vy: 0,

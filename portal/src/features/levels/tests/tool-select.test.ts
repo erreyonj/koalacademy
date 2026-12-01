@@ -183,4 +183,48 @@ describe("select tool", () => {
     h.click(v(148, 120));
     expect(h.undoDepth).toBe(0);
   });
+
+  it("copies a terrain shape and pastes a nudged duplicate", () => {
+    const h = populated();
+    h.click(v(20, 300));
+    expect(h.state.selection?.vertex).toBe(0);
+    expect(h.key("c", { ctrlKey: true })).toBe(true);
+    const source = h.level.terrain[0]!.points[0]!;
+    expect(h.key("v", { ctrlKey: true })).toBe(true);
+    expect(h.level.terrain).toHaveLength(2);
+    const copy = h.level.terrain[1]!;
+    expect(copy.id).toBe("terrain-2");
+    expect(copy.closed).toBe(true);
+    expect(copy.points[0]!.x).toBeCloseTo(source.x + 40, 1);
+    expect(copy.points[0]!.y).toBeCloseTo(source.y + 40, 1);
+    expect(h.state.selection).toEqual({ kind: "terrain", id: "terrain-2" });
+    expect(h.undoDepth).toBe(1);
+    h.key("z", { ctrlKey: true });
+    expect(h.level.terrain).toHaveLength(1);
+    expect(h.key("v", { ctrlKey: true })).toBe(true);
+    expect(h.level.terrain[1]!.points[0]!.x).toBeCloseTo(source.x + 80, 1);
+  });
+
+  it("pastes the copied terrain into another level of the route", () => {
+    const h = populated();
+    h.click(v(60, 320));
+    expect(h.key("c", { ctrlKey: true })).toBe(true);
+    h.store.dispatch({ type: "addLevel" });
+    expect(h.level.terrain).toHaveLength(0);
+    expect(h.key("v", { ctrlKey: true })).toBe(true);
+    expect(h.level.terrain).toHaveLength(1);
+    expect(h.level.terrain[0]!.closed).toBe(true);
+    expect(h.state.selection).toEqual({ kind: "terrain", id: "terrain-1" });
+  });
+
+  it("copies only terrain and will not paste into a locked layer", () => {
+    const h = populated();
+    h.click(v(148, 120));
+    expect(h.key("c", { ctrlKey: true })).toBe(false);
+    h.click(v(60, 320));
+    expect(h.key("c", { ctrlKey: true })).toBe(true);
+    h.store.dispatch({ type: "layer", layer: "terrain", patch: { locked: true } });
+    expect(h.key("v", { ctrlKey: true })).toBe(false);
+    expect(h.level.terrain).toHaveLength(1);
+  });
 });

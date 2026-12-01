@@ -9,7 +9,22 @@ import {
   trailStrength,
   type ShipGlow,
 } from "../modules/momentum";
-import type { Ledge, Region, ShotSample } from "../modules/sim";
+import {
+  WIDE_SCALE,
+  isWideRegion,
+  svgViewFor,
+  toSvg,
+  type Ledge,
+  type Region,
+  type ShotSample,
+} from "../modules/sim";
+import {
+  followCamera,
+  stepCamera,
+  windowOf,
+  type CameraState,
+  type CameraWindow,
+} from "../modules/camera";
 import type { FrameGesture, NoteheadView } from "../modules/view";
 import { LevelArt } from "./LevelArt";
 import type { ShipLook } from "./Ship";
@@ -94,12 +109,72 @@ export class SvgNoteheadView implements NoteheadView {
   private still = false;
   private lastSig: string | null = null;
   private lastChartRef: readonly { x: number; y: number }[] | null = null;
+  /** The viewfinder on a wide level. Owned here, never by the sim. */
+  private camera: CameraState | null = null;
+  private cameraRegion: string | null = null;
+  private cameraWindow_: CameraWindow | null = null;
+  private worldEl: HTMLElement | null = null;
+
+  /** The part of the wide world on screen, in view units, or null on a plain frame. */
+  cameraWindow(): CameraWindow | null {
+    return this.cameraWindow_;
+  }
+
+  /**
+   * Ease the camera toward the ship (or out to the whole level once the ship
+   * has sat still) and write its transform onto the world layer. Direct DOM,
+   * so a camera move costs no React render.
+   */
+  private moveCamera(
+    sample: ShotSample,
+    region: Region,
+    gesture: FrameGesture,
+    dt: number,
+  ): void {
+    if (!isWideRegion(region.id)) {
+      this.camera = null;
+      this.cameraRegion = null;
+      this.cameraWindow_ = null;
+      this.worldEl = null;
+      return;
+    }
+    const world = svgViewFor(region.id);
+    const ship = toSvg(sample.body.x, sample.body.y, region.id);
+    if (!this.camera || this.cameraRegion !== region.id) {
+      this.camera = followCamera(world, ship);
+      this.cameraRegion = region.id;
+    } else {
+      this.camera = stepCamera(this.camera, {
+        world,
+        ship,
+        calm: gesture.phase === "idle" && sample.body.restingOn !== null,
+        dt,
+        still: this.still,
+      });
+    }
+    const win = windowOf(this.camera, world);
+    this.cameraWindow_ = win;
+    if (!this.worldEl?.isConnected) {
+      this.worldEl = this.mountEl?.querySelector<HTMLElement>(".notehead-world") ?? null;
+    }
+    const el = this.worldEl;
+    if (!el) return;
+    const zoom = world.w / win.w / WIDE_SCALE;
+    const tx = -(win.x / world.w) * 100;
+    const ty = -(win.y / world.h) * 100;
+    el.style.transform = `scale(${zoom.toFixed(5)}) translate(${tx.toFixed(4)}%, ${ty.toFixed(4)}%)`;
+    el.dataset.cam = "1";
+  }
 
   mount(host: HTMLElement): void {
     this.dead = false;
     this.host = host;
     this.lastSig = null;
     this.lastChartRef = null;
+    this.camera = null;
+    this.cameraRegion = null;
+    this.cameraWindow_ = null;
+    this.worldEl = null;
     const mountEl = document.createElement("div");
     mountEl.style.width = "100%";
     mountEl.style.height = "100%";
@@ -127,6 +202,7 @@ export class SvgNoteheadView implements NoteheadView {
       glowTarget(sample.body, gesture, this.glow.angle),
       dt,
     );
+    this.moveCamera(sample, region, gesture, dt);
     const warping = gesture.warp !== null;
     if (warping && !this.wasWarping) {
       this.warpPulseAt = now;

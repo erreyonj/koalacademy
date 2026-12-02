@@ -74,7 +74,7 @@ describe("select tool", () => {
     const h = populated();
 
     h.drag(v(40, 60), v(60, 80));
-    expect(toView("portrait", h.level.enter!).x).toBeCloseTo(60, 1);
+    expect(toView("portrait", h.level.enters[0]!).x).toBeCloseTo(60, 1);
 
     h.drag(v(148, 120), v(168, 140));
     expect(toView("portrait", h.level.borealis[0]!).x).toBeCloseTo(168, 1);
@@ -120,11 +120,11 @@ describe("select tool", () => {
     expect(h.level.borealis).toHaveLength(1);
   });
 
-  it("Delete removes the enter point, an exit, a band, and a terrain shape", () => {
+  it("Delete keeps the last entrance, and removes an exit, a band, and a terrain shape", () => {
     const h = populated();
     h.click(v(40, 60));
     h.key("Delete");
-    expect(h.level.enter).toBeNull();
+    expect(h.level.enters).toHaveLength(1);
 
     h.click(v(130, 1));
     h.key("Backspace");

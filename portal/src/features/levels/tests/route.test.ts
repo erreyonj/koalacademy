@@ -403,7 +403,7 @@ describe("travelling a route", () => {
     const ship = { x: 0, y: 0, vx: 0, vy: 0, restingOn: null };
     const missing = arrive(levels, scenes, a, { exit: 0, to: "ghost" }, ship);
     expect(missing).toEqual({ error: 'This exit leads to "ghost", which is not in the route.' });
-    const noEnter = { ...make("d", []), enter: undefined } as unknown as LevelFile;
+    const noEnter: LevelFile = { ...make("d", []), enters: [] };
     const withBroken = [a, noEnter];
     const broken = arrive(withBroken, buildRouteScenes(withBroken), a, { exit: 0, to: "d" }, ship);
     expect("error" in broken && broken.error).toMatch(/"d" cannot be played yet/);

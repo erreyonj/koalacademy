@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { downloadLevelImage } from "../export-image";
-import { createLevel, serializeLevel, type ImageFormat } from "../model";
+import { createLevel, routeProblems, serializeLevel, type ImageFormat } from "../model";
 import { downloadLevel, downloadRoute, loadDraft, readLevelFiles, saveDraft } from "../persist";
 import { createEditorStore, exitDestination, originIndexOf, type ExitDirection } from "../store";
 import { playBlocker } from "../playtest/runtime";
@@ -159,11 +159,13 @@ export function LevelEditor() {
       <div className="relative min-w-0 flex-1">
         <EditorCanvas store={store} state={state} zoomKey={zoomKey} />
         {state.playing && (
-          <div className="absolute inset-0 bg-zinc-950">
+          // Above the editor canvas, which is raised over its own sky layer.
+          <div className="absolute inset-0 z-[2] bg-zinc-950">
             <PlaytestView
               levels={state.library}
               startIndex={state.playFrom}
               session={state.play}
+              routeId={state.routeName}
               dispatch={store.dispatch}
               onExit={() => store.dispatch({ type: "play", on: false })}
             />
@@ -191,6 +193,15 @@ export function LevelEditor() {
         onCopy={onCopy}
         onExportRoute={() => {
           const file = downloadRoute(state.library, state.originId, state.routeName);
+          const problems = routeProblems(state.library, state.originId ?? undefined);
+          if (problems.length > 0) {
+            // The file is still written so no work is lost, but say it will not load.
+            const more = problems.length > 2 ? ` (and ${problems.length - 2} more)` : "";
+            setNotice(
+              `Exported ${file}, but the game and Import will refuse it: ${problems.slice(0, 2).join("; ")}${more}.`,
+            );
+            return;
+          }
           setNotice(
             state.routeName
               ? `Exported route "${state.routeName}" as ${file}.`

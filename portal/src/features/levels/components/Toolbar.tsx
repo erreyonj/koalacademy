@@ -417,7 +417,7 @@ export function Toolbar({
       </div>
 
       <p className="mt-auto text-[10px] leading-snug text-zinc-500">
-        Pan: Space-drag or middle-drag. Zoom: wheel. Ctrl/Cmd+Z undoes.
+        Pan: Space-drag or middle-drag. Zoom: wheel, or the Zoom button for pinch. Ctrl/Cmd+Z undoes.
       </p>
     </div>
   );

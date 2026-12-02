@@ -77,7 +77,9 @@ export function loadDraft(): Draft | null {
         route?: unknown;
       };
       if (typeof saved.route !== "string") return null;
-      const parsed = parseLevelSet(saved.route);
+      // An autosave may hold containers that still overlap: load it anyway,
+      // so a refresh never throws away work that is waiting to be fixed.
+      const parsed = parseLevelSet(saved.route, { draft: true });
       if (!parsed.ok || validateRoute(parsed.levels).errors.length > 0) return null;
       const index = Number(saved.activeIndex);
       const activeIndex =
@@ -95,7 +97,7 @@ export function loadDraft(): Draft | null {
     }
     const legacy = storage()?.getItem(LEGACY_STORAGE_KEY);
     if (!legacy) return null;
-    const parsed = parseLevel(legacy);
+    const parsed = parseLevel(legacy, { draft: true });
     return parsed.ok ? { levels: [parsed.level], activeIndex: 0 } : null;
   } catch {
     return null;

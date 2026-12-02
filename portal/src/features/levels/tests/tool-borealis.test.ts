@@ -38,7 +38,7 @@ describe("borealis tool", () => {
     const h = harness();
     h.store.dispatch({
       type: "options",
-      options: { ...defaultOptions(), borealis: { pitch: "A4" } },
+      options: { ...defaultOptions(), borealis: { pitch: "A4", mode: "place" } },
     });
     place(h, [[100, 280]]);
     expect(h.level.borealis[0]!.pitch).toBe("A4");
@@ -69,7 +69,7 @@ describe("borealis tool", () => {
     const h = harness();
     h.store.dispatch({
       type: "options",
-      options: { ...defaultOptions(), borealis: { pitch: "B4" } },
+      options: { ...defaultOptions(), borealis: { pitch: "B4", mode: "place" } },
     });
     place(h, [[100, 280]]);
     const before = h.level.borealis[0]!;

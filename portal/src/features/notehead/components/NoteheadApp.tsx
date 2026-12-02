@@ -4,6 +4,7 @@ import {
   Fragment,
   type PointerEvent as ReactPointerEvent,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -38,6 +39,7 @@ import {
 } from "../modules/audio";
 import {
   type Borealis,
+  borealisFromSpot,
   COLLECT_RADIUS,
   exitBandFor,
   spawnBorealis,
@@ -131,6 +133,25 @@ import {
   type StoryEventId,
   type StoryInterrupt as StoryInterruptData,
 } from "../modules/story";
+import {
+  CONTAINER_REGEN_S,
+  gemKey,
+  questChallenge,
+  questsOf,
+  zoneAt,
+  type ContainerQuest,
+} from "../../levels/containers";
+import { entranceOf } from "../../levels/playtest/runtime";
+import {
+  collectInQuest,
+  collectedGemIds,
+  emptyRouteQuests,
+  questAwardKey,
+  questIdsByGem,
+  regenSecondsLeft,
+  tickQuests,
+  type RouteQuests,
+} from "../modules/quests";
 import { getRoute } from "../routes/registry";
 import { eventsFor, type Slingshot } from "../routes/events";
 import { arrive, matchDeparture, type Departure } from "../routes/runtime";
@@ -178,6 +199,8 @@ function hintForPlace(
 type JumpOpts = {
   skipStory?: boolean;
   enterBody?: Body;
+  /** The entrance the ship arrives at, when an exit named one. */
+  enterId?: string | null;
 };
 
 type JumpFn = (
@@ -214,8 +237,13 @@ export function NoteheadApp() {
   const openInterruptRef = useRef<(id: StoryEventId) => void>(() => {});
   const openEnterRef = useRef<(id: string) => void>(() => {});
   const gameRoute = getRoute("tutorial");
+  /** Borealis containers of the route: one quest per container id. */
+  const questDefs = useMemo(() => questsOf(gameRoute.levels), [gameRoute]);
+  const questByGem = useMemo(() => questIdsByGem(questDefs), [questDefs]);
   const startBody = { ...gameRoute.scenes.get(gameRoute.origin)!.start };
   const placeRef = useRef<string>(gameRoute.origin);
+  /** The entrance the ship last arrived at, when an exit named one. Null is the origin. */
+  const enterIdRef = useRef<string | null>(null);
   /** The slingshot lesson has been broken through (or left): the level is plain. */
   const slingshotDoneRef = useRef(false);
   const repairRef = useRef<ShipRepair>(emptyRepair());
@@ -236,6 +264,8 @@ export function NoteheadApp() {
   const noteTailRef = useRef<NoteTail | null>(null);
   const tonationRef = useRef<RouteTonation>(emptyRouteTonation());
   const attemptRef = useRef<IntervalAttempt>(emptyAttempt());
+  /** Container quests: attempts, regen timers and collected gems, route-wide. */
+  const questsRef = useRef<RouteQuests>(emptyRouteQuests());
   const healedRef = useRef<string[]>([]);
   const memoryRef = useRef<RouteMemory>(emptyRouteMemory());
   const hpRef = useRef(maxHp("easy"));
@@ -252,6 +282,12 @@ export function NoteheadApp() {
   const [hp, setHp] = useState(maxHp("easy"));
   const [tonationValue, setTonationValue] = useState(0);
   const [attemptTick, setAttemptTick] = useState(0);
+  /** The container the ship is inside, and the seconds before it regenerates after a failed attempt. */
+  const [zoneHud, setZoneHud] = useState<{ id: string | null; regen: number | null }>({
+    id: null,
+    regen: null,
+  });
+  const zoneHudRef = useRef(zoneHud);
   const [hint, setHint] = useState(() =>
     hintForPlace(
       gameRoute.id,
@@ -370,6 +406,7 @@ export function NoteheadApp() {
     healedRef.current = [];
     memoryRef.current = emptyRouteMemory();
     attemptRef.current = emptyAttempt();
+    questsRef.current = emptyRouteQuests();
     tonationTeachShownRef.current = false;
     setTonationValue(0);
     screenPhaseRef.current = "play";
@@ -441,7 +478,12 @@ export function NoteheadApp() {
     pending?.();
   };
 
-  const intervalChallenge = eventsFor(gameRoute.id, placeId).tonation ?? null;
+  // Inside a Borealis container the HUD asks for that container's interval;
+  // outside every zone it stays on the level's own entry in the events table.
+  const zoneQuest = zoneHud.id ? (questDefs.get(zoneHud.id) ?? null) : null;
+  const intervalChallenge = zoneQuest
+    ? questChallenge(zoneQuest)
+    : (eventsFor(gameRoute.id, placeId).tonation ?? null);
   // attemptTick forces a HUD refresh when collects change inside the rAF loop.
   void attemptTick;
   const intervalPitches = intervalChallenge
@@ -494,6 +536,7 @@ export function NoteheadApp() {
       window.setTimeout(() => {
         if (breachWipesTonation(difficultyRef.current)) {
           tonationRef.current = wipeTonation();
+          questsRef.current = emptyRouteQuests();
           healedRef.current = [];
           syncTonationHud();
         }
@@ -517,6 +560,7 @@ export function NoteheadApp() {
       const restart = () => {
         if (breachWipesTonation(difficultyRef.current)) {
           tonationRef.current = wipeTonation();
+          questsRef.current = emptyRouteQuests();
           healedRef.current = [];
           syncTonationHud();
         }
@@ -547,12 +591,17 @@ export function NoteheadApp() {
         repair = { ...repair, anachrometer: true };
       }
       placeRef.current = id;
+      enterIdRef.current = opts?.enterId ?? null;
       repairRef.current = repair;
       bodyRef.current =
         opts?.enterBody ?? (scene ? { ...scene.start } : bodyRef.current);
       warpRef.current = null;
       exitBandRef.current = null;
-      borealisRef.current = spawnBorealis(scene?.borealis ?? []);
+      // Gems a container quest already holds stay collected across levels.
+      const held = collectedGemIds(questsRef.current, id);
+      borealisRef.current = spawnBorealis(scene?.borealis ?? []).map((gem) =>
+        held.has(gem.id) ? { ...gem, collected: true } : gem,
+      );
       attemptRef.current = emptyAttempt();
       syncTonationHud();
       noteTailRef.current =
@@ -609,6 +658,7 @@ export function NoteheadApp() {
       enterBody: Body,
       hint: string,
       slowMo = false,
+      enterId: string | null = null,
     ) => {
       setHint(hint);
       phaseRef.current = "flight";
@@ -617,6 +667,7 @@ export function NoteheadApp() {
       jumpTo(to, repairRef.current, {
         skipStory: true,
         enterBody,
+        enterId,
       });
       if (slowMo) {
         timeScaleRef.current = BREAK_FALL_TIME_SCALE;
@@ -695,6 +746,7 @@ export function NoteheadApp() {
       if (arrival.soft) {
         // Same level: keep Borealis and the Tonation attempt.
         bodyRef.current = arrival.body;
+        enterIdRef.current = arrival.entrance;
         warpRef.current = null;
         accRef.current = 0;
         stopAnachWarp();
@@ -710,6 +762,7 @@ export function NoteheadApp() {
           arrival.body,
           arrival.fallIn ? "Falling back in…" : "Returning…",
           arrival.fallIn,
+          arrival.entrance,
         );
         return true;
       }
@@ -729,7 +782,10 @@ export function NoteheadApp() {
       phaseRef.current = "sparkle";
       setPhase("sparkle");
       window.setTimeout(() => {
-        jumpTo(arrival.levelId, repairRef.current, { enterBody: arrival.body });
+        jumpTo(arrival.levelId, repairRef.current, {
+          enterBody: arrival.body,
+          enterId: arrival.entrance,
+        });
       }, events.departMs ?? 720);
       return true;
     };
@@ -1178,6 +1234,100 @@ export function NoteheadApp() {
     });
     observer.observe(wrap ?? host);
 
+    /** Paint the award the first time Tonation is banked, and teach it once. */
+    const teachFirstTonation = (before: number) => {
+      if (
+        !tonationTeachShownRef.current &&
+        tonationRef.current.value > before
+      ) {
+        tonationTeachShownRef.current = true;
+        openInterruptRef.current("tonation-first");
+      }
+    };
+
+    /** One collected gem of a Borealis container: only that container's attempt moves. */
+    const collectQuestGem = (
+      quest: ContainerQuest,
+      place: string,
+      gem: Borealis,
+    ) => {
+      const fed = collectInQuest(
+        questsRef.current,
+        quest,
+        place,
+        gem.id,
+        gem.pitch,
+      );
+      questsRef.current = fed.quests;
+      syncTonationHud();
+      if (fed.result === "fail") {
+        setHint(
+          `Out of order. ${quest.label} resets in ${CONTAINER_REGEN_S} s.`,
+        );
+        return;
+      }
+      if (fed.result !== "success") return;
+      const before = tonationRef.current.value;
+      tonationRef.current = awardIfNew(
+        tonationRef.current,
+        questAwardKey(quest.id),
+        quest.payout,
+      );
+      syncTonationHud();
+      teachFirstTonation(before);
+      const scene = gameRoute.scenes.get(place);
+      const planted = scene
+        ? exitBandFor(gem, scene.logical, scene.ledges)
+        : null;
+      if (planted) exitBandRef.current = planted;
+      setHint(`${quest.label} locked`);
+    };
+
+    /**
+     * Container regen timers (real time, like Borealis) and the zone the ship
+     * is in. A failed container's Borealis come back when its timer runs out.
+     */
+    const tickQuestZones = (dt: number) => {
+      const place = placeRef.current;
+      if (questDefs.size > 0) {
+        const ticked = tickQuests(questsRef.current, questDefs, dt);
+        questsRef.current = ticked.quests;
+        if (ticked.regenerated.length > 0) {
+          const back = new Set(ticked.regenerated);
+          const spots = gameRoute.scenes.get(place)?.borealis ?? [];
+          borealisRef.current = borealisRef.current.map((gem) => {
+            const id = questByGem.get(gemKey(place, gem.id));
+            const spot = spots.find((entry) => entry.id === gem.id);
+            return id && back.has(id) && spot && gem.collected
+              ? borealisFromSpot(spot)
+              : gem;
+          });
+          const label = questDefs.get(ticked.regenerated[0]!)?.label;
+          if (label) setHint(`${label} is back. Try the order again.`);
+          syncTonationHud();
+        }
+      }
+      const level = gameRoute.scenes.get(place)?.level;
+      const zone = level ? zoneAt(level, bodyRef.current) : null;
+      const id = zone?.id ?? null;
+      const regen = id ? regenSecondsLeft(questsRef.current, id) : null;
+      const shown = zoneHudRef.current;
+      if (shown.id !== id || shown.regen !== regen) {
+        zoneHudRef.current = { id, regen };
+        setZoneHud(zoneHudRef.current);
+      }
+    };
+
+    /** Whether the entrance the ship arrived at must be caught with a warp. */
+    const arrivedMustCatch = (): boolean => {
+      const scene = gameRoute.scenes.get(placeRef.current);
+      if (!scene) return false;
+      const entrance =
+        entranceOf(scene, enterIdRef.current ?? undefined) ??
+        scene.entrances[0];
+      return Boolean(entrance?.mustCatch);
+    };
+
     /** Borealis runs in real time — Anachrometer must not slow its magnet pull. */
     const tickBorealis = (dt: number) => {
       if (dt <= 0 || borealisRef.current.length === 0) return;
@@ -1197,6 +1347,13 @@ export function NoteheadApp() {
         if (!visitedRef.current.includes(gem.id)) {
           visitedRef.current = [...visitedRef.current, gem.id];
         }
+        // A gem inside a container advances that container alone.
+        const questId = questByGem.get(gemKey(place, gem.id));
+        const quest = questId ? questDefs.get(questId) : undefined;
+        if (quest) {
+          collectQuestGem(quest, place, gem);
+          continue;
+        }
         if (!challenge) continue;
         const result = applyCollect(challenge, attemptRef.current, gem.pitch);
         attemptRef.current = result.attempt;
@@ -1215,13 +1372,7 @@ export function NoteheadApp() {
             challenge.payout,
           );
           syncTonationHud();
-          if (
-            !tonationTeachShownRef.current &&
-            tonationRef.current.value > before
-          ) {
-            tonationTeachShownRef.current = true;
-            openInterruptRef.current("tonation-first");
-          }
+          teachFirstTonation(before);
           const scene = gameRoute.scenes.get(place);
           const planted = scene
             ? exitBandFor(gem, scene.logical, scene.ledges)
@@ -1297,9 +1448,7 @@ export function NoteheadApp() {
           pending: pendingEnterRef.current !== null,
           phase: phaseRef.current,
           seated: Boolean(bodyRef.current.restingOn),
-          mustCatch: Boolean(
-            gameRoute.scenes.get(placeRef.current)?.level.enter?.mustCatch,
-          ),
+          mustCatch: arrivedMustCatch(),
         })
       ) {
         const id = pendingEnterRef.current;
@@ -1313,6 +1462,7 @@ export function NoteheadApp() {
       }
       // Real-time magnet / collect — not scaled by warp timeScale.
       tickBorealis(dt);
+      tickQuestZones(dt);
       tickNoteTail(dt);
       const pulling = phaseRef.current === "pulling";
       const airWarp = pulling && warpRef.current !== null;
@@ -1708,6 +1858,7 @@ export function NoteheadApp() {
               type="button"
               className={`notehead-interval-btn${activeInterrupt?.accent === "interval" ? " is-gi-pulse" : ""}`}
               data-testid="interval-hud"
+              data-container={zoneQuest?.id ?? ""}
               data-idle-flash=""
               aria-label={`Interval ${intervalChallenge.label} ${intervalPitches.join(" ")}`}
               onClick={() => {
@@ -1730,6 +1881,14 @@ export function NoteheadApp() {
                   </strong>
                 </Fragment>
               ))}
+              {zoneHud.regen !== null ? (
+                <span
+                  className="notehead-interval-sep"
+                  data-testid="interval-regen"
+                >
+                  resets in {zoneHud.regen}s
+                </span>
+              ) : null}
             </button>
           ) : null}
         </div>

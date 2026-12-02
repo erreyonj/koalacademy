@@ -56,6 +56,49 @@ export function NumberField({
   );
 }
 
+/** A text input that commits on blur or Enter. Esc puts the old value back. */
+export function TextField({
+  label,
+  value,
+  onCommit,
+  placeholder,
+  testId,
+}: {
+  label: string;
+  value: string;
+  onCommit: (text: string) => void;
+  placeholder?: string;
+  testId?: string;
+}) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const commit = () => {
+    const next = text.trim();
+    if (next !== value) onCommit(next);
+    else setText(value);
+  };
+  return (
+    <Row label={label}>
+      <input
+        className={`${field} w-36 text-left`}
+        value={text}
+        placeholder={placeholder}
+        data-testid={testId}
+        spellCheck={false}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setText(value);
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    </Row>
+  );
+}
+
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2 border-b border-zinc-800 pb-3">

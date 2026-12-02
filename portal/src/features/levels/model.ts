@@ -8,8 +8,10 @@ import {
   isTerrainStyleId,
   TERRAIN_STYLES,
 } from "../notehead/modules/terrain-styles";
+import { outlineCrossesItself, zonesOverlap } from "./containers";
 import type {
   BorealisSpot,
+  ContainerZone,
   EnterPoint,
   ExitFacing,
   ExitOpening,
@@ -67,7 +69,7 @@ export function createLevel(
     terrain: [],
     bands: [],
     borealis: [],
-    enter: null,
+    enters: [],
     exits: [],
   };
 }
@@ -254,8 +256,107 @@ export function reorderBorealis(
 
 // Enter / exit
 
-export function setEnter(level: LevelFile, enter: EnterPoint | null): LevelFile {
-  return { ...level, enter };
+/** Id of the entrance a single-`enter` file carries. */
+export const ORIGIN_ENTER_ID = "enter";
+
+/**
+ * The origin entrance: the pose Play uses, and the pose an exit uses when it
+ * names no entrance. It is the first in `enters`.
+ */
+export function originOf(level: Pick<LevelFile, "enters">): EnterPoint | null {
+  return level.enters[0] ?? null;
+}
+
+export function enterById(
+  level: Pick<LevelFile, "enters">,
+  id: string,
+): EnterPoint | undefined {
+  return level.enters.find((e) => e.id === id);
+}
+
+/** Next free entrance id: `enter` first, then `enter-2`, `enter-3`. */
+export function nextEnterId(enters: readonly { id: string }[]): string {
+  if (!enters.some((e) => e.id === ORIGIN_ENTER_ID)) return ORIGIN_ENTER_ID;
+  let n = 2;
+  while (enters.some((e) => e.id === `${ORIGIN_ENTER_ID}-${n}`)) n++;
+  return `${ORIGIN_ENTER_ID}-${n}`;
+}
+
+/** What the canvas and the "Arrives at" list call an entrance. */
+export function enterLabel(enter: Pick<EnterPoint, "id" | "name">): string {
+  return enter.name?.trim() || enter.id;
+}
+
+/** An entrance pose. Without an id it takes the origin's. */
+export type EnterPose = Omit<EnterPoint, "id"> & { id?: string };
+
+/**
+ * Set the origin entrance, keeping its id and name unless the pose brings its
+ * own. Other entrances are left alone. Null removes every entrance.
+ */
+export function setEnter(level: LevelFile, enter: EnterPose | null): LevelFile {
+  if (!enter) return { ...level, enters: [] };
+  const [origin, ...rest] = level.enters;
+  const name = enter.name ?? origin?.name;
+  const next: EnterPoint = {
+    id: enter.id ?? origin?.id ?? ORIGIN_ENTER_ID,
+    ...(name ? { name } : {}),
+    x: enter.x,
+    y: enter.y,
+    vx: enter.vx,
+    vy: enter.vy,
+    ...(enter.mustCatch ? { mustCatch: true } : {}),
+  };
+  return { ...level, enters: [next, ...rest] };
+}
+
+export function addEnter(level: LevelFile, enter: EnterPoint): LevelFile {
+  return { ...level, enters: [...level.enters, enter] };
+}
+
+export function patchEnter(
+  level: LevelFile,
+  id: string,
+  patch: Partial<Omit<EnterPoint, "id">>,
+): LevelFile {
+  return {
+    ...level,
+    enters: mapById(level.enters, id, (e) => {
+      const { name, mustCatch, ...rest } = { ...e, ...patch };
+      return {
+        ...rest,
+        ...(name?.trim() ? { name: name.trim() } : {}),
+        ...(mustCatch ? { mustCatch: true } : {}),
+      };
+    }),
+  };
+}
+
+/** Make an entrance the origin (first in the list). */
+export function setOriginEnter(level: LevelFile, id: string): LevelFile {
+  const at = level.enters.findIndex((e) => e.id === id);
+  if (at <= 0) return level;
+  const enters = [...level.enters];
+  const [picked] = enters.splice(at, 1);
+  return { ...level, enters: [picked!, ...enters] };
+}
+
+/**
+ * Remove an entrance, but never the last one. This level's own exits that
+ * arrived at it fall back to the origin.
+ */
+export function removeEnter(level: LevelFile, id: string): LevelFile {
+  if (level.enters.length <= 1 || !level.enters.some((e) => e.id === id)) return level;
+  return {
+    ...level,
+    enters: level.enters.filter((e) => e.id !== id),
+    exits: level.exits.map((exit) => {
+      if (exit.to !== level.id || exit.enter !== id) return exit;
+      const { enter: _drop, ...rest } = exit;
+      void _drop;
+      return rest;
+    }),
+  };
 }
 
 export function addExit(level: LevelFile, exit: ExitOpening): LevelFile {
@@ -269,7 +370,16 @@ export function patchExit(
 ): LevelFile {
   return {
     ...level,
-    exits: mapById(level.exits, id, (e) => ({ ...e, ...patch })),
+    exits: mapById(level.exits, id, (e) => {
+      const { to, enter, ...rest } = { ...e, ...patch };
+      // An arrival entrance belongs to one target level: a new target (or none) drops it.
+      const retargeted = "to" in patch && patch.to !== e.to && !("enter" in patch);
+      return {
+        ...rest,
+        ...(to !== undefined ? { to } : {}),
+        ...(to !== undefined && enter !== undefined && !retargeted ? { enter } : {}),
+      };
+    }),
   };
 }
 
@@ -282,6 +392,67 @@ export function exitById(
   id: string,
 ): ExitOpening | undefined {
   return level.exits.find((e) => e.id === id);
+}
+
+// Borealis containers
+
+/** Fewest points a container outline keeps. */
+export const CONTAINER_MIN_POINTS = 3;
+
+function withContainers(level: LevelFile, containers: ContainerZone[]): LevelFile {
+  const { containers: _drop, ...rest } = level;
+  void _drop;
+  return containers.length > 0 ? { ...rest, containers } : rest;
+}
+
+export function containersOf(level: Pick<LevelFile, "containers">): readonly ContainerZone[] {
+  return level.containers ?? [];
+}
+
+export function containerByKey(
+  level: Pick<LevelFile, "containers">,
+  key: string,
+): ContainerZone | undefined {
+  return level.containers?.find((c) => c.key === key);
+}
+
+/** Next `zone-N` key no container in the level uses. */
+export function nextContainerKey(level: Pick<LevelFile, "containers">): string {
+  return nextId(
+    "zone",
+    containersOf(level).map((c) => ({ id: c.key })),
+  );
+}
+
+export function addContainer(level: LevelFile, zone: ContainerZone): LevelFile {
+  return withContainers(level, [...containersOf(level), zone]);
+}
+
+export function patchContainer(
+  level: LevelFile,
+  key: string,
+  patch: Partial<Omit<ContainerZone, "key">>,
+): LevelFile {
+  return withContainers(
+    level,
+    containersOf(level).map((c) => {
+      if (c.key !== key) return c;
+      const { label, payout, ...rest } = { ...c, ...patch };
+      return {
+        ...rest,
+        ...(label?.trim() ? { label: label.trim() } : {}),
+        ...(payout !== undefined && payout > 0 ? { payout } : {}),
+      };
+    }),
+  );
+}
+
+export function removeContainer(level: LevelFile, key: string): LevelFile {
+  if (!containerByKey(level, key)) return level;
+  return withContainers(
+    level,
+    containersOf(level).filter((c) => c.key !== key),
+  );
 }
 
 /** Fewest points a shape keeps. */
@@ -316,7 +487,18 @@ export function removeSelection(
     case "exit":
       return removeExit(level, selection.id);
     case "enter":
-      return setEnter(level, null);
+      return removeEnter(level, selection.id);
+    case "container": {
+      const zone = containerByKey(level, selection.id);
+      if (!zone) return level;
+      const { vertex } = selection;
+      if (vertex !== undefined && zone.points.length > CONTAINER_MIN_POINTS) {
+        return patchContainer(level, zone.key, {
+          points: zone.points.filter((_, i) => i !== vertex),
+        });
+      }
+      return removeContainer(level, selection.id);
+    }
   }
 }
 
@@ -351,8 +533,95 @@ function checkIds(
   });
 }
 
-/** Human-readable problems with a candidate level. Empty means valid. */
-export function validateLevel(input: unknown): string[] {
+function checkEnter(label: string, en: unknown, errors: string[], shape: string): void {
+  if (!isObject(en) || ![en.x, en.y, en.vx, en.vy].every(finite)) {
+    errors.push(`${label} must be ${shape}`);
+    return;
+  }
+  if (en.mustCatch !== undefined && typeof en.mustCatch !== "boolean") {
+    errors.push(`${label}.mustCatch must be a boolean`);
+  }
+  if (en.name !== undefined && typeof en.name !== "string") {
+    errors.push(`${label}.name must be a string`);
+  }
+}
+
+/** What an error calls a container: its name, else its key. */
+export interface ParseOptions {
+  /** Read an editor autosave: container layout problems are not errors. */
+  draft?: boolean;
+}
+
+function zoneTitle(zone: Record<string, unknown>, index: number): string {
+  if (typeof zone.name === "string" && zone.name.trim() !== "") return `"${zone.name}"`;
+  if (typeof zone.key === "string" && zone.key !== "") return `"${zone.key}"`;
+  return `containers[${index}]`;
+}
+
+function checkContainers(raw: unknown, errors: string[], layout: boolean): void {
+  if (raw === undefined) return;
+  if (!Array.isArray(raw)) return void errors.push("containers must be an array");
+  const seen = new Set<string>();
+  const outlines: { title: string; points: Pt[] }[] = [];
+  raw.forEach((zone: unknown, i) => {
+    if (!isObject(zone)) return void errors.push(`containers[${i}]: must be an object`);
+    if (typeof zone.key !== "string" || zone.key === "") {
+      errors.push(`containers[${i}]: key must be a non-empty string`);
+    } else {
+      if (seen.has(zone.key)) errors.push(`containers: duplicate key "${zone.key}"`);
+      seen.add(zone.key);
+    }
+    if (typeof zone.id !== "string" || zone.id.trim() === "") {
+      errors.push(`containers[${i}]: id must be a non-empty string`);
+    }
+    if (typeof zone.name !== "string") {
+      errors.push(`containers[${i}]: name must be a string`);
+    }
+    if (zone.label !== undefined && typeof zone.label !== "string") {
+      errors.push(`containers[${i}]: label must be a string`);
+    }
+    if (zone.payout !== undefined && (!finite(zone.payout) || zone.payout < 0)) {
+      errors.push(`containers[${i}]: payout must be a number, 0 or more`);
+    }
+    if (!Array.isArray(zone.points) || !zone.points.every(checkPt)) {
+      errors.push(`containers[${i}]: points must be {x,y} numbers`);
+      return;
+    }
+    if (zone.points.length < CONTAINER_MIN_POINTS) {
+      errors.push(`containers[${i}]: needs at least ${CONTAINER_MIN_POINTS} points`);
+      return;
+    }
+    const title = zoneTitle(zone, i);
+    const points = zone.points as Pt[];
+    if (outlineCrossesItself(points)) {
+      if (layout) errors.push(`container ${title}: the outline crosses itself`);
+      return;
+    }
+    outlines.push({ title, points });
+  });
+  if (!layout) return;
+  // A point is only ever in one container, so entering a zone is unambiguous.
+  for (let a = 0; a < outlines.length; a++) {
+    for (let b = a + 1; b < outlines.length; b++) {
+      if (zonesOverlap(outlines[a]!.points, outlines[b]!.points)) {
+        errors.push(
+          `containers ${outlines[a]!.title} and ${outlines[b]!.title} overlap. Containers must not overlap.`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Human-readable problems with a candidate level. Empty means valid. Takes a
+ * level as the editor holds it (`enters`) or as a file stores it (`enter`,
+ * plus `enters` when there are several).
+ *
+ * `draft` checks the shape only and lets container layout problems through
+ * (overlapping zones, an outline that crosses itself). The editor can hold
+ * those while they are being fixed, so its autosave must load them back.
+ */
+export function validateLevel(input: unknown, opts: ParseOptions = {}): string[] {
   const errors: string[] = [];
   if (!isObject(input)) return ["level must be an object"];
   const lv = input;
@@ -404,16 +673,31 @@ export function validateLevel(input: unknown): string[] {
   checkIds("bands", bands, errors);
   bands.forEach((b, i) => {
     if (!isObject(b)) return void errors.push(`bands[${i}]: must be an object`);
-    if (!finite(b.x0) || !finite(b.x1) || !finite(b.y)) {
-      errors.push(`bands[${i}]: x0, x1, y must be numbers`);
-    } else if (b.x0 >= b.x1) {
-      errors.push(`bands[${i}]: x0 must be less than x1`);
+    const vertical = b.kind === "void" && (b.y0 !== undefined || b.y1 !== undefined);
+    if (vertical) {
+      if (!finite(b.x0) || !finite(b.y) || !finite(b.y0) || !finite(b.y1)) {
+        errors.push(`bands[${i}]: a vertical void needs numeric x0, y, y0, and y1`);
+      } else if (b.y0 === b.y1) {
+        errors.push(`bands[${i}]: y0 and y1 must differ`);
+      }
+      if (b.slope !== undefined) {
+        errors.push(`bands[${i}]: a vertical void has no slope`);
+      }
+    } else {
+      if (!finite(b.x0) || !finite(b.x1) || !finite(b.y)) {
+        errors.push(`bands[${i}]: x0, x1, y must be numbers`);
+      } else if ((b.x0 as number) >= (b.x1 as number)) {
+        errors.push(`bands[${i}]: x0 must be less than x1`);
+      }
+      if (b.y0 !== undefined || b.y1 !== undefined) {
+        errors.push(`bands[${i}]: y0 and y1 are only for a vertical void`);
+      }
+      if (b.slope !== undefined && !finite(b.slope)) {
+        errors.push(`bands[${i}]: slope must be a number`);
+      }
     }
     if (!KINDS.includes(b.kind as (typeof KINDS)[number])) {
       errors.push(`bands[${i}]: kind must be band, step, block, or void`);
-    }
-    if (b.slope !== undefined && !finite(b.slope)) {
-      errors.push(`bands[${i}]: slope must be a number`);
     }
   });
 
@@ -446,22 +730,76 @@ export function validateLevel(input: unknown): string[] {
     if (e.to !== undefined && (typeof e.to !== "string" || e.to.trim() === "")) {
       errors.push(`exits[${i}]: to must be a non-empty level id`);
     }
+    if (e.enter !== undefined && (typeof e.enter !== "string" || e.enter.trim() === "")) {
+      errors.push(`exits[${i}]: enter must be a non-empty entrance id`);
+    }
   });
 
-  if (lv.enter !== null) {
-    const en = lv.enter;
-    if (!isObject(en) || ![en.x, en.y, en.vx, en.vy].every(finite)) {
-      errors.push("enter must be null or {x,y,vx,vy} numbers");
-    } else if (en.mustCatch !== undefined && typeof en.mustCatch !== "boolean") {
-      errors.push("enter.mustCatch must be a boolean");
+  if (lv.enters !== undefined) {
+    if (!Array.isArray(lv.enters)) {
+      errors.push("enters must be an array");
+    } else {
+      checkIds("enters", lv.enters, errors);
+      lv.enters.forEach((en: unknown, i) =>
+        checkEnter(`enters[${i}]`, en, errors, "{id,x,y,vx,vy}"),
+      );
+    }
+    if (lv.enter !== undefined && lv.enter !== null) {
+      checkEnter("enter", lv.enter, errors, "null or {x,y,vx,vy} numbers");
+    }
+  } else if (lv.enter !== null) {
+    checkEnter("enter", lv.enter, errors, "null or {x,y,vx,vy} numbers");
+  }
+  if (isObject(lv.enter) && lv.enter.id !== undefined) {
+    if (typeof lv.enter.id !== "string" || lv.enter.id === "") {
+      errors.push("enter.id must be a non-empty string");
     }
   }
+
+  checkContainers(lv.containers, errors, !opts.draft);
 
   return errors;
 }
 
+/** A level as its file stores it: the origin as `enter`, the rest in `enters`. */
+export type LevelFileJson = Omit<LevelFile, "enters"> & {
+  enter: (Omit<EnterPoint, "id"> & { id?: string }) | null;
+  enters?: EnterPoint[];
+};
+
+/** A validated level in either shape: as the editor holds it, or as a file stores it. */
+type LevelSource = Omit<LevelFile, "enters"> & {
+  enter?: (Omit<EnterPoint, "id"> & { id?: string }) | null;
+  enters?: EnterPoint[];
+};
+
+function cleanEnter(en: Omit<EnterPoint, "id"> & { id?: string }): EnterPoint {
+  return {
+    id: en.id ?? ORIGIN_ENTER_ID,
+    ...(en.name?.trim() ? { name: en.name.trim() } : {}),
+    x: en.x,
+    y: en.y,
+    vx: en.vx,
+    vy: en.vy,
+    ...(en.mustCatch ? { mustCatch: true } : {}),
+  };
+}
+
+/**
+ * Every entrance, origin first. A file with a lone `enter` becomes a one-item
+ * list; with `enters` too, `enter` says which of them is the origin.
+ */
+function cleanEnters(lv: LevelSource): EnterPoint[] {
+  const origin = lv.enter ? cleanEnter(lv.enter) : null;
+  if (!lv.enters || lv.enters.length === 0) return origin ? [origin] : [];
+  const list = lv.enters.map(cleanEnter);
+  const at = origin ? list.findIndex((e) => e.id === origin.id) : -1;
+  if (at > 0) list.unshift(...list.splice(at, 1));
+  return list;
+}
+
 /** Copy only the known fields, so stray keys never leak into saved files. */
-function clean(lv: LevelFile): LevelFile {
+function clean(lv: LevelSource): LevelFile {
   return {
     version: 1,
     id: lv.id,
@@ -476,29 +814,36 @@ function clean(lv: LevelFile): LevelFile {
       closed: s.closed,
       tickSeed: s.tickSeed,
     })),
-    bands: lv.bands.map((b) => ({
-      id: b.id,
-      x0: b.x0,
-      x1: b.x1,
-      y: b.y,
-      kind: b.kind,
-      ...(b.slope !== undefined ? { slope: b.slope } : {}),
-    })),
+    bands: lv.bands.map((b) => {
+      if (b.kind === "void" && b.y0 !== undefined && b.y1 !== undefined) {
+        const y0 = Math.min(b.y0, b.y1);
+        const y1 = Math.max(b.y0, b.y1);
+        return {
+          id: b.id,
+          x0: b.x0,
+          x1: b.x0,
+          y: b.y,
+          y0,
+          y1,
+          kind: "void" as const,
+        };
+      }
+      return {
+        id: b.id,
+        x0: b.x0,
+        x1: b.x1,
+        y: b.y,
+        kind: b.kind,
+        ...(b.slope !== undefined ? { slope: b.slope } : {}),
+      };
+    }),
     borealis: lv.borealis.map((g) => ({
       id: g.id,
       x: g.x,
       y: g.y,
       pitch: g.pitch,
     })),
-    enter: lv.enter
-      ? {
-          x: lv.enter.x,
-          y: lv.enter.y,
-          vx: lv.enter.vx,
-          vy: lv.enter.vy,
-          ...(lv.enter.mustCatch ? { mustCatch: true } : {}),
-        }
-      : null,
+    enters: cleanEnters(lv),
     exits: lv.exits.map((e) => ({
       id: e.id,
       facing: e.facing,
@@ -507,7 +852,42 @@ function clean(lv: LevelFile): LevelFile {
       y0: e.y0,
       y1: e.y1,
       ...(e.to !== undefined ? { to: e.to } : {}),
+      ...(e.to !== undefined && e.enter !== undefined ? { enter: e.enter } : {}),
     })),
+    ...(lv.containers && lv.containers.length > 0
+      ? {
+          containers: lv.containers.map((c) => ({
+            key: c.key,
+            id: c.id.trim(),
+            name: c.name,
+            points: c.points.map((p) => ({ x: p.x, y: p.y })),
+            ...(c.label?.trim() ? { label: c.label.trim() } : {}),
+            ...(c.payout !== undefined && c.payout > 0 ? { payout: c.payout } : {}),
+          })),
+        }
+      : {}),
+  };
+}
+
+/**
+ * The level as its file stores it. The origin entrance is written as `enter`
+ * (with no id when it is the plain `enter`), so a one-entrance level reads the
+ * way it always did; `enters` appears only when there is more than one.
+ */
+export function toFile(level: LevelFile): LevelFileJson {
+  const { enters, exits, containers, ...head } = clean(level);
+  const origin = enters[0] ?? null;
+  let enter: LevelFileJson["enter"] = null;
+  if (origin) {
+    const { id, ...pose } = origin;
+    enter = id === ORIGIN_ENTER_ID ? pose : { id, ...pose };
+  }
+  return {
+    ...head,
+    enter,
+    ...(enters.length > 1 ? { enters } : {}),
+    exits,
+    ...(containers ? { containers } : {}),
   };
 }
 
@@ -515,16 +895,16 @@ export type ParseResult =
   | { ok: true; level: LevelFile }
   | { ok: false; errors: string[] };
 
-export function parseLevel(text: string): ParseResult {
+export function parseLevel(text: string, opts: ParseOptions = {}): ParseResult {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
     return { ok: false, errors: ["file is not valid JSON"] };
   }
-  const errors = validateLevel(raw);
+  const errors = validateLevel(raw, opts);
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, level: clean(raw as LevelFile) };
+  return { ok: true, level: clean(raw as LevelSource) };
 }
 
 export type ParseSetResult =
@@ -542,7 +922,7 @@ export type ParseSetResult =
  * One level file, an array of levels, or a route file
  * (`{version, id, origin, levels}`). Every level must be valid.
  */
-export function parseLevelSet(text: string): ParseSetResult {
+export function parseLevelSet(text: string, opts: ParseOptions = {}): ParseSetResult {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -564,17 +944,17 @@ export function parseLevelSet(text: string): ParseSetResult {
     origin = raw.origin as string | undefined;
   }
   if (!Array.isArray(items)) {
-    const errors = validateLevel(items);
+    const errors = validateLevel(items, opts);
     return errors.length > 0
       ? { ok: false, errors }
-      : { ok: true, levels: [clean(items as LevelFile)] };
+      : { ok: true, levels: [clean(items as LevelSource)] };
   }
   if (items.length === 0) return { ok: false, errors: ["the array has no levels"] };
   const errors = items.flatMap((item, i) =>
-    validateLevel(item).map((message) => `levels[${i}]: ${message}`),
+    validateLevel(item, opts).map((message) => `levels[${i}]: ${message}`),
   );
   if (errors.length > 0) return { ok: false, errors };
-  const levels = (items as LevelFile[]).map(clean);
+  const levels = (items as LevelSource[]).map(clean);
   if (origin !== undefined && !levels.some((l) => l.id === origin)) {
     return { ok: false, errors: [`origin "${origin}" is not a level in the route`] };
   }
@@ -589,7 +969,7 @@ export function parseLevelSet(text: string): ParseSetResult {
 export interface RouteCheck {
   /** Problems that make a route unusable (duplicate ids). */
   errors: string[];
-  /** Exits whose target level is not in the route. */
+  /** Exits whose target level, or arrival entrance, is not in the route. */
   warnings: string[];
 }
 
@@ -609,14 +989,36 @@ export function validateRoute(levels: readonly LevelFile[], origin?: string): Ro
       if (exit.to === undefined) continue;
       if (!seen.has(exit.to)) {
         warnings.push(`${level.id} ${exit.id}: goes to "${exit.to}", which is not in the route`);
+        continue;
+      }
+      if (exit.enter === undefined) continue;
+      const target = levels.find((l) => l.id === exit.to);
+      if (target && !target.enters.some((e) => e.id === exit.enter)) {
+        warnings.push(
+          `${level.id} ${exit.id}: arrives at entrance "${exit.enter}", which "${exit.to}" does not have`,
+        );
       }
     }
   }
   return { errors, warnings };
 }
 
+/**
+ * Everything that would make the game, or an import, refuse this route as a
+ * file: a level that fails `validateLevel` (overlapping containers, say), a
+ * route error, or a dangling door or arrival entrance. Empty means it loads.
+ */
+export function routeProblems(levels: readonly LevelFile[], origin?: string): string[] {
+  const check = validateRoute(levels, origin);
+  return [
+    ...levels.flatMap((level) => validateLevel(level).map((message) => `${level.id}: ${message}`)),
+    ...check.errors,
+    ...check.warnings,
+  ];
+}
+
 export function serializeLevel(level: LevelFile): string {
-  return `${JSON.stringify(clean(level), null, 2)}\n`;
+  return `${JSON.stringify(toFile(level), null, 2)}\n`;
 }
 
 function slugOf(id: string): string {
@@ -676,6 +1078,6 @@ export function serializeRoute(
 ): string {
   const first = levels[0]?.id ?? "route";
   const start = origin && levels.some((l) => l.id === origin) ? origin : first;
-  const file = { version: 1, id: id ?? first, origin: start, levels: levels.map(clean) };
+  const file = { version: 1, id: id ?? first, origin: start, levels: levels.map(toFile) };
   return `${JSON.stringify(file, null, 2)}\n`;
 }

@@ -12,7 +12,7 @@ import {
   WIDE_REGION,
   worldOfView,
   fromSvgPoint,
-  ledgeYAt,
+  ledgeEnds,
   svgViewFor,
   toSvg,
   landscapeCameraFrame,
@@ -20,6 +20,7 @@ import {
   type SvgViewSize,
 } from "../notehead/modules/sim";
 import { asLedge, round2 } from "./model";
+import { pointInZone } from "./containers";
 import type {
   BandSpot,
   ExitOpening,
@@ -84,6 +85,44 @@ export function outerRect(view: LevelView): Rect {
 
 export function distance(a: Pt, b: Pt): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+export interface ViewBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Keep a zoomed view inside a range around the fitted frame. */
+export function clampZoomWidth(w: number, home: ViewBox): number {
+  return Math.min(home.w * 4, Math.max(home.w / 10, w));
+}
+
+/**
+ * View box after a pinch. `factor` is start-distance / current-distance, so
+ * spreading the fingers zooms in. The view point under the pinch at the start
+ * stays under the current midpoint, which pans as the fingers slide.
+ */
+export function boxAfterPinch(
+  start: ViewBox,
+  at: Pt,
+  factor: number,
+  mid: Pt,
+  frame: { left: number; top: number; width: number; height: number },
+  home: ViewBox,
+): ViewBox {
+  const w = clampZoomWidth(start.w * factor, home);
+  const f = start.w === 0 ? 1 : w / start.w;
+  const h = start.h * f;
+  const sx = frame.width > 0 ? w / frame.width : 1;
+  const sy = frame.height > 0 ? h / frame.height : 1;
+  return {
+    x: at.x - (mid.x - frame.left) * sx,
+    y: at.y - (mid.y - frame.top) * sy,
+    w,
+    h,
+  };
 }
 
 // Snapping
@@ -218,11 +257,7 @@ export function terrainOutline(view: LevelView, shape: TerrainShape): Pt[] {
 
 /** Both ends of a ledge in logical space. */
 export function bandEnds(band: BandSpot): [Pt, Pt] {
-  const ledge = asLedge(band);
-  return [
-    { x: band.x0, y: ledgeYAt(ledge, band.x0) },
-    { x: band.x1, y: ledgeYAt(ledge, band.x1) },
-  ];
+  return ledgeEnds(asLedge(band));
 }
 
 /** Both ends of a ledge in view space. */
@@ -261,6 +296,7 @@ export function layerOf(kind: Selection["kind"]): LayerId {
     case "band":
       return "band";
     case "borealis":
+    case "container":
       return "borealis";
     case "enter":
     case "exit":
@@ -291,8 +327,12 @@ export type Hit =
   | { kind: "band-end"; id: string; end: 0 | 1 }
   | { kind: "band-body"; id: string }
   | { kind: "borealis"; id: string }
-  | { kind: "enter" }
-  | { kind: "exit"; id: string };
+  | { kind: "enter"; id: string }
+  | { kind: "exit"; id: string }
+  /** Container hits carry the zone `key` as `id`. */
+  | { kind: "container-vertex"; id: string; index: number }
+  | { kind: "container-segment"; id: string; index: number; at: Pt }
+  | { kind: "container-body"; id: string };
 
 /** Minimum pick radius for point-like markers, in view units. */
 const MARKER = 5;
@@ -302,10 +342,70 @@ export function findEnter(
   p: Pt,
   tol: number,
 ): Hit | null {
-  if (!level.enter) return null;
-  const c = toView(level.view, level.enter);
   const v = toView(level.view, p);
-  return distance(v, c) <= Math.max(tol, MARKER) ? { kind: "enter" } : null;
+  let best: { id: string; d: number } | null = null;
+  for (const enter of level.enters) {
+    const d = distance(v, toView(level.view, enter));
+    if (d <= Math.max(tol, MARKER) && (!best || d < best.d)) {
+      best = { id: enter.id, d };
+    }
+  }
+  return best ? { kind: "enter", id: best.id } : null;
+}
+
+export function findContainerVertex(
+  level: LevelFile,
+  p: Pt,
+  tol: number,
+): Hit | null {
+  const v = toView(level.view, p);
+  let best: { id: string; index: number; d: number } | null = null;
+  for (const zone of level.containers ?? []) {
+    zone.points.forEach((pt, index) => {
+      const d = distance(v, toView(level.view, pt));
+      if (d <= Math.max(tol, MARKER * 0.7) && (!best || d < best.d)) {
+        best = { id: zone.key, index, d };
+      }
+    });
+  }
+  const hit = best as { id: string; index: number } | null;
+  return hit ? { kind: "container-vertex", id: hit.id, index: hit.index } : null;
+}
+
+/** Nearest edge of any container outline. */
+export function findContainerSegment(
+  level: LevelFile,
+  p: Pt,
+  tol: number,
+): Hit | null {
+  const v = toView(level.view, p);
+  let best: { id: string; index: number; at: Pt; d: number } | null = null;
+  for (const zone of level.containers ?? []) {
+    const pts = zone.points.map((pt) => toView(level.view, pt));
+    for (let i = 0; i < pts.length; i++) {
+      const hit = distToSegment(v, pts[i]!, pts[(i + 1) % pts.length]!);
+      if (hit.dist <= tol + 1.5 && (!best || hit.dist < best.d)) {
+        best = { id: zone.key, index: i, at: hit.at, d: hit.dist };
+      }
+    }
+  }
+  const hit = best as { id: string; index: number; at: Pt } | null;
+  return hit
+    ? {
+        kind: "container-segment",
+        id: hit.id,
+        index: hit.index,
+        at: fromView(level.view, hit.at),
+      }
+    : null;
+}
+
+export function findContainerBody(level: LevelFile, p: Pt): Hit | null {
+  const zones = level.containers ?? [];
+  for (let i = zones.length - 1; i >= 0; i--) {
+    if (pointInZone(p, zones[i]!.points)) return { kind: "container-body", id: zones[i]!.key };
+  }
+  return null;
 }
 
 export function findBorealis(
@@ -428,7 +528,8 @@ export function findTerrainBody(
 
 /**
  * The one item under the pointer across every editable layer. Small targets
- * beat large ones: markers, vertices, bands, exits, segments, then rock fill.
+ * beat large ones: markers, vertices, bands, exits, segments, then rock fill,
+ * then the inside of a Borealis container.
  */
 export function hitTest(
   level: LevelFile,
@@ -445,9 +546,12 @@ export function hitTest(
     (gems ? findBorealis(level, p, tol) : null) ??
     (bands ? findBandEnd(level, p, tol) : null) ??
     (rock ? findTerrainVertex(level, p, tol) : null) ??
+    (gems ? findContainerVertex(level, p, tol) : null) ??
     (bands ? findBandBody(level, p, tol) : null) ??
     (ee ? findExit(level, p, tol) : null) ??
     (rock ? findTerrainSegment(level, p, tol) : null) ??
-    (rock ? findTerrainBody(level, p) : null)
+    (gems ? findContainerSegment(level, p, tol) : null) ??
+    (rock ? findTerrainBody(level, p) : null) ??
+    (gems ? findContainerBody(level, p) : null)
   );
 }

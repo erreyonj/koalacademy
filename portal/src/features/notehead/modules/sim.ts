@@ -129,7 +129,7 @@ export const STAIR_SLOPE = 0.32;
  * flat ground loses `FRICTION_MU × gravity` per second, and a slope steeper
  * than `atan(FRICTION_MU)` still slides (gravity beats traction).
  */
-export const FRICTION_MU = 0.5;
+export const FRICTION_MU = 0.18;
 /** Surfaces facing less upward than this (walls, ceilings) give no traction. */
 export const TRACTION_MIN_NY = 0.2;
 
@@ -257,6 +257,13 @@ export interface Ledge {
   kind: LedgeKind;
   /** Rise over run (+y up). Steps use a small slope so the ship slides off. */
   slope?: number;
+  /**
+   * Vertical void only. When both are set, the boundary is the segment
+   * `x = x0` from `y0` to `y1` (`x1` stays equal to `x0`). Absent on a
+   * horizontal ledge.
+   */
+  y0?: number;
+  y1?: number;
 }
 
 /** Landing rules for one `step` call. */
@@ -364,6 +371,36 @@ export const LAUNCH_SPACING = 140;
 const LAUNCH_RISE_MAX = LAUNCH_SPACING * 8.8;
 
 /** Surface height of a ledge at logical x (+y up). */
+/** A void standing on a constant x, spanning y0 to y1. */
+export function isVerticalVoid(ledge: {
+  kind: string;
+  y0?: number;
+  y1?: number;
+}): ledge is { kind: "void"; y0: number; y1: number } {
+  return (
+    ledge.kind === "void" &&
+    typeof ledge.y0 === "number" &&
+    typeof ledge.y1 === "number" &&
+    Number.isFinite(ledge.y0) &&
+    Number.isFinite(ledge.y1) &&
+    ledge.y0 !== ledge.y1
+  );
+}
+
+/** Both ends of a ledge. A vertical void stands on `x0`; everything else uses its slope. */
+export function ledgeEnds(ledge: Ledge): [{ x: number; y: number }, { x: number; y: number }] {
+  if (isVerticalVoid(ledge)) {
+    return [
+      { x: ledge.x0, y: ledge.y0 },
+      { x: ledge.x0, y: ledge.y1 },
+    ];
+  }
+  return [
+    { x: ledge.x0, y: ledgeYAt(ledge, ledge.x0) },
+    { x: ledge.x1, y: ledgeYAt(ledge, ledge.x1) },
+  ];
+}
+
 export function ledgeYAt(ledge: Ledge, x: number): number {
   const mid = (ledge.x0 + ledge.x1) / 2;
   return ledge.y + (ledge.slope ?? 0) * (x - mid);
@@ -758,15 +795,16 @@ export function hitsVoid(
 ): boolean {
   for (const ledge of ledges) {
     if (ledge.kind !== "void") continue;
+    const [a, b] = ledgeEnds(ledge);
     const near = segmentDistance(
       prev.x,
       prev.y,
       next.x,
       next.y,
-      ledge.x0,
-      ledgeYAt(ledge, ledge.x0),
-      ledge.x1,
-      ledgeYAt(ledge, ledge.x1),
+      a.x,
+      a.y,
+      b.x,
+      b.y,
     );
     if (near <= SHIP_R) return true;
   }

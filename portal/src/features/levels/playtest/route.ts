@@ -4,8 +4,12 @@
  * Pure, like `runtime.ts`. A level's exit with a `to` target is a door. When
  * the ship departs through one, `arrive` says which level it lands in and
  * where:
- * - through an up or right door (forward): the target's Enter point, with the
- *   target's Enter velocity;
+ * - through a door that names an entrance (`exit.enter`): that entrance of the
+ *   target, with its own launch velocity, whichever way the door faces. The
+ *   target may be the level the ship just left, which is a soft re-entry: the
+ *   run carries on with its Borealis as they are;
+ * - through an up or right door (forward): the target's origin entrance, with
+ *   its velocity;
  * - through a down door (back): in through the target's own door that leads
  *   here, with the ship's x (up door) or y (right door) kept inside that gap,
  *   and falling or flying into the frame. Without such a door it falls back
@@ -16,6 +20,7 @@ import type { LevelFile } from "../types";
 import {
   buildScene,
   createState,
+  entranceOf,
   type Departure,
   type PlaytestScene,
   type PlaytestState,
@@ -33,6 +38,8 @@ export interface Arrival {
   index: number;
   scene: PlaytestScene;
   body: Body;
+  /** The ship arrives in flight toward an exit and must be caught with a warp. */
+  mustCatch: boolean;
 }
 
 export type ArrivalResult = Arrival | { error: string };
@@ -70,16 +77,28 @@ export function arrive(
   if (!scene) return { error: `"${target.id}" cannot be played yet. Open it to see why.` };
 
   const leaving = from.exits[departed.exit];
-  if (leaving?.facing !== "down") return { index, scene, body: { ...scene.start } };
+  const origin = {
+    index,
+    scene,
+    body: { ...scene.start },
+    mustCatch: scene.entrances[0]?.mustCatch ?? false,
+  };
+
+  // An exit that names an entrance arrives exactly there.
+  const named = entranceOf(scene, leaving?.enter);
+  if (named) return { index, scene, body: { ...named.body }, mustCatch: named.mustCatch };
+
+  if (leaving?.facing !== "down") return origin;
 
   // Going back: come in through the door of the target that leads here.
   const door = target.exits.find((exit) => exit.to === from.id && exit.facing !== "down");
-  if (!door) return { index, scene, body: { ...scene.start } };
+  if (!door) return origin;
 
   if (door.facing === "up") {
     return {
       index,
       scene,
+      mustCatch: false,
       body: {
         x: within(ship.x, door.x0, door.x1),
         y: worldOfView(target.view).h + PUSH_IN,
@@ -92,6 +111,7 @@ export function arrive(
   return {
     index,
     scene,
+    mustCatch: false,
     body: {
       x: worldOfView(target.view).w + PUSH_IN,
       y: within(ship.y, door.y0, door.y1),
@@ -119,5 +139,26 @@ export function enterLevel(
     shots: prev.shots,
     resets: prev.resets,
     clock: prev.clock,
+  };
+}
+
+/**
+ * The same level again, through an exit that leads back into it. A soft
+ * re-entry: the run keeps everything (Borealis included) and only the ship
+ * moves.
+ */
+export function reenterLevel(
+  state: PlaytestState,
+  body: Body,
+  notice: string | null = null,
+): PlaytestState {
+  return {
+    ...state,
+    body: { ...body },
+    departed: null,
+    warp: null,
+    still: 0,
+    shatter: 0,
+    notice,
   };
 }

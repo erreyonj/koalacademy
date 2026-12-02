@@ -9,6 +9,7 @@ import {
   cleanRouteName,
   createLevel,
   nextId,
+  originOf,
   pasteTerrain,
   round2,
   validateRoute,
@@ -38,9 +39,14 @@ import type {
 
 export type ToolId = "select" | "terrain" | "band" | "borealis" | "enter-exit";
 
-/** A terrain line in progress. Lives outside the level until it is finished. */
+/**
+ * A terrain line or a container outline in progress (whichever tool is
+ * active owns it). Lives outside the level until it is finished.
+ */
 export interface TerrainDraft {
   points: Pt[];
+  /** Set when the Borealis tool is drawing a container outline. */
+  kind?: "container";
 }
 
 /** Transient pointer gesture. Each kind is owned by the tool that starts it. */
@@ -51,8 +57,10 @@ export type Gesture =
   | { kind: "band-end"; id: string; end: 0 | 1; slope: boolean; origin: BandSpot }
   | { kind: "band-move"; id: string; grab: Pt; origin: BandSpot }
   | { kind: "borealis-move"; id: string; reorder: boolean; origin: Pt }
-  | { kind: "enter-aim"; anchor: Pt; keep: { vx: number; vy: number } }
-  | { kind: "enter-move"; grab: Pt; origin: EnterPoint }
+  | { kind: "enter-aim"; id: string; anchor: Pt; keep: { vx: number; vy: number } }
+  | { kind: "enter-move"; id: string; grab: Pt; origin: EnterPoint }
+  | { kind: "container-vertex"; id: string; index: number }
+  | { kind: "container-move"; id: string; grab: Pt; origin: Pt[] }
   | { kind: "exit-create"; id: string; facing: ExitFacing; anchor: number }
   | { kind: "exit-move"; id: string; grab: number; origin: ExitOpening };
 
@@ -60,8 +68,8 @@ export interface EditorOptions {
   /** Grid in view units. 0 is off. */
   grid: number;
   band: { kind: Ledge["kind"] };
-  /** Pitch the next placed Borealis gets. */
-  borealis: { pitch: PitchName };
+  /** Pitch the next placed Borealis gets, and whether the tool places gems or draws containers. */
+  borealis: { pitch: PitchName; mode: "place" | "draw" };
   enterExit: { mode: "enter" | "exit" };
 }
 
@@ -69,7 +77,7 @@ export function defaultOptions(): EditorOptions {
   return {
     grid: 4,
     band: { kind: "band" },
-    borealis: { pitch: DEFAULT_BOREALIS_PITCH },
+    borealis: { pitch: DEFAULT_BOREALIS_PITCH, mode: "place" },
     enterExit: { mode: "enter" },
   };
 }
@@ -268,7 +276,15 @@ function pruneSelection(
     case "exit":
       return level.exits.some((e) => e.id === selection.id) ? selection : null;
     case "enter":
-      return level.enter ? selection : null;
+      return level.enters.some((e) => e.id === selection.id) ? selection : null;
+    case "container": {
+      const zone = level.containers?.find((c) => c.key === selection.id);
+      if (!zone) return null;
+      if (selection.vertex !== undefined && selection.vertex >= zone.points.length) {
+        return { kind: "container", id: zone.key };
+      }
+      return selection;
+    }
   }
 }
 
@@ -562,7 +578,7 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       if (state.base || state.gesture || playBlocker(state.library[from]!)) return state;
       // A level whose Enter point must be caught is unplayable without the warp.
       const play = defaultSession();
-      if (state.library[from]!.enter?.mustCatch) play.anachrometer = true;
+      if (originOf(state.library[from]!)?.mustCatch) play.anachrometer = true;
       return { ...state, playing: true, playFrom: from, hover: null, play };
     }
     case "session": {

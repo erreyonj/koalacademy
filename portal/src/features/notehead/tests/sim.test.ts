@@ -153,4 +153,20 @@ describe("void boundary", () => {
     expect(hitsVoid({ x: 20, y: 460 }, { x: 20, y: 340 }, [boundary])).toBe(false);
     expect(hitsVoid({ x: 450, y: 460 }, { x: 450, y: 340 }, [LAUNCH_BAND])).toBe(false);
   });
+
+  it("hits a vertical void when the ship crosses its edge and misses above it", () => {
+    const wall = {
+      id: "void-v",
+      x0: 400,
+      x1: 400,
+      y: 500,
+      y0: 300,
+      y1: 700,
+      pitch: "C4" as const,
+      kind: "void" as const,
+    };
+    expect(hitsVoid({ x: 320, y: 500 }, { x: 480, y: 500 }, [wall])).toBe(true);
+    expect(hitsVoid({ x: 320, y: 120 }, { x: 480, y: 120 }, [wall])).toBe(false);
+    expect(hitsVoid({ x: 320, y: 500 }, { x: 340, y: 500 }, [wall])).toBe(false);
+  });
 });

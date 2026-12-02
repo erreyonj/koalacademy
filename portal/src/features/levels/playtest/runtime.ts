@@ -19,12 +19,13 @@
  * - No hull HP. Hard hits are counted so a level can be judged on them.
  */
 import {
+  bodyFromEnter,
   borealisFromSpot,
   previewLevel,
   type PreviewLevel,
 } from "../adapter";
 import { fromView } from "../geometry";
-import { validateLevel } from "../model";
+import { originOf, validateLevel } from "../model";
 import type { BorealisSpot, LevelFile, LevelView } from "../types";
 import {
   resolveMassesAgainst,
@@ -89,6 +90,25 @@ const CHART_STALL_LIMIT = 6;
 export interface SceneDoor {
   to: string;
   facing: OpeningFacing;
+  /** The entrance of `to` the ship arrives at, when the exit names one. */
+  enter?: string;
+}
+
+/** An entrance of the level: the pose a ship arrives with. */
+export interface SceneEntrance {
+  id: string;
+  body: Body;
+  /** The ship leaves before it lands, so it must be caught with a warp. */
+  mustCatch: boolean;
+}
+
+/** The pose of the entrance with this id, or null when the level has none. */
+export function entranceOf(
+  scene: Pick<PlaytestScene, "entrances">,
+  id: string | undefined,
+): SceneEntrance | null {
+  if (id === undefined) return null;
+  return scene.entrances.find((entrance) => entrance.id === id) ?? null;
 }
 
 /** The exit a ship left through, and the level it was headed for. */
@@ -107,7 +127,10 @@ export interface PlaytestScene {
   openings: FrameOpening[];
   /** One entry per opening: its route target, or null for a plain exit. */
   doors: (SceneDoor | null)[];
+  /** The origin entrance's pose. */
   start: Body;
+  /** Every entrance, origin first. An exit can name one to arrive at. */
+  entrances: SceneEntrance[];
 }
 
 export interface PlaytestState {
@@ -150,7 +173,7 @@ const UNATTENDED_FRAMES = 600;
 function staticBlocker(level: LevelFile): string | null {
   const errors = validateLevel(level);
   if (errors.length > 0) return errors[0]!;
-  if (!level.enter) return "Place an enter point first.";
+  if (level.enters.length === 0) return "Place an enter point first.";
   if (level.exits.length === 0) return "Add an exit first.";
   return null;
 }
@@ -180,7 +203,7 @@ export function playBlocker(level: LevelFile): string | null {
   if (fixed) return fixed;
   // A `mustCatch` Enter point declares this on purpose: the player catches the
   // ship with an Anachrometer warp, so the hands-off flight is not a defect.
-  if (!level.enter?.mustCatch && exitsUnattended(level)) {
+  if (!originOf(level)?.mustCatch && exitsUnattended(level)) {
     return "The ship flies out an exit before it lands on anything. Start it higher or away from the exit, or mark the Enter point Must catch.";
   }
   return null;
@@ -191,7 +214,8 @@ export function buildScene(
   level: LevelFile,
   precomputedPreview?: PreviewLevel,
 ): PlaytestScene | null {
-  if (staticBlocker(level) !== null || !level.enter) return null;
+  const origin = originOf(level);
+  if (staticBlocker(level) !== null || !origin) return null;
   const preview = precomputedPreview ?? previewLevel(level, { ticks: false });
   return {
     view: level.view,
@@ -204,15 +228,20 @@ export function buildScene(
     borealis: level.borealis.map(borealisFromSpot),
     openings: preview.openings,
     doors: level.exits.map((exit) =>
-      exit.to !== undefined ? { to: exit.to, facing: exit.facing } : null,
+      exit.to !== undefined
+        ? {
+            to: exit.to,
+            facing: exit.facing,
+            ...(exit.enter !== undefined ? { enter: exit.enter } : {}),
+          }
+        : null,
     ),
-    start: {
-      x: level.enter.x,
-      y: level.enter.y,
-      vx: level.enter.vx,
-      vy: level.enter.vy,
-      restingOn: null,
-    },
+    start: bodyFromEnter(origin),
+    entrances: level.enters.map((enter) => ({
+      id: enter.id,
+      body: bodyFromEnter(enter),
+      mustCatch: Boolean(enter.mustCatch),
+    })),
   };
 }
 

@@ -6,10 +6,12 @@ import {
   addTerrain,
   createLevel,
   hashSeed,
+  originOf,
   parseLevel,
   serializeLevel,
   setEnter,
   validateLevel,
+  type EnterPose,
 } from "../model";
 import { CHART_FADE_LENGTH } from "../../notehead/modules/sim";
 import {
@@ -29,11 +31,11 @@ import { getRoute } from "../../notehead/routes/registry";
 import { fromSvgPoint, type Body, type RegionId } from "../../notehead/modules/sim";
 import { createEditorStore } from "../store";
 import { handleKey } from "../tools";
-import type { EnterPoint, LevelFile } from "../types";
+import type { LevelFile } from "../types";
 
 /** A floor, one band over it, an exit through the top. */
 function level(opts: {
-  enter?: EnterPoint;
+  enter?: EnterPose;
   gems?: { id: string; x: number; y: number }[];
   exit?: boolean;
 } = {}): LevelFile {
@@ -90,11 +92,11 @@ describe("playBlocker / buildScene", () => {
     lv = addExit(lv, { id: "exit-2", facing: "down", x0: 18, x1: 774, y0: 0, y1: 0 });
     expect(playBlocker(lv)).toMatch(/flies out an exit/);
     // Starting exactly on the floor is the same problem.
-    expect(playBlocker({ ...lv, enter: { x: 18, y: 17.78, vx: 1848.72, vy: 3.8 } })).toMatch(
+    expect(playBlocker(setEnter(lv, { x: 18, y: 17.78, vx: 1848.72, vy: 3.8 }))).toMatch(
       /flies out an exit/,
     );
     // Dropping onto the band first is a playable level, even with that exit.
-    expect(playBlocker({ ...lv, enter: { x: 450, y: 800, vx: 0, vy: 0 } })).toBeNull();
+    expect(playBlocker(setEnter(lv, { x: 450, y: 800, vx: 0, vy: 0 }))).toBeNull();
     // The static checks still come first.
     expect(playBlocker(level({ exit: false }))).toBe("Add an exit first.");
   });
@@ -103,17 +105,21 @@ describe("playBlocker / buildScene", () => {
     let lv = level({ enter: { x: 18, y: 35.56, vx: 1848.72, vy: 3.8 } });
     lv = addExit(lv, { id: "exit-2", facing: "down", x0: 18, x1: 774, y0: 0, y1: 0 });
     expect(playBlocker(lv)).toMatch(/Must catch/);
-    const caught = { ...lv, enter: { ...lv.enter!, mustCatch: true } };
+    const caught = setEnter(lv, { ...originOf(lv)!, mustCatch: true });
     expect(playBlocker(caught)).toBeNull();
     // Round trips through the file format; absent stays absent.
     const parsed = parseLevel(serializeLevel(caught));
-    expect(parsed.ok && parsed.level.enter?.mustCatch).toBe(true);
+    expect(parsed.ok && originOf(parsed.level)?.mustCatch).toBe(true);
     const plain = parseLevel(serializeLevel(lv));
-    expect(plain.ok && "mustCatch" in plain.level.enter!).toBe(false);
-    // A bad value is rejected.
+    expect(plain.ok && "mustCatch" in originOf(plain.level)!).toBe(false);
+    // A bad value is rejected, in a file's `enter` and in the editor's `enters`.
+    const file = JSON.parse(serializeLevel(lv));
     expect(
-      validateLevel({ ...lv, enter: { ...lv.enter!, mustCatch: "yes" } }),
+      validateLevel({ ...file, enter: { ...file.enter, mustCatch: "yes" } }),
     ).toContain("enter.mustCatch must be a boolean");
+    expect(
+      validateLevel({ ...lv, enters: [{ ...originOf(lv)!, mustCatch: "yes" }] }),
+    ).toContain("enters[0].mustCatch must be a boolean");
   });
 
   it("starts the playtest with the Anachrometer on for a mustCatch level", () => {

@@ -6,7 +6,11 @@
  * the level's own id.
  */
 import { previewLevel } from "../../levels/adapter";
-import { buildScene, type SceneDoor } from "../../levels/playtest/runtime";
+import {
+  buildScene,
+  type SceneDoor,
+  type SceneEntrance,
+} from "../../levels/playtest/runtime";
 import type { BorealisSpot, LevelFile, LevelView } from "../../levels/types";
 import type { LogicalMass } from "../modules/collide";
 import type { ExitZone, FrameOpening } from "../modules/exit-zone";
@@ -14,7 +18,7 @@ import { registerRegion, skySeedOf } from "../modules/regions";
 import type { Body, Ledge, SvgViewSize } from "../modules/sim";
 import type { Mass } from "../modules/terrain";
 
-export type { SceneDoor };
+export type { SceneDoor, SceneEntrance };
 
 export interface LevelScene {
   /** The level id, also its region id in the sim registry. */
@@ -35,11 +39,13 @@ export interface LevelScene {
   exitZones: { id: string; zone: ExitZone | null }[];
   /** The ship's pose when it arrives from the route's start. */
   start: Body;
+  /** Every entrance, origin first. An exit can name one to arrive at. */
+  entrances: SceneEntrance[];
 }
 
 /** Why a level cannot be played, or null. */
 export function sceneBlocker(level: LevelFile): string | null {
-  if (!level.enter) return "has no enter point";
+  if (level.enters.length === 0) return "has no enter point";
   if (level.exits.length === 0) return "has no exit";
   if (buildScene(level) === null) return "is not a valid level";
   return null;
@@ -64,6 +70,7 @@ export function buildLevelScene(level: LevelFile): LevelScene {
     doors: base.doors,
     exitZones: preview.exitZones,
     start: base.start,
+    entrances: base.entrances,
   };
 }
 

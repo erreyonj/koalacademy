@@ -26,7 +26,7 @@ describe("enter stories", () => {
     expect(cm?.kind).toBe("cm");
     expect(cm?.lines.join(" ")).toContain("gravitational readings");
     const level = getRoute().scenes.get("zig")!.level;
-    expect(level.enter?.mustCatch).toBe(true);
+    expect(level.enters[0]?.mustCatch).toBe(true);
   });
 
   it("teaches interval direction as a GI on arrival at stairs", () => {

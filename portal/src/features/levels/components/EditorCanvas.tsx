@@ -7,20 +7,26 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { clsx } from "clsx";
 import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
-import { VideoSky } from "../../notehead/components/VideoSky";
+import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { previewLevel } from "../adapter";
+import { overlappingZoneKeys } from "../containers";
+import { enterLabel } from "../model";
 import {
   bandEndsView,
+  boxAfterPinch,
+  clampZoomWidth,
   exitSegmentView,
   fromView,
   outerRect,
   toView,
   viewSizeOf,
+  type ViewBox,
 } from "../geometry";
 import type { EditorState, EditorStore } from "../store";
 import { TOOLS, makeCtx, pointerDown, pointerMove, pointerUp, type HostEnv } from "../tools";
@@ -31,12 +37,10 @@ const PICK_PX = 9;
 const ACCENT = "#ffe27a";
 const DRAWN = "#9fd4ff";
 
-interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+const ZONE = "#8fe3c0";
+const CLASH = "#ff7a7a";
+
+type Box = ViewBox;
 
 function fitBox(view: LevelView): Box {
   const r = outerRect(view);
@@ -58,9 +62,13 @@ const HINTS: Record<string, string> = {
     "Click to pick, drag to move, Delete removes, F flips a terrain line, Esc clears. Command-C copies a terrain shape, Command-V pastes it.",
   terrain:
     "Click to add points. Click the first point or press Enter to finish. Backspace drops a point. Alt-click starts a new line over rock. Rock sits on the right of the line you draw.",
-  band: "Drag to draw a ledge. Drag an end to resize (Shift tilts it). Drag the body to move it. Kind 'void' is a boundary: touching it destroys the ship and retries the level.",
-  borealis: "Click to place the next gem. Drag to move. Shift-drag onto another gem to reorder.",
-  "enter-exit-enter": "Click to place the ship, drag out to aim its launch velocity. Press E for exits.",
+  band: "Drag to draw a ledge. Drag a void up or down to stand it along an edge. Drag an end to resize (Shift tilts a horizontal band). Drag the body to move it. Kind 'void' is a boundary: touching it destroys the ship and retries the level.",
+  "borealis-place":
+    "Click to place the next gem. Drag to move. Shift-drag onto another gem to reorder. Press R to draw containers.",
+  "borealis-draw":
+    "Click to add corners of a container. Click the first corner or press Enter to close it. Drag a corner to move it, click an edge to add one, drag inside to move the zone. Containers must not overlap. Press R to place gems.",
+  "enter-exit-enter":
+    "Click empty space to add an entrance, drag out to aim its launch velocity. Drag an entrance to move it. The origin is where Play starts; an exit can arrive at any of them. Press E for exits.",
   "enter-exit-exit": "Click near the top, right, or bottom edge, drag along it to set the span. Press E for enter.",
 };
 
@@ -83,10 +91,79 @@ export function EditorCanvas({
   const [space, setSpace] = useState(false);
   const pan = useRef<{ cx: number; cy: number; box: Box; scale: number } | null>(null);
   const [panning, setPanning] = useState(false);
+  const [zoomMode, setZoomMode] = useState(false);
+  const zoomModeRef = useRef(false);
+  zoomModeRef.current = zoomMode;
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ dist: number; at: Pt; box: Box } | null>(null);
+  const toolSeen = useRef(state.tool);
+
+  useEffect(() => {
+    if (toolSeen.current === state.tool) return;
+    toolSeen.current = state.tool;
+    setZoomMode(false);
+  }, [state.tool]);
 
   useEffect(() => {
     setBox(fitBox(level.view));
   }, [level.view, zoomKey]);
+
+  const size = viewSizeOf(level.view);
+  const [htmlSky, setHtmlSky] = useState(false);
+  useEffect(() => setHtmlSky(needsHtmlSky()), []);
+  // HTML sky under the SVG on WebKit only. Synced to the playable frame so it
+  // pans and zooms with the viewBox. Chromium keeps foreignObject (no resize flicker).
+  const [skyFrame, setSkyFrame] = useState({ left: 0, top: 0, w: 0, h: 0 });
+  const skyFrameRef = useRef(skyFrame);
+  skyFrameRef.current = skyFrame;
+  const skyHostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!htmlSky) return;
+    const svg = svgRef.current;
+    const host = skyHostRef.current;
+    if (!svg || !host) return;
+    const apply = (next: { left: number; top: number; w: number; h: number }) => {
+      // Transform-only updates avoid layout feedback with the SVG.
+      host.style.transform = `translate(${next.left}px, ${next.top}px)`;
+      host.style.width = `${next.w}px`;
+      host.style.height = `${next.h}px`;
+      skyFrameRef.current = next;
+    };
+    const sync = () => {
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return;
+      const origin = svg.getBoundingClientRect();
+      const map = (x: number, y: number) => {
+        const p = svg.createSVGPoint();
+        p.x = x;
+        p.y = y;
+        return p.matrixTransform(ctm);
+      };
+      const a = map(0, 0);
+      const b = map(size.w, size.h);
+      const next = {
+        left: a.x - origin.left,
+        top: a.y - origin.top,
+        w: Math.max(0, b.x - a.x),
+        h: Math.max(0, b.y - a.y),
+      };
+      const prev = skyFrameRef.current;
+      if (
+        Math.abs(prev.left - next.left) <= 0.05 &&
+        Math.abs(prev.top - next.top) <= 0.05 &&
+        Math.abs(prev.w - next.w) <= 0.05 &&
+        Math.abs(prev.h - next.h) <= 0.05
+      ) {
+        return;
+      }
+      apply(next);
+      setSkyFrame(next);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(svg);
+    return () => ro.disconnect();
+  }, [htmlSky, box.x, box.y, box.w, box.h, size.w, size.h]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -125,7 +202,7 @@ export function EditorCanvas({
       const b = boxRef.current;
       const home = fitBox(store.getState().level.view);
       const factor = Math.exp(e.deltaY * 0.0015);
-      const w = Math.min(home.w * 4, Math.max(home.w / 10, b.w * factor));
+      const w = clampZoomWidth(b.w * factor, home);
       const f = w / b.w;
       setBox({
         x: at.x - (at.x - b.x) * f,
@@ -140,7 +217,6 @@ export function EditorCanvas({
 
   const ticks = !(state.gesture && state.gesture.kind.startsWith("terrain"));
   const preview = useMemo(() => previewLevel(level, { ticks }), [level, ticks]);
-  const size = viewSizeOf(level.view);
   const outer = outerRect(level.view);
 
   function scaleOf(): number {
@@ -177,7 +253,74 @@ export function EditorCanvas({
     }
   }
 
+  function clientToView(clientX: number, clientY: number): Pt | null {
+    const svg = svgRef.current;
+    const ctm = svg?.getScreenCTM();
+    if (!svg || !ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const at = pt.matrixTransform(ctm.inverse());
+    return { x: at.x, y: at.y };
+  }
+
+  function pointerPair(): { dist: number; midX: number; midY: number } | null {
+    const pts = [...pointers.current.values()];
+    if (pts.length < 2) return null;
+    const a = pts[0]!;
+    const b = pts[1]!;
+    return {
+      dist: Math.hypot(a.x - b.x, a.y - b.y),
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+    };
+  }
+
+  function beginPinch() {
+    const pair = pointerPair();
+    if (!pair) return;
+    const at = clientToView(pair.midX, pair.midY);
+    if (!at) return;
+    pan.current = null;
+    setPanning(false);
+    pinchRef.current = { dist: Math.max(pair.dist, 1), at, box: boxRef.current };
+  }
+
+  function applyPinch() {
+    const pinch = pinchRef.current;
+    const pair = pointerPair();
+    const svg = svgRef.current;
+    if (!pinch || !pair || !svg) return;
+    const frame = svg.getBoundingClientRect();
+    setBox(
+      boxAfterPinch(
+        pinch.box,
+        pinch.at,
+        pinch.dist / Math.max(pair.dist, 1),
+        { x: pair.midX, y: pair.midY },
+        frame,
+        fitBox(store.getState().level.view),
+      ),
+    );
+  }
+
+  /** Zoom mode takes the touch so the active tool does not also draw. */
+  function navigatingTouch(e: ReactPointerEvent<SVGSVGElement>): boolean {
+    return zoomModeRef.current && (e.pointerType !== "mouse" || e.button === 0);
+  }
+
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
+    if (navigatingTouch(e)) {
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      e.preventDefault();
+      if (pointers.current.size >= 2) beginPinch();
+      else {
+        pinchRef.current = null;
+        pan.current = { cx: e.clientX, cy: e.clientY, box: boxRef.current, scale: scaleOf() };
+        setPanning(true);
+      }
+      return;
+    }
     if (e.button === 1 || (e.button === 0 && spaceRef.current)) {
       e.preventDefault();
       capture(e);
@@ -191,6 +334,13 @@ export function EditorCanvas({
   }
 
   function onPointerMove(e: ReactPointerEvent<SVGSVGElement>) {
+    if (zoomModeRef.current && pointers.current.has(e.pointerId)) {
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinchRef.current && pointers.current.size >= 2) {
+        applyPinch();
+        return;
+      }
+    }
     const p = pan.current;
     if (p) {
       setBox({
@@ -200,23 +350,55 @@ export function EditorCanvas({
       });
       return;
     }
+    if (zoomModeRef.current) return;
     pointerMove(store, envFor(e), logical(e));
   }
 
   function onPointerUp(e: ReactPointerEvent<SVGSVGElement>) {
+    if (pointers.current.has(e.pointerId)) {
+      pointers.current.delete(e.pointerId);
+      if (pointers.current.size >= 2) beginPinch();
+      else if (pointers.current.size === 1) {
+        pinchRef.current = null;
+        const [left] = [...pointers.current.values()];
+        pan.current = {
+          cx: left!.x,
+          cy: left!.y,
+          box: boxRef.current,
+          scale: scaleOf(),
+        };
+        setPanning(true);
+      } else {
+        pinchRef.current = null;
+        pan.current = null;
+        setPanning(false);
+      }
+      return;
+    }
     if (pan.current) {
       pan.current = null;
       setPanning(false);
       return;
     }
+    if (zoomModeRef.current) return;
     pointerUp(store, envFor(e), logical(e));
   }
 
-  const ghost = TOOLS[state.tool].ghost?.(makeCtx(store, { tolerance: PICK_PX / scaleOf() }));
+  const ghost = zoomMode
+    ? null
+    : TOOLS[state.tool].ghost?.(makeCtx(store, { tolerance: PICK_PX / scaleOf() }));
   const view = level.view;
   const { layers, selection } = state;
   const hintKey =
-    state.tool === "enter-exit" ? `enter-exit-${state.options.enterExit.mode}` : state.tool;
+    state.tool === "enter-exit"
+      ? `enter-exit-${state.options.enterExit.mode}`
+      : state.tool === "borealis"
+        ? `borealis-${state.options.borealis.mode === "draw" ? "draw" : "place"}`
+        : state.tool;
+  const clashing = useMemo(() => overlappingZoneKeys(level), [level]);
+  const zoneHandles =
+    state.tool === "select" ||
+    (state.tool === "borealis" && state.options.borealis.mode === "draw");
   const hover = state.hover;
 
   const grid = state.options.grid;
@@ -229,7 +411,7 @@ export function EditorCanvas({
   }, [grid, size.w, size.h]);
 
   const dim = (id: keyof typeof layers) => (layers[id].locked ? 0.55 : 1);
-  const cursor = space ? (panning ? "grabbing" : "grab") : TOOLS[state.tool].cursor;
+  const cursor = zoomMode || space ? (panning ? "grabbing" : "grab") : TOOLS[state.tool].cursor;
   const showHandles = state.tool === "terrain" || state.tool === "select";
 
   const selected = (kind: string, id: string) => selection?.kind === kind && selection.id === id;
@@ -237,39 +419,83 @@ export function EditorCanvas({
   return (
     <div
       className="notehead-page"
-      style={{ minHeight: 0, height: "100%", display: "block", position: "relative" }}
+      style={{
+        minHeight: 0,
+        height: "100%",
+        display: "block",
+        position: "relative",
+        overflow: "hidden",
+      }}
     >
+      {/* WebKit only: under-SVG HTML sky. Chromium uses foreignObject inside the SVG. */}
+      {htmlSky && (
+        <div
+          ref={skyHostRef}
+          className="editor-sky-host pointer-events-none absolute overflow-hidden"
+          aria-hidden="true"
+          style={{
+            left: 0,
+            top: 0,
+            width: skyFrame.w,
+            height: skyFrame.h,
+            transform: `translate(${skyFrame.left}px, ${skyFrame.top}px)`,
+            willChange: "transform",
+          }}
+        >
+          <VideoSky
+            layer
+            crossfade={false}
+            skyId={level.sky}
+            portrait={level.view === "portrait"}
+            width={size.w}
+            height={size.h}
+          />
+        </div>
+      )}
       <svg
         ref={svgRef}
         data-testid="level-canvas"
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
         width="100%"
         height="100%"
-        style={{ cursor, touchAction: "none", display: "block" }}
+        style={{ cursor, touchAction: "none", display: "block", position: "relative", zIndex: 1 }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onContextMenu={(e) => e.preventDefault()}
       >
-        {/* Bleed area the game draws rock into, then the playable frame. */}
+        {/* Bleed outside the frame. Frame fill is clear when the HTML sky sits under the SVG. */}
+        <rect x={outer.x0} y={outer.y0} width={outer.x1 - outer.x0} height={-outer.y0} fill="#05080f" />
+        <rect x={outer.x0} y={size.h} width={outer.x1 - outer.x0} height={outer.y1 - size.h} fill="#05080f" />
+        <rect x={outer.x0} y={0} width={-outer.x0} height={size.h} fill="#05080f" />
+        <rect x={size.w} y={0} width={outer.x1 - size.w} height={size.h} fill="#05080f" />
         <rect
           x={outer.x0}
           y={outer.y0}
           width={outer.x1 - outer.x0}
           height={outer.y1 - outer.y0}
-          fill="#05080f"
+          fill="none"
           stroke="#2a3548"
           strokeWidth={0.6}
           strokeDasharray="2 2"
         />
-        <rect x={0} y={0} width={size.w} height={size.h} fill="#0b111d" />
-        <VideoSky
-          skyId={level.sky}
-          portrait={level.view === "portrait"}
+        <rect
+          x={0}
+          y={0}
           width={size.w}
           height={size.h}
+          fill={htmlSky ? "none" : "#0b111d"}
         />
+        {!htmlSky && (
+          <VideoSky
+            crossfade={false}
+            skyId={level.sky}
+            portrait={level.view === "portrait"}
+            width={size.w}
+            height={size.h}
+          />
+        )}
         {gridPath && <path d={gridPath} stroke="#7f93ad" strokeWidth={0.12} opacity={0.35} fill="none" />}
 
         {/* Rock */}
@@ -364,6 +590,43 @@ export function EditorCanvas({
         {/* Borealis */}
         {layers.borealis.visible && (
           <g opacity={dim("borealis")} pointerEvents="none">
+            {(level.containers ?? []).map((zone) => {
+              const pts = zone.points.map((p) => toView(view, p));
+              const on = selected("container", zone.key);
+              const bad = clashing.has(zone.key);
+              const color = bad ? CLASH : on ? ACCENT : ZONE;
+              const top = pts.reduce((best, p) => (p.y < best.y ? p : best), pts[0]!);
+              return (
+                <g key={zone.key} data-testid={`container-${zone.key}`} data-overlap={bad}>
+                  <path
+                    d={pathOf(pts, true)}
+                    fill={color}
+                    fillOpacity={on ? 0.1 : 0.05}
+                    stroke={color}
+                    strokeWidth={on ? 1.1 : 0.8}
+                    strokeDasharray="3 2.5"
+                    strokeLinejoin="round"
+                  />
+                  {(on || zoneHandles) &&
+                    pts.map((p, i) => (
+                      <circle
+                        key={i}
+                        cx={p.x}
+                        cy={p.y}
+                        r={on && selection?.vertex === i ? 2.4 : 1.5}
+                        fill={on && selection?.vertex === i ? ACCENT : "#0b111d"}
+                        stroke={color}
+                        strokeWidth={0.7}
+                      />
+                    ))}
+                  <text x={top.x} y={top.y - 3} fontSize={4.2} textAnchor="middle" fill={color} fontFamily="ui-monospace, monospace">
+                    {zone.name || zone.id}
+                    {zone.name && zone.name !== zone.id ? ` · ${zone.id}` : ""}
+                    {bad ? " (overlaps)" : ""}
+                  </text>
+                </g>
+              );
+            })}
             {preview.borealis.map((gem, index) => {
               const at = toView(view, gem);
               const on = selected("borealis", gem.id);
@@ -424,14 +687,15 @@ export function EditorCanvas({
                 </g>
               );
             })}
-            {level.enter && (() => {
-              const at = toView(view, level.enter);
+            {level.enters.map((enter, index) => {
+              const at = toView(view, enter);
               const tip = toView(view, {
-                x: level.enter.x + level.enter.vx / VELOCITY_PER_UNIT,
-                y: level.enter.y + level.enter.vy / VELOCITY_PER_UNIT,
+                x: enter.x + enter.vx / VELOCITY_PER_UNIT,
+                y: enter.y + enter.vy / VELOCITY_PER_UNIT,
               });
               const len = Math.hypot(tip.x - at.x, tip.y - at.y);
-              const on = selected("enter", "enter");
+              const on = selected("enter", enter.id);
+              const origin = index === 0;
               const ang = Math.atan2(tip.y - at.y, tip.x - at.x);
               const head = (side: number) => ({
                 x: tip.x - Math.cos(ang + side) * 4,
@@ -440,7 +704,7 @@ export function EditorCanvas({
               const h1 = head(0.45);
               const h2 = head(-0.45);
               return (
-                <g>
+                <g key={enter.id} data-testid={`enter-${enter.id}`} data-origin={origin}>
                   {len > 1 && (
                     <path
                       d={`M ${at.x} ${at.y} L ${tip.x} ${tip.y} M ${h1.x} ${h1.y} L ${tip.x} ${tip.y} L ${h2.x} ${h2.y}`}
@@ -451,14 +715,24 @@ export function EditorCanvas({
                       strokeLinejoin="round"
                     />
                   )}
-                  <circle cx={at.x} cy={at.y} r={3.4} fill="#0b111d" stroke={on ? ACCENT : "#8fb4c4"} strokeWidth={1} />
-                  <circle cx={at.x} cy={at.y} r={1.1} fill={on ? ACCENT : "#eaf2fb"} />
+                  <circle
+                    cx={at.x}
+                    cy={at.y}
+                    r={3.4}
+                    fill="#0b111d"
+                    stroke={on ? ACCENT : "#8fb4c4"}
+                    strokeWidth={1}
+                    strokeDasharray={origin ? undefined : "1.6 1.2"}
+                  />
+                  {/* The origin is the filled dot; the others are arrival points only. */}
+                  {origin && <circle cx={at.x} cy={at.y} r={1.1} fill={on ? ACCENT : "#eaf2fb"} />}
                   <text x={at.x} y={at.y - 6} fontSize={4.2} textAnchor="middle" fill="#c5d4de" fontFamily="ui-monospace, monospace">
-                    enter
+                    {level.enters.length === 1 && !enter.name ? "enter" : enterLabel(enter)}
+                    {origin && level.enters.length > 1 ? " (start)" : ""}
                   </text>
                 </g>
               );
-            })()}
+            })}
           </g>
         )}
 
@@ -470,8 +744,25 @@ export function EditorCanvas({
       </svg>
 
       <div className="pointer-events-none absolute left-2 top-2 max-w-[28rem] rounded bg-black/60 px-2 py-1 text-[11px] leading-snug text-zinc-200">
-        {HINTS[hintKey]}
+        {zoomMode
+          ? "Pinch to zoom. Drag with one finger to pan. Tap Zoom again to use the tool."
+          : HINTS[hintKey]}
       </div>
+      <button
+        type="button"
+        data-testid="editor-zoom"
+        aria-pressed={zoomMode}
+        title="Turn on pinch zoom. The current tool ignores touches until you turn this off."
+        className={clsx(
+          "absolute bottom-2 right-2 z-20 rounded border px-2.5 py-1.5 text-xs shadow",
+          zoomMode
+            ? "border-sky-400 bg-sky-500/30 text-sky-100"
+            : "border-zinc-600 bg-zinc-900/90 text-zinc-100",
+        )}
+        onClick={() => setZoomMode((on) => !on)}
+      >
+        Zoom
+      </button>
       <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 font-mono text-[11px] text-zinc-300">
         {hover
           ? `x ${Math.round(hover.x)}  y ${Math.round(hover.y)}`

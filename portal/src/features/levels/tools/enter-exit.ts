@@ -16,10 +16,12 @@ import { dot, group, label, polyline } from "./svg";
 import type { EditorTool } from "./types";
 
 /**
- * Enter/Exit: one tool, two modes (press E again to flip). Enter mode places
- * the single ship entry; drag out from it to set the launch velocity. Exit
- * mode opens a gap on the top, right, or bottom frame edge: click near an
- * edge, drag along it to set the span.
+ * Enter/Exit: one tool, two modes (press E again to flip). Enter mode adds a
+ * ship entrance on a click in empty space; drag out from it to set the launch
+ * velocity, or drag an existing one to move it. The first entrance is the
+ * origin; the rest are arrival points an exit can name. Exit mode opens a gap
+ * on the top, right, or bottom frame edge: click near an edge, drag along it
+ * to set the span.
  */
 export const enterExitTool: EditorTool = {
   id: "enter-exit",
@@ -71,7 +73,9 @@ export const enterExitTool: EditorTool = {
 
     if (options.enterExit.mode === "enter") {
       const v = toView(view, ctx.snap(hover));
-      return group(dot("ring", v, { r: 5, filled: false }), label("e", { x: v.x, y: v.y - 8 }, "enter"));
+      if (findEnter(ctx.level, hover, ctx.tolerance)) return null;
+      const text = ctx.level.enters.length === 0 ? "enter" : "+ entrance";
+      return group(dot("ring", v, { r: 5, filled: false }), label("e", { x: v.x, y: v.y - 8 }, text));
     }
 
     const facing = edgeFor(ctx, hover);

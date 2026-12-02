@@ -44,7 +44,7 @@ describe("generateSkeleton", () => {
     expect(next.terrain.length).toBeGreaterThan(0);
     expect(next.bands).toBe(base.bands);
     expect(next.borealis).toBe(base.borealis);
-    expect(next.enter).toBe(base.enter);
+    expect(next.enters).toBe(base.enters);
     expect(next.exits).toBe(base.exits);
     expect(validateLevel(next).filter((e) => /terrain/i.test(e))).toEqual([]);
   });

@@ -1,46 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { resolveSkyId } from "../modules/sky-bgs";
-
-interface SkyClip {
-  landscape: string;
-  /** Already framed for portrait. Absent means rotate the landscape master. */
-  portrait?: string;
-}
-
-const SOURCES: Record<string, SkyClip> = {
-  "motion-1": {
-    landscape: new URL(
-      "../assets/sky/motion-1.mp4",
-      import.meta.url,
-    ).href,
-    portrait: new URL(
-      "../assets/sky/motion-1-portrait.mp4",
-      import.meta.url,
-    ).href,
-  },
-  "motion-2": {
-    landscape: new URL(
-      "../assets/sky/motion-2.mp4",
-      import.meta.url,
-    ).href,
-    portrait: new URL(
-      "../assets/sky/motion-2-portrait.mp4",
-      import.meta.url,
-    ).href,
-  },
-  "motion-3": {
-    landscape: new URL(
-      "../assets/sky/Notehead v.05-motion-bg-3.mp4",
-      import.meta.url,
-    ).href,
-    portrait: new URL(
-      "../assets/sky/Notehead v.05-motion-bg90dcw-3.mp4",
-      import.meta.url,
-    ).href,
-  },
-};
+import { resolveAsset } from "../../games/asset-preload";
+import { skySource } from "../modules/sky-clips";
+import { useSettings } from "../hooks/useSettings";
 
 /** Seconds the outgoing copy fades while the incoming copy fades up. */
 const CROSSFADE_S = 1.5;
@@ -72,13 +35,16 @@ export function VideoSky({
    */
   layer?: boolean;
 }) {
-  const id = resolveSkyId(skyId);
-  const clip = SOURCES[id] ?? SOURCES[resolveSkyId(undefined)]!;
-  const src = portrait ? (clip.portrait ?? clip.landscape) : clip.landscape;
-  const turn = portrait && !clip.portrait;
+  const { src: clipSrc, turn } = skySource(skyId, portrait);
+  // Boot preloads the clip; this is the local copy when it did.
+  const src = resolveAsset(clipSrc);
   const leadRef = useRef<HTMLVideoElement>(null);
   const followRef = useRef<HTMLVideoElement>(null);
-  const [reduce, setReduce] = useState(false);
+  const [systemReduce, setReduce] = useState(false);
+  // The player's display settings apply to the game's layer, not the editor canvas.
+  const settings = useSettings();
+  const reduce = systemReduce || (layer && settings.reduceMotion);
+  const videoOn = !layer || settings.videoSky;
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -148,7 +114,7 @@ export function VideoSky({
     void lead.play().catch(() => {});
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [reduce, src]);
+  }, [reduce, src, videoOn]);
 
   const player = (
     <div
@@ -159,22 +125,26 @@ export function VideoSky({
         ["--nh-sky-h" as string]: height,
       }}
     >
-      <video
-        key={`${src}-a`}
-        ref={leadRef}
-        src={src}
-        muted
-        playsInline
-        preload="auto"
-      />
-      <video
-        key={`${src}-b`}
-        ref={followRef}
-        src={src}
-        muted
-        playsInline
-        preload="auto"
-      />
+      {videoOn ? (
+        <>
+          <video
+            key={`${src}-a`}
+            ref={leadRef}
+            src={src}
+            muted
+            playsInline
+            preload="auto"
+          />
+          <video
+            key={`${src}-b`}
+            ref={followRef}
+            src={src}
+            muted
+            playsInline
+            preload="auto"
+          />
+        </>
+      ) : null}
     </div>
   );
 

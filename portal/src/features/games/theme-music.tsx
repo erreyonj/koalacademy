@@ -24,6 +24,8 @@ export function useThemeMusic(
     const audio = new Audio(src);
     audio.loop = true;
     audio.preload = "auto";
+    // A new track starts stopped, whatever the last one was doing.
+    setPlaying(false);
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
     audio.addEventListener("play", onPlay);
@@ -40,7 +42,7 @@ export function useThemeMusic(
   useEffect(() => {
     const audio = audioRef.current;
     if (audio) audio.volume = ducked ? volume * DUCK_RATIO : volume;
-  }, [volume, ducked]);
+  }, [volume, ducked, src]);
 
   const play = useCallback(() => {
     audioRef.current?.play().catch(() => setPlaying(false));
@@ -63,7 +65,19 @@ export function useThemeMusic(
     }
   }, [play]);
 
-  return { playing, volume, setVolume, start, toggle };
+  /** Play and clear the player's pause. Safe to call when already playing. */
+  const resume = useCallback(() => {
+    userPausedRef.current = false;
+    play();
+  }, [play]);
+
+  /** Pause and keep it paused until `resume`. Safe to call when already paused. */
+  const pause = useCallback(() => {
+    userPausedRef.current = true;
+    audioRef.current?.pause();
+  }, []);
+
+  return { playing, volume, setVolume, start, toggle, resume, pause };
 }
 
 interface MusicTransportProps {

@@ -211,7 +211,9 @@ Ship rim color: blue while rising / calm; blue→yellow while falling (hotter wi
 
 ## Shell
 
-`GameFullscreenShell` (`theme: "field"`). Route rules do not live in the shell.
+`GameFullscreenShell` (`theme: "notehead"`, cool blue on black). Route rules do not live in the shell.
+
+**Boot.** The shell does not time a fixed delay for Notehead. It runs a real preload (`games/asset-preload.ts`, manifest in `modules/boot.ts`) and starts the game once every file has loaded or failed: the sky video for the route's levels in this orientation, the theme, the space atmosphere and every sound effect. Each file downloads in full with byte progress; the bar, percent and per-group checklist (Sky video / Music / Atmosphere / Sound effects) follow it. The game plays from the downloaded copies (`resolveAsset`), so video and audio start the instant the run does. A file that stalls (15 s with no bytes) or errors is skipped, listed on the boot screen, and the game falls back to streaming it. The screen shows for at least 0.9 s. Games without `preload` keep the timed 2.5 s boot.
 
 ## Tests
 

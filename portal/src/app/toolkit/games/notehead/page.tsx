@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { GameFullscreenShell } from "@/features/games/GameFullscreenShell";
-import { NoteheadApp } from "@/features/notehead/components/NoteheadApp";
+import { NoteheadGame } from "@/features/notehead/components/NoteheadGame";
 
 export const metadata: Metadata = {
   title: "Notehead",
@@ -9,14 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function NoteheadPage() {
-  return (
-    <GameFullscreenShell
-      title="Notehead"
-      bootLabel="Warming the launch band"
-      theme="field"
-      exitNote="This sandbox keeps the ship at the launch site. You can return anytime from Games."
-    >
-      <NoteheadApp />
-    </GameFullscreenShell>
-  );
+  return <NoteheadGame />;
 }

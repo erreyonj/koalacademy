@@ -25,6 +25,7 @@ import {
   type CameraState,
   type CameraWindow,
 } from "../modules/camera";
+import { settingsStore } from "../modules/settings";
 import type { FrameGesture, NoteheadView } from "../modules/view";
 import { LevelArt } from "./LevelArt";
 import type { ShipLook } from "./Ship";
@@ -107,6 +108,8 @@ export class SvgNoteheadView implements NoteheadView {
   private wasWarping = false;
   private lastFrame = 0;
   private still = false;
+  /** The system's reduce-motion setting. The player's own is read per frame. */
+  private systemStill = false;
   private lastSig: string | null = null;
   private lastChartRef: readonly { x: number; y: number }[] | null = null;
   /** The viewfinder on a wide level. Owned here, never by the sim. */
@@ -147,7 +150,10 @@ export class SvgNoteheadView implements NoteheadView {
       this.camera = stepCamera(this.camera, {
         world,
         ship,
-        calm: gesture.phase === "idle" && sample.body.restingOn !== null,
+        calm:
+          gesture.phase === "idle" &&
+          sample.body.restingOn !== null &&
+          settingsStore.get().idleOverview,
         dt,
         still: this.still,
       });
@@ -181,7 +187,10 @@ export class SvgNoteheadView implements NoteheadView {
     host.replaceChildren(mountEl);
     this.mountEl = mountEl;
     this.root = createRoot(mountEl);
-    this.still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.systemStill = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    this.still = this.systemStill || settingsStore.get().reduceMotion;
   }
 
   resize(_width: number, _height: number): void {
@@ -197,6 +206,7 @@ export class SvgNoteheadView implements NoteheadView {
     const now = performance.now() / 1000;
     const dt = this.lastFrame ? Math.min(0.05, now - this.lastFrame) : 0;
     this.lastFrame = now;
+    this.still = this.systemStill || settingsStore.get().reduceMotion;
     this.glow = easeGlow(
       this.glow,
       glowTarget(sample.body, gesture, this.glow.angle),

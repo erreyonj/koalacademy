@@ -7,8 +7,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { Settings as GearIcon } from "lucide-react";
 import { useIdleAttract } from "../hooks/useIdleAttract";
 import { useIdleClass } from "../hooks/useIdleClass";
+import { useSettings } from "../hooks/useSettings";
+import { effectiveLevels, settingsStore } from "../modules/settings";
+import { GameMenu } from "./menu/GameMenu";
+import { resolveAsset } from "@/features/games/asset-preload";
+import { useGameShell } from "@/features/games/GameFullscreenShell";
 import { PullHint } from "./PullHint";
 import {
   canWarp,
@@ -24,6 +30,7 @@ import {
   resume,
   setAimTone,
   setClimb,
+  THEME_SRC,
   startAmbience,
   startAnachWarp,
   stopAmbience,
@@ -136,10 +143,6 @@ import "../notehead.css";
 type Phase = GesturePhase;
 type ScreenPhase = "start" | "play";
 
-const THEME_SRC = new URL(
-  "../assets/audio/music/spectral-transistor.mp3",
-  import.meta.url,
-).href;
 /** Slider starts here. The control still runs 0–1. */
 const THEME_VOLUME = 0.6;
 /** Slow-mo while the band snaps and the ship falls out through the floor gap. */
@@ -187,7 +190,7 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-music, .notehead-cutscene";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-music, .notehead-cutscene, .nh-menu";
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -261,7 +264,94 @@ export function NoteheadApp() {
   const screenPhaseRef = useRef<ScreenPhase>("start");
   const [activeInterrupt, setActiveInterrupt] =
     useState<StoryInterruptData | null>(null);
-  const music = useThemeMusic(THEME_SRC, false, THEME_VOLUME);
+  const settings = useSettings();
+  const levels = effectiveLevels(settings);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const shell = useGameShell();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuOpenRef = useRef(false);
+  /** A track the player loaded from their device. Lasts until they leave. */
+  const [track, setTrack] = useState<{ src: string; title: string } | null>(
+    null,
+  );
+  const music = useThemeMusic(
+    track?.src ?? resolveAsset(THEME_SRC),
+    false,
+    THEME_VOLUME,
+  );
+
+  // The loaded track is an object URL: free it when it is replaced or we leave.
+  useEffect(() => {
+    const src = track?.src;
+    return () => {
+      if (src) URL.revokeObjectURL(src);
+    };
+  }, [track]);
+
+  // The mix is the source of truth for loudness (mute included).
+  useEffect(() => {
+    music.setVolume(levels.music);
+  }, [levels.music, music.setVolume]);
+
+  // The music toggle: off pauses, on plays once a run is under way.
+  const musicOnSeenRef = useRef(settings.musicOn);
+  useEffect(() => {
+    if (musicOnSeenRef.current === settings.musicOn) return;
+    musicOnSeenRef.current = settings.musicOn;
+    if (!settings.musicOn) music.pause();
+    else if (screenPhaseRef.current === "play") music.resume();
+  }, [settings.musicOn, music.pause, music.resume]);
+
+  // A new track starts as soon as it is loaded, if a run is under way.
+  const trackSrcSeenRef = useRef(track?.src);
+  useEffect(() => {
+    if (trackSrcSeenRef.current === track?.src) return;
+    trackSrcSeenRef.current = track?.src;
+    if (settingsRef.current.musicOn && screenPhaseRef.current === "play") {
+      music.resume();
+    }
+  }, [track?.src, music.resume]);
+
+  /** Start the theme on a play gesture, unless it is off or the player paused it. */
+  const startMusic = () => {
+    if (settingsRef.current.musicOn) music.start();
+  };
+
+  const openMenu = () => {
+    // A pull in progress is not interrupted.
+    if (menuOpenRef.current || phaseRef.current === "pulling") return;
+    menuOpenRef.current = true;
+    setMenuOpen(true);
+    setClimb(null);
+    setAimTone(null);
+  };
+  const closeMenu = () => {
+    menuOpenRef.current = false;
+    setMenuOpen(false);
+  };
+  const toggleMenuRef = useRef(() => {});
+  toggleMenuRef.current = () =>
+    menuOpenRef.current ? closeMenu() : openMenu();
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.repeat) return;
+      // Esc belongs to a dialog that is already open (Leave game?).
+      if (document.querySelector("[role='alertdialog']")) return;
+      toggleMenuRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const loadTrack = (file: File) => {
+    if (file.type && !file.type.startsWith("audio/")) return;
+    const src = URL.createObjectURL(file);
+    setTrack({ src, title: file.name.replace(/\.[^.]+$/, "") || "Your track" });
+    // Loading a track means the player wants to hear it.
+    if (!settingsRef.current.musicOn) settingsStore.update({ musicOn: true });
+  };
 
   // Space atmosphere loops for the whole run, from Launch until the game closes.
   useEffect(() => {
@@ -285,7 +375,8 @@ export function NoteheadApp() {
     screenPhaseRef.current = "play";
     setScreenPhase("play");
     resume();
-    music.start();
+    // Launch is a deliberate gesture: it also clears an earlier pause.
+    if (settingsRef.current.musicOn) music.resume();
     // The enter animation plays first; the stories fire once the ship seats.
     memoryRef.current = markStorySeen(memoryRef.current, placeRef.current);
     pendingEnterRef.current = placeRef.current;
@@ -1188,7 +1279,7 @@ export function NoteheadApp() {
       if (!last) last = ts;
       const dt = Math.min(0.05, (ts - last) / 1000);
       last = ts;
-      if (cutsceneOpenRef.current) {
+      if (cutsceneOpenRef.current || menuOpenRef.current) {
         paint();
         raf = window.requestAnimationFrame(loop);
         return;
@@ -1326,10 +1417,10 @@ export function NoteheadApp() {
       return;
     }
     if (screenPhaseRef.current !== "play") return;
-    if (cutsceneOpenRef.current) return;
+    if (cutsceneOpenRef.current || menuOpenRef.current) return;
     if (phaseRef.current === "sparkle" || phaseRef.current === "breach") return;
     resume();
-    music.start();
+    startMusic();
     // Tap a Borealis orb to preview its pitch (does not collect).
     if (
       phaseRef.current !== "pulling" &&
@@ -1621,7 +1712,7 @@ export function NoteheadApp() {
               aria-label={`Interval ${intervalChallenge.label} ${intervalPitches.join(" ")}`}
               onClick={() => {
                 resume();
-                music.start();
+                startMusic();
                 intervalPitches.forEach((pitch, index) => {
                   window.setTimeout(() => playPitch(pitch), index * 280);
                 });
@@ -1647,7 +1738,7 @@ export function NoteheadApp() {
             className="notehead-scene"
             ref={hostRef}
           />
-          {screenPhase !== "start" ? (
+          {screenPhase !== "start" && settings.pullHints ? (
             <>
               <PullHint side="left" variant="gutter" />
               <PullHint side="right" variant="gutter" />
@@ -1667,14 +1758,57 @@ export function NoteheadApp() {
           </p>
         ) : null}
         <MusicTransport
-          title="spectral.transistor"
+          title={track?.title ?? "spectral.transistor"}
           classPrefix="notehead-music"
-          playing={music.playing}
-          volume={music.volume}
-          onToggle={music.toggle}
-          onVolume={music.setVolume}
+          playing={music.playing && settings.musicOn}
+          volume={settings.musicVolume}
+          onToggle={() => {
+            // Music is off in settings: the play button turns it back on.
+            if (!settings.musicOn) settingsStore.update({ musicOn: true });
+            else music.toggle();
+          }}
+          onVolume={(musicVolume) => settingsStore.update({ musicVolume })}
         />
+        <button
+          type="button"
+          className="nh-menu-gear"
+          aria-label="Open menu"
+          aria-haspopup="dialog"
+          data-testid="menu-open"
+          onClick={openMenu}
+        >
+          <GearIcon size={18} strokeWidth={2.2} aria-hidden="true" />
+        </button>
       </div>
+      {menuOpen ? (
+        <GameMenu
+          settings={settings}
+          onChange={(patch) => settingsStore.update(patch)}
+          onReset={() => settingsStore.reset()}
+          onClose={closeMenu}
+          run={{
+            started: screenPhase === "play",
+            level: placeId,
+            difficulty,
+            tonation: tonationValue,
+            tonationCap: TONATION_CAP,
+            hull: hullEnabled(difficulty) ? { now: hp, max: maxHp(difficulty) } : null,
+          }}
+          music={{
+            title: track?.title ?? "spectral.transistor",
+            defaultTitle: "spectral.transistor",
+            playing: music.playing,
+            custom: track !== null,
+            onToggle: () => {
+              if (!settings.musicOn) settingsStore.update({ musicOn: true });
+              else music.toggle();
+            },
+            onLoad: loadTrack,
+            onResetTrack: () => setTrack(null),
+          }}
+          onQuit={shell ? shell.requestExit : undefined}
+        />
+      ) : null}
     </div>
   );
 }

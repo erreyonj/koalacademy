@@ -4,6 +4,9 @@
  * Aim pull ticks rotate short plucks only while the trajectory extends.
  */
 
+import { resolveAsset } from "../../games/asset-preload";
+import { effectiveLevels, settingsStore } from "./settings";
+
 let audioCtx: AudioContext | null = null;
 let climbOsc: OscillatorNode | null = null;
 let climbGain: GainNode | null = null;
@@ -32,6 +35,25 @@ function context(): AudioContext | null {
   if (!Ctor) return null;
   if (!audioCtx) audioCtx = new Ctor();
   return audioCtx;
+}
+
+/**
+ * Every effect that goes through Web Audio ends here, so the player's sound
+ * effects level and mute apply to all of it, including loops already running.
+ */
+let sfxBus: GainNode | null = null;
+
+function sfxScale(): number {
+  return effectiveLevels(settingsStore.get()).sfx;
+}
+
+function sfxOut(ctx: AudioContext): AudioNode {
+  if (!sfxBus || sfxBus.context !== ctx) {
+    sfxBus = ctx.createGain();
+    sfxBus.gain.value = sfxScale();
+    sfxBus.connect(ctx.destination);
+  }
+  return sfxBus;
 }
 
 function noteToHz(note: string): number | null {
@@ -66,24 +88,45 @@ const AMBIENCE_SRC = new URL(
 /** The file is quiet (mean about -39 dB), so this sits well under the music. */
 const AMBIENCE_VOLUME = 0.5;
 let ambienceAudio: HTMLAudioElement | null = null;
+/** The run wants the hum. The player's settings can still hold it off. */
+let ambienceWanted = false;
 
-/** Loop the space atmosphere. Call from a gesture; safe to call twice. */
-export function startAmbience(): void {
+function syncAmbience(): void {
   if (typeof window === "undefined") return;
+  const level = effectiveLevels(settingsStore.get()).ambience;
+  if (!ambienceWanted || level === 0) {
+    ambienceAudio?.pause();
+    return;
+  }
   if (!ambienceAudio) {
-    ambienceAudio = new Audio(AMBIENCE_SRC);
+    ambienceAudio = new Audio(resolveAsset(AMBIENCE_SRC));
     ambienceAudio.loop = true;
     ambienceAudio.preload = "auto";
   }
-  ambienceAudio.volume = AMBIENCE_VOLUME;
+  ambienceAudio.volume = AMBIENCE_VOLUME * level;
   if (!ambienceAudio.paused) return;
   void ambienceAudio.play().catch(() => {
     /* autoplay / gesture gates — ignore */
   });
 }
 
+/** Loop the space atmosphere. Call from a gesture; safe to call twice. */
+export function startAmbience(): void {
+  ambienceWanted = true;
+  syncAmbience();
+}
+
 export function stopAmbience(): void {
-  ambienceAudio?.pause();
+  ambienceWanted = false;
+  syncAmbience();
+}
+
+// Settings changes reach sounds that are already playing.
+if (typeof window !== "undefined") {
+  settingsStore.subscribe(() => {
+    if (sfxBus) sfxBus.gain.value = sfxScale();
+    syncAmbience();
+  });
 }
 
 const clipAudio = new Map<string, HTMLAudioElement>();
@@ -92,13 +135,15 @@ const clipAudio = new Map<string, HTMLAudioElement>();
 function playClip(src: string, volume: number): void {
   resume();
   if (typeof window === "undefined") return;
+  const scale = sfxScale();
+  if (scale === 0) return;
   let audio = clipAudio.get(src);
   if (!audio) {
-    audio = new Audio(src);
+    audio = new Audio(resolveAsset(src));
     audio.preload = "auto";
     clipAudio.set(src, audio);
   }
-  audio.volume = volume;
+  audio.volume = Math.min(1, volume * scale);
   try {
     audio.currentTime = 0;
   } catch {
@@ -185,7 +230,7 @@ async function loadAnachWarpBuffer(
 ): Promise<AudioBuffer | null> {
   if (anachWarpBuffer) return anachWarpBuffer;
   if (!anachWarpLoading) {
-    anachWarpLoading = fetch(ANACH_WARP_SRC)
+    anachWarpLoading = fetch(resolveAsset(ANACH_WARP_SRC))
       .then((res) => res.arrayBuffer())
       .then((raw) => ctx.decodeAudioData(raw.slice(0)))
       .then((buffer) => {
@@ -231,7 +276,7 @@ function armAnachWarp(ctx: AudioContext, buffer: AudioBuffer): void {
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0.0001, now);
   gain.gain.exponentialRampToValueAtTime(ANACH_WARP_VOLUME, now + 0.02);
-  gain.connect(ctx.destination);
+  gain.connect(sfxOut(ctx));
 
   const source = ctx.createBufferSource();
   source.buffer = buffer;
@@ -321,7 +366,7 @@ export function playPitch(pitch: string, peak = PITCH_PEAK): void {
   gain.gain.setValueAtTime(0.0001, now);
   gain.gain.exponentialRampToValueAtTime(peak, now + 0.015);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
-  osc.connect(gain).connect(ctx.destination);
+  osc.connect(gain).connect(sfxOut(ctx));
   osc.start(now);
   osc.stop(now + 0.46);
 }
@@ -354,7 +399,7 @@ async function loadTypeTickBuffers(
   if (!typeTickLoading) {
     typeTickLoading = Promise.all(
       TYPE_TICK_SRCS.map(async (src) => {
-        const res = await fetch(src);
+        const res = await fetch(resolveAsset(src));
         const raw = await res.arrayBuffer();
         return ctx.decodeAudioData(raw.slice(0));
       }),
@@ -378,7 +423,7 @@ async function loadTypeGlitchBuffers(
   if (!typeGlitchLoading) {
     typeGlitchLoading = Promise.all(
       TYPE_GLITCH_SRCS.map(async (src) => {
-        const res = await fetch(src);
+        const res = await fetch(resolveAsset(src));
         const raw = await res.arrayBuffer();
         return ctx.decodeAudioData(raw.slice(0));
       }),
@@ -422,6 +467,7 @@ export function stopIdleFlash(): void {
  * plays with a rotating glass tick, so a line doesn't machine-gun one sample.
  */
 export function playTypeTick(): void {
+  if (!effectiveLevels(settingsStore.get()).typing) return;
   const ctx = context();
   if (!ctx) return;
   if (ctx.state === "suspended") void ctx.resume();
@@ -435,7 +481,7 @@ export function playTypeTick(): void {
     const gain = ctx.createGain();
     src.buffer = buffer;
     gain.gain.setValueAtTime(TYPE_TICK_VOLUME, now);
-    src.connect(gain).connect(ctx.destination);
+    src.connect(gain).connect(sfxOut(ctx));
     src.start(now);
   };
 
@@ -450,7 +496,7 @@ export function playTypeTick(): void {
     src.buffer = buffer;
     gain.gain.setValueAtTime(TYPE_GLITCH_VOLUME, now);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + TYPE_GLITCH_DUR);
-    src.connect(gain).connect(ctx.destination);
+    src.connect(gain).connect(sfxOut(ctx));
     src.start(now, offset, TYPE_GLITCH_DUR);
   };
 
@@ -493,7 +539,7 @@ async function loadAimTickBuffers(
   if (!aimTickLoading) {
     aimTickLoading = Promise.all(
       AIM_TICK_SRCS.map(async (src) => {
-        const res = await fetch(src);
+        const res = await fetch(resolveAsset(src));
         const raw = await res.arrayBuffer();
         return ctx.decodeAudioData(raw.slice(0));
       }),
@@ -522,7 +568,7 @@ function playAimClick(ctx: AudioContext, power: number): void {
     const gain = ctx.createGain();
     src.buffer = buffer;
     gain.gain.setValueAtTime(level, now);
-    src.connect(gain).connect(ctx.destination);
+    src.connect(gain).connect(sfxOut(ctx));
     src.start(now);
   };
   if (aimTickBuffers) {
@@ -631,7 +677,7 @@ export function setClimb(pitch: string | null): void {
     osc.frequency.setValueAtTime(hz, now);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.exponentialRampToValueAtTime(0.12, now + 0.03);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(sfxOut(ctx));
     osc.start(now);
     climbOsc = osc;
     climbGain = gain;
@@ -640,3 +686,32 @@ export function setClimb(pitch: string | null): void {
   climbOsc.frequency.cancelScheduledValues(now);
   climbOsc.frequency.linearRampToValueAtTime(hz, now + 0.06);
 }
+
+/** The looping theme under every run. */
+export const THEME_SRC = new URL(
+  "../assets/audio/music/spectral-transistor.mp3",
+  import.meta.url,
+).href;
+
+/**
+ * Everything the game plays besides the theme and sky video, for the boot
+ * screen to download up front. `group` is the checklist heading.
+ */
+export const AUDIO_PRELOAD: readonly {
+  id: string;
+  label: string;
+  group: "Atmosphere" | "Sound effects";
+  src: string;
+}[] = [
+  { id: "ambience", label: "Space atmosphere", group: "Atmosphere", src: AMBIENCE_SRC },
+  { id: "hull-hit", label: "Hull hit", group: "Sound effects", src: HULL_HIT_SRC },
+  { id: "land", label: "Soft landing", group: "Sound effects", src: SOFT_LANDING_SRC },
+  { id: "borealis", label: "Borealis collect", group: "Sound effects", src: BOREALIS_COLLECT_SRC },
+  { id: "anach-repair", label: "Anachrometer repair", group: "Sound effects", src: ANACH_REPAIR_SRC },
+  { id: "anach-engage", label: "Anachrometer engage", group: "Sound effects", src: ANACH_ENGAGE_SRC },
+  { id: "anach-release", label: "Anachrometer release", group: "Sound effects", src: ANACH_RELEASE_SRC },
+  { id: "anach-warp", label: "Anachrometer warp", group: "Sound effects", src: ANACH_WARP_SRC },
+  ...TYPE_TICK_SRCS.map((src, i) => ({ id: `type-tick-${i}`, label: "Text tick", group: "Sound effects" as const, src })),
+  ...TYPE_GLITCH_SRCS.map((src, i) => ({ id: `type-glitch-${i}`, label: "Text glitch", group: "Sound effects" as const, src })),
+  ...AIM_TICK_SRCS.map((src, i) => ({ id: `aim-tick-${i}`, label: "Aim tick", group: "Sound effects" as const, src })),
+];

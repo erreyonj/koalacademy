@@ -2,6 +2,7 @@
 
 import { useEffect, type RefObject } from "react";
 import { playIdleFlash, stopIdleFlash } from "../modules/audio";
+import { settingsStore } from "../modules/settings";
 
 const IDLE_MS = 12_000;
 /** Whole chrome pass completes in about this long, then attract stops. */
@@ -61,6 +62,11 @@ export function useIdleAttract(rootRef: RefObject<HTMLElement | null>): void {
     };
 
     const startAttract = () => {
+      // The player's own reduce-motion switch is live, so check it each time.
+      if (settingsStore.get().reduceMotion) {
+        armIdle();
+        return;
+      }
       targets = Array.from(
         root.querySelectorAll<HTMLElement>("[data-idle-flash]"),
       ).filter((el) => el.getClientRects().length > 0);

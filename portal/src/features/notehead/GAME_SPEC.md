@@ -20,15 +20,15 @@ The editor only authors geometry and links. What *happens* in a level beyond fly
 
 There is no separate launch site. The run begins on the route's **origin** level, and the opening slingshot lesson is an event of that level (`LevelEvents.slingshot`, on `landing` in the tutorial route).
 
-### The tutorial route (`tutorial.route.json`, id `tutorial`, origin `landing`)
+### The tutorial route (`tutorial-world.route.json`, id `tutorial-world`, origin `landing`)
 
 | Level | Frame | Role |
 | --- | --- | --- |
-| `landing` | portrait | The start. Rise-in Enter pose onto the band; the slingshot lesson (vertical pull, guide at G4, band breaks); up → `stairs`, down → `notch` |
-| `notch` | portrait | The crash. Entered at its authored Enter pose when the band breaks; Anachrometer grant, optional Ascending 4th (E4→A4); up → `landing` |
-| `stairs` | portrait | Optional arpeggio (C4→E4→G4); right → `zig`, down → `landing` |
-| `zig` | landscape | Optional contour (C4→E4→A4); down-left → `stairs`, down-right → `zig` (soft re-entry), up → `8thTail` |
-| `8thTail` | portrait | Collect the eighth Note-Tail when Tonation/hull gates pass; down → `zig` |
+| `landing` | wide | The start. Rise-in Enter pose onto the band; the slingshot lesson (vertical pull, guide at G4, band breaks); up → `stairs`, down → `notch` |
+| `notch` | wide | The crash. Entered at its authored Enter pose when the band breaks; Anachrometer grant, optional Ascending 4th (E4→A4); up → `landing` |
+| `stairs` | wide | Optional arpeggio (C4→E4→G4); up → `8thTail`, down → `landing`, and a second down exit back into `stairs` at its second entrance |
+| `zig` | wide | Optional contour (C4→E4→A4). The Enter pose must be caught. Down → `stairs`, two more down exits loop back into `zig`, up → `8thTail`. Reached from `8thTail`, not from `stairs` |
+| `8thTail` | wide | Collect the eighth Note-Tail when Tonation/hull gates pass; down → `zig` |
 
 ### Travel
 

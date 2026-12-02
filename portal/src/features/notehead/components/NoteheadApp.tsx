@@ -236,7 +236,7 @@ export function NoteheadApp() {
   const hullBreachTeachShownRef = useRef(false);
   const openInterruptRef = useRef<(id: StoryEventId) => void>(() => {});
   const openEnterRef = useRef<(id: string) => void>(() => {});
-  const gameRoute = getRoute("tutorial");
+  const gameRoute = getRoute("tutorial-world");
   /** Borealis containers of the route: one quest per container id. */
   const questDefs = useMemo(() => questsOf(gameRoute.levels), [gameRoute]);
   const questByGem = useMemo(() => questIdsByGem(questDefs), [questDefs]);

@@ -121,7 +121,7 @@ function Option({
   );
 }
 
-const LIST = "flex max-h-36 flex-col gap-1 overflow-y-auto pr-0.5";
+const LIST = "flex max-h-48 flex-col gap-1 overflow-y-auto pr-0.5";
 
 /**
  * Design menus for the level: background video, terrain style, SFX (not built
@@ -130,9 +130,16 @@ const LIST = "flex max-h-36 flex-col gap-1 overflow-y-auto pr-0.5";
 export function DesignPanel({
   level,
   onEdit,
+  onApplyTerrain,
+  applyTerrainDisabled,
+  applyTerrainTitle,
 }: {
   level: LevelFile;
   onEdit: (next: LevelFile) => void;
+  /** Write the open level's terrain style onto every level in the route. */
+  onApplyTerrain: () => void;
+  applyTerrainDisabled: boolean;
+  applyTerrainTitle: string;
 }) {
   const [open, setOpen] = useState<ReadonlySet<SectionId>>(new Set(["background"]));
   const skyId = level.sky ?? DEFAULT_SKY_ID;
@@ -201,6 +208,16 @@ export function DesignPanel({
                 ))}
               </ul>
               <Swatch style={preview ?? styleId} />
+              <button
+                type="button"
+                data-testid="design-terrain-apply-all"
+                disabled={applyTerrainDisabled}
+                title={applyTerrainTitle}
+                onClick={onApplyTerrain}
+                className="w-full rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 hover:bg-zinc-700 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-zinc-800"
+              >
+                Apply to all
+              </button>
             </div>
           )}
         </div>

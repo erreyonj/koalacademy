@@ -186,6 +186,46 @@ describe("route in the editor store", () => {
     expect(store.getState().library[1]).toBe(store.getState().level);
   });
 
+  it("applies the open level's terrain to every level without undoing it", () => {
+    const store = createEditorStore();
+    const levels = route().map((level, index) =>
+      index === 0 ? { ...level, terrainStyle: "ember" } : { ...level, terrainStyle: "sand" },
+    );
+    store.dispatch({ type: "loadRoute", levels });
+    store.dispatch({
+      type: "edit",
+      level: addBand(store.getState().level, { id: "band-2", x0: 0, x1: 50, y: 100, kind: "band" }),
+    });
+    store.dispatch({ type: "applyTerrain", style: "ember" });
+
+    const applied = store.getState();
+    expect(applied.library.map((level) => level.terrainStyle)).toEqual(["ember", "ember", "ember"]);
+    expect(applied.level).toBe(applied.library[0]);
+    expect(applied.level.bands).toHaveLength(2);
+
+    store.dispatch({ type: "undo" });
+    const undone = store.getState();
+    expect(undone.level.bands).toHaveLength(1);
+    expect(undone.library.map((level) => level.terrainStyle)).toEqual(["ember", "ember", "ember"]);
+  });
+
+  it("leaves the route alone when every level already has that terrain", () => {
+    const store = createEditorStore();
+    store.dispatch({ type: "loadRoute", levels: route() });
+    const before = store.getState();
+    store.dispatch({ type: "applyTerrain", style: undefined });
+    expect(store.getState()).toBe(before);
+  });
+
+  it("does not change terrain while a playtest is running", () => {
+    const store = createEditorStore();
+    store.dispatch({ type: "loadRoute", levels: route() });
+    store.dispatch({ type: "play", on: true });
+    const before = store.getState();
+    store.dispatch({ type: "applyTerrain", style: "pulse" });
+    expect(store.getState()).toBe(before);
+  });
+
   it("selects a level and gives each its own history", () => {
     const store = createEditorStore();
     store.dispatch({ type: "loadRoute", levels: route() });

@@ -178,6 +178,7 @@ export type Action =
   | { type: "removeLevel"; index: number }
   | { type: "setOrigin"; id: string | null }
   | { type: "setRouteName"; name: string | null }
+  | { type: "applyTerrain"; style: string | undefined }
   | { type: "setTool"; tool: ToolId }
   | { type: "select"; selection: Selection | null }
   | { type: "copyTerrain"; clip: TerrainClip }
@@ -532,6 +533,24 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
     case "setRouteName": {
       const routeName = cleanRouteName(action.name ?? "");
       return routeName === state.routeName ? state : { ...state, routeName };
+    }
+    case "applyTerrain": {
+      const style = action.style;
+      const stamp = (level: LevelFile) =>
+        level.terrainStyle === style ? level : { ...level, terrainStyle: style };
+      const library = state.library.map(stamp);
+      const past = state.past.map(stamp);
+      const future = state.future.map(stamp);
+      const base = state.base ? stamp(state.base) : state.base;
+      if (
+        library.every((level, index) => level === state.library[index]) &&
+        past.every((level, index) => level === state.past[index]) &&
+        future.every((level, index) => level === state.future[index]) &&
+        base === state.base
+      ) {
+        return state;
+      }
+      return { ...state, library, level: library[state.activeIndex]!, past, future, base };
     }
     case "setTool":
       return { ...state, tool: action.tool };

@@ -185,7 +185,9 @@ describe("model", () => {
     expect(serializeLevel(sample())).not.toMatch(/terrainStyle/);
 
     const unknown = { ...sample(), terrainStyle: "nope" };
-    expect(validateLevel(unknown).join("\n")).toMatch(/terrainStyle must be one of ink, flash/);
+    expect(validateLevel(unknown).join("\n")).toMatch(
+      /terrainStyle must be one of ink, flash, ember, veil, pulse, sand/,
+    );
   });
 
   it("keeps a known sky and rejects an unknown one", () => {

@@ -640,6 +640,10 @@
   stroke-linejoin: round;
 }
 
+.notehead-terrain-textured {
+  stroke: none;
+}
+
 /* A void boundary: not a surface. Touching it destroys the ship. */
 .notehead-void {
   fill: none;

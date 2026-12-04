@@ -172,6 +172,14 @@ export function Toolbar({
   const { options } = state;
   // The check flies the level, so skip it mid-gesture and only redo it when the level changes.
   const { level, base, playing } = state;
+  const terrainShared = state.library.every((entry) => entry.terrainStyle === level.terrainStyle);
+  const canApplyTerrain = state.library.length > 1 && !terrainShared;
+  const applyTerrainTitle =
+    state.library.length < 2
+      ? "Add another level to apply this terrain across the route"
+      : terrainShared
+        ? "Every level already uses this terrain"
+        : "Set every level in the route to this terrain";
   const blocker = useMemo(
     () => (playing || base ? null : playBlocker(level)),
     [level, base, playing],
@@ -412,7 +420,13 @@ export function Toolbar({
         </ul>
       </section>
 
-      <DesignPanel level={level} onEdit={(next) => store.dispatch({ type: "edit", level: next })} />
+      <DesignPanel
+        level={level}
+        onEdit={(next) => store.dispatch({ type: "edit", level: next })}
+        onApplyTerrain={() => store.dispatch({ type: "applyTerrain", style: level.terrainStyle })}
+        applyTerrainDisabled={!canApplyTerrain}
+        applyTerrainTitle={applyTerrainTitle}
+      />
 
       </div>
 

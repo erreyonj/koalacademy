@@ -82,7 +82,7 @@ export function resume(): void {
 
 /** Large-room hum: the vacuum-of-space bed under the whole run. */
 const AMBIENCE_SRC = new URL(
-  "../assets/audio/sfx/stock/BRS_Roomtone_Large_Hum_Calm.wav",
+  "../assets/audio/sfx/stock/BRS_Roomtone_Large_Hum_Calm.mp3",
   import.meta.url,
 ).href;
 /** The file is quiet (mean about -39 dB), so this sits well under the music. */

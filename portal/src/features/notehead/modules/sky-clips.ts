@@ -6,7 +6,11 @@ export interface SkyClip {
   portrait?: string;
 }
 
-/** The video file behind each sky id in `sky-bgs`. */
+/**
+ * The video file behind each sky id in `sky-bgs`. These are the 1080p loops
+ * the game downloads. The 4K masters sit in `assets/sky/masters` and are not
+ * imported, so a build does not publish them.
+ */
 export const SKY_CLIPS: Record<string, SkyClip> = {
   "motion-1": {
     landscape: new URL("../assets/sky/motion-1.mp4", import.meta.url).href,

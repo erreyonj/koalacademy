@@ -20,15 +20,15 @@ The editor only authors geometry and links. What *happens* in a level beyond fly
 
 There is no separate launch site. The run begins on the route's **origin** level, and the opening slingshot lesson is an event of that level (`LevelEvents.slingshot`, on `landing` in the tutorial route).
 
-### The tutorial route (`tutorial.route.json`, id `tutorial`, origin `landing`)
+### The tutorial route (`tutorial-world.route.json`, id `tutorial-world`, origin `landing`)
 
 | Level | Frame | Role |
 | --- | --- | --- |
-| `landing` | portrait | The start. Rise-in Enter pose onto the band; the slingshot lesson (vertical pull, guide at G4, band breaks); up → `stairs`, down → `notch` |
-| `notch` | portrait | The crash. Entered at its authored Enter pose when the band breaks; Anachrometer grant, optional Ascending 4th (E4→A4); up → `landing` |
-| `stairs` | portrait | Optional arpeggio (C4→E4→G4); right → `zig`, down → `landing` |
-| `zig` | landscape | Optional contour (C4→E4→A4); down-left → `stairs`, down-right → `zig` (soft re-entry), up → `8thTail` |
-| `8thTail` | portrait | Collect the eighth Note-Tail when Tonation/hull gates pass; down → `zig` |
+| `landing` | wide | The start. Rise-in Enter pose onto the band; the slingshot lesson (vertical pull, guide at G4, band breaks); up → `stairs`, down → `notch` |
+| `notch` | wide | The crash. Entered at its authored Enter pose when the band breaks; Anachrometer grant, optional Ascending 4th (E4→A4); up → `landing` |
+| `stairs` | wide | Optional arpeggio (C4→E4→G4); up → `8thTail`, down → `landing`, and a second down exit back into `stairs` at its second entrance |
+| `zig` | wide | Optional contour (C4→E4→A4). The Enter pose must be caught. Down → `stairs`, two more down exits loop back into `zig`, up → `8thTail`. Reached from `8thTail`, not from `stairs` |
+| `8thTail` | wide | Collect the eighth Note-Tail when Tonation/hull gates pass; down → `zig` |
 
 ### Travel
 
@@ -38,6 +38,7 @@ There is no separate launch site. The run begins on the route's **origin** level
 - **Up / right** exits are forward travel: celebrate, then jump after `departMs` (default 720 ms) to the target's **Enter pose**.
 - **Down** exits are the way back and fire the moment a falling hull touches the floor inside the gap. The ship comes in through the target's own door that leads here (falling in through an up door, or flying in from the right edge), and the arrival plays a short slow-motion (`fallIn`, 0.22 for 900 ms).
 - An exit that leads to the **same level** is a **soft re-entry**: Borealis and the Tonation attempt are kept and the ship re-enters at the Enter pose.
+- A level may have **several entrances** (`enters`; the first is the origin, the Enter pose above). An exit that names one (`exit.enter`) puts the ship at that entrance's position and velocity in the target level, whichever way the exit faces, with no fall-in slow motion. Into the same level it is still a soft re-entry, so a loop exit can land where its own stretch begins instead of at the level's start. An exit that names none behaves as described above. An entrance's `mustCatch` applies to arrivals at that entrance. A route whose exit names an entrance the target level does not have is refused at load.
 - Leaving a level through an exit after completing its Borealis interval heals the hull once (see Hull).
 
 Rule: forward arrivals rise or fly in from the Enter pose; reverse arrivals come back through the door they left by.
@@ -76,6 +77,19 @@ While falling faster than `BREAK_SPEED`, the ship does not land on `kind: "band"
 - **Exit** on Borealis levels is always available (skip freely). Frame edges seal except the level's exits. The exit band after a successful interval is planted by casting down from the last gem onto the level's rock or ledges; over open sky none is planted.
 - The Tonation interval's pitches must match the level's Borealis pitches (checked by `tests/routes.test.ts`).
 
+### Containers
+
+A level file may draw **containers**: zones that group the Borealis inside them into one ordered quest (`level.containers`, authored with the editor's Borealis Draw mode). Zones that share an id are one quest, in the same level or across levels, so a quest can ask the Captain to travel. A route with no containers plays exactly as above. State lives in `modules/quests.ts` (pure); the definitions come from `questsOf` in `levels/containers.ts`.
+
+- **Order.** A quest's pitches are its gems in route level order, then in each level's Borealis order.
+- **HUD.** While the ship is inside a zone, `interval:` shows that container's label and pitches. Outside every zone it shows the level's events-table interval.
+- **Credit.** Collecting a gem inside a zone advances only that container, and only when its pitch is the next one. The level's events-table interval sees only gems outside every zone.
+- **Failed attempt.** A wrong pitch consumes the gem and fails that container's attempt. Other containers are not touched. The failed container **regenerates after 19 seconds** (`CONTAINER_REGEN_S`): its Borealis come back on every level and the attempt starts over. The HUD shows "resets in Ns" while the ship is in that zone. The timer pauses with the game (stories, menus).
+- **Carrying.** Gems collected in a live attempt stay collected when the Captain changes level, so a cross-level quest survives the trip. A completed container stays collected.
+- **Payout.** Completing the sequence banks the container's payout once (keyed `container:<id>`, so it never collides with a level id), opens `tonation-first` if it is the run's first Tonation, and plants the exit band under the last gem like a level interval.
+- **Wipe.** Anything that wipes Tonation (Hard breach, void) also clears every container quest.
+- **Not containers.** Stories still fire from the events table by level id, and the hull heal on leaving a level is still tied to the events-table interval.
+
 ## Bottom-edge exits
 
 Reverse travel uses **floor gaps** (a `down` exit, `bottomOpening(x0, x1)`), not side corners. The floor inside a gap is unsealed; the route fires the moment a **falling** hull touches the floor there (`vy ≤ 0`, `y − SHIP_R ≤ 0`, x inside the span: `touchedOpening`, via `matchDeparture`). Rising enter bodies never fire them, so rise-in arrivals pass through safely. Frame edges that are not an exit stay sealed. The editor playtest refuses to start a level whose ship flies out an exit before landing on anything.
@@ -97,6 +111,8 @@ A simple hull bar in the HUD. Easy **10** / Medium **8** / Hard **5** (`profile.
 ## Solid terrain
 
 Rock masses are solid. The ship cannot pass through mass outlines; `resolveMasses` pushes it out and kills inward velocity. Frequency Band break-through still applies only to `kind: "band"` ledges, not to rock.
+
+**Traction.** Rock tops and the frame floor grip (Coulomb friction, `FRICTION_MU` = 0.5, `applyTraction` in `sim.ts`). Each contact brakes the slide by μ × the speed the surface took out of the ship, so a hard landing skids less than a soft one and a ship at rest on flat ground loses μ·g of speed per second. Slopes steeper than `atan(μ)` (~27°) still slide; gentler ones hold. Walls and ceilings give no traction. Frequency Bands and stair treads keep their own docking / slide rules.
 
 ## Anachrometer (press-to-warp)
 
@@ -162,9 +178,12 @@ interface Ledge {
   x1: number;
   y: number;
   pitch: PitchName;
-  kind: "band" | "step" | "block";
+  kind: "band" | "step" | "block" | "void";
   /** Rise over run (+y up). Steps use a small slope so the ship slides off. */
   slope?: number;
+  /** Vertical void: the segment x = x0 from y0 to y1. Omit on a horizontal ledge. */
+  y0?: number;
+  y1?: number;
 }
 
 interface StepPolicy {
@@ -209,11 +228,13 @@ Ship rim color: blue while rising / calm; blue→yellow while falling (hotter wi
 
 ## Shell
 
-`GameFullscreenShell` (`theme: "field"`). Route rules do not live in the shell.
+`GameFullscreenShell` (`theme: "notehead"`, cool blue on black). Route rules do not live in the shell.
+
+**Boot.** The shell does not time a fixed delay for Notehead. It runs a real preload (`games/asset-preload.ts`, manifest in `modules/boot.ts`) and starts the game once every file has loaded or failed: the sky video for the route's levels in this orientation, the theme, the space atmosphere and every sound effect. Each file downloads in full with byte progress; the bar, percent and per-group checklist (Sky video / Music / Atmosphere / Sound effects) follow it. The game plays from the downloaded copies (`resolveAsset`), so video and audio start the instant the run does. A file that stalls (15 s with no bytes) or errors is skipped, listed on the boot screen, and the game falls back to streaming it. The screen shows for at least 0.9 s. Games without `preload` keep the timed 2.5 s boot.
 
 ## Tests
 
-Vitest asserts the route registry (every door resolves, origin round-trips, bad files are rejected), the runtime's arrival cases (forward, back, self-loop soft re-entry, route end), the events table against the route (every key is a level id, interval pitches match the level's gems), and the pure sim, collision, terrain and exit-zone helpers against the levels of the shipped route. The in-app debug HUD jumps between level ids. The lore → logic → terrain → sandbox loop may become a Cursor skill later; this MVP is the hand-run version.
+Vitest asserts the route registry (every door resolves, origin round-trips, bad files are rejected), the runtime's arrival cases (forward, back, self-loop soft re-entry, named entrance, route end), container quests (order, isolated failure, 19 s regen, carry across levels, single payout), the events table against the route (every key is a level id, interval pitches match the level's gems), and the pure sim, collision, terrain and exit-zone helpers against the levels of the shipped route. The in-app debug HUD jumps between level ids. The lore → logic → terrain → sandbox loop may become a Cursor skill later; this MVP is the hand-run version.
 
 ## Work order
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toView } from "../geometry";
+import { originOf } from "../model";
 import { WORLD_H, WORLD_W } from "../../notehead/modules/sim";
 import { VELOCITY_PER_UNIT } from "../tools/gestures";
 import { harness, v } from "./harness";
@@ -10,16 +11,18 @@ function exitMode(h: ReturnType<typeof harness>) {
 }
 
 describe("enter/exit tool: enter mode", () => {
-  it("click places the single enter point at rest", () => {
+  it("click places the first entrance at rest, as the origin", () => {
     const h = harness();
     h.tool("enter-exit");
     h.click(v(100, 300));
-    expect(h.level.enter).not.toBeNull();
-    const at = toView("portrait", h.level.enter!);
+    expect(h.level.enters).toHaveLength(1);
+    const enter = originOf(h.level)!;
+    expect(enter.id).toBe("enter");
+    const at = toView("portrait", enter);
     expect(at.x).toBeCloseTo(100, 1);
     expect(at.y).toBeCloseTo(300, 1);
-    expect(h.level.enter!.vx).toBe(0);
-    expect(h.level.enter!.vy).toBe(0);
+    expect(enter.vx).toBe(0);
+    expect(enter.vy).toBe(0);
     expect(h.state.selection).toEqual({ kind: "enter", id: "enter" });
   });
 
@@ -29,36 +32,72 @@ describe("enter/exit tool: enter mode", () => {
     const from = v(100, 300);
     const to = v(140, 240);
     h.drag(from, to);
-    const e = h.level.enter!;
+    const e = originOf(h.level)!;
     expect(e.x).toBeCloseTo(from.x, 1);
     expect(e.vx).toBeCloseTo((to.x - from.x) * VELOCITY_PER_UNIT, 0);
     expect(e.vy).toBeCloseTo((to.y - from.y) * VELOCITY_PER_UNIT, 0);
     expect(e.vy).toBeGreaterThan(0);
   });
 
-  it("placing again replaces the enter point and keeps its velocity on a plain click", () => {
+  it("a click in empty space adds another entrance and leaves the origin alone", () => {
     const h = harness();
     h.tool("enter-exit");
     h.drag(v(100, 300), v(140, 240));
-    const { vx, vy } = h.level.enter!;
+    const origin = originOf(h.level)!;
     h.click(v(60, 320));
-    const next = h.level.enter!;
-    expect(toView("portrait", next).x).toBeCloseTo(60, 1);
-    expect(next.vx).toBe(vx);
-    expect(next.vy).toBe(vy);
+    expect(h.level.enters.map((e) => e.id)).toEqual(["enter", "enter-2"]);
+    expect(originOf(h.level)).toEqual(origin);
+    const second = h.level.enters[1]!;
+    expect(toView("portrait", second).x).toBeCloseTo(60, 1);
+    expect(second.vx).toBe(0);
+    expect(second.vy).toBe(0);
+    expect(h.state.selection).toEqual({ kind: "enter", id: "enter-2" });
+    // Each entrance aims on its own.
+    h.drag(v(160, 100), v(180, 60));
+    expect(h.level.enters).toHaveLength(3);
+    expect(h.level.enters[2]!.vx).toBeGreaterThan(0);
+    expect(originOf(h.level)).toEqual(origin);
   });
 
-  it("dragging the marker moves it without changing velocity", () => {
+  it("dragging a marker moves that entrance without changing velocity", () => {
     const h = harness();
     h.tool("enter-exit");
     h.drag(v(100, 300), v(140, 240));
-    const { vx, vy } = h.level.enter!;
-    const marker = { x: h.level.enter!.x, y: h.level.enter!.y };
+    h.click(v(60, 100));
+    const { vx, vy } = originOf(h.level)!;
+    const marker = { x: originOf(h.level)!.x, y: originOf(h.level)!.y };
     h.drag(marker, v(40, 280));
-    const next = h.level.enter!;
+    const next = originOf(h.level)!;
     expect(toView("portrait", next).x).toBeCloseTo(40, 1);
     expect(next.vx).toBe(vx);
     expect(next.vy).toBe(vy);
+    expect(h.level.enters).toHaveLength(2);
+    // The other one did not move.
+    expect(toView("portrait", h.level.enters[1]!).x).toBeCloseTo(60, 1);
+    expect(h.state.selection).toEqual({ kind: "enter", id: "enter" });
+  });
+
+  it("Delete removes an extra entrance but never the last one", () => {
+    const h = harness();
+    h.tool("enter-exit");
+    h.click(v(100, 300));
+    h.click(v(60, 100));
+    expect(h.state.selection).toEqual({ kind: "enter", id: "enter-2" });
+    expect(h.key("Delete")).toBe(true);
+    expect(h.level.enters.map((e) => e.id)).toEqual(["enter"]);
+    h.click({ x: originOf(h.level)!.x, y: originOf(h.level)!.y });
+    expect(h.key("Delete")).toBe(false);
+    expect(h.level.enters).toHaveLength(1);
+  });
+
+  it("deleting the origin makes the next entrance the origin", () => {
+    const h = harness();
+    h.tool("enter-exit");
+    h.click(v(100, 300));
+    h.click(v(60, 100));
+    h.click({ x: originOf(h.level)!.x, y: originOf(h.level)!.y });
+    h.key("Delete");
+    expect(originOf(h.level)!.id).toBe("enter-2");
   });
 
   it("is one undo step per placement", () => {
@@ -67,7 +106,7 @@ describe("enter/exit tool: enter mode", () => {
     h.drag(v(100, 300), v(140, 240));
     expect(h.undoDepth).toBe(1);
     h.key("z", { ctrlKey: true });
-    expect(h.level.enter).toBeNull();
+    expect(h.level.enters).toHaveLength(0);
   });
 });
 

@@ -4,7 +4,7 @@
  * markup, so what you draw is what the game will show. When the game later
  * reads authored levels, this is the conversion it needs.
  */
-import { asLedge } from "./model";
+import { asLedge, originOf } from "./model";
 import { regionOf, terrainOutline, viewSizeOf, toView } from "./geometry";
 import { seeded } from "../notehead/modules/rand";
 import { scoreMarks, type Mass, type Point } from "../notehead/modules/terrain";
@@ -13,6 +13,7 @@ import type { ExitZone, FrameOpening } from "../notehead/modules/exit-zone";
 import type { Body, Ledge, RegionId, SvgViewSize } from "../notehead/modules/sim";
 import type {
   BorealisSpot,
+  EnterPoint,
   ExitOpening,
   LevelFile,
   LevelView,
@@ -39,7 +40,13 @@ export interface PreviewLevel {
   openings: FrameOpening[];
   /** Chevron + barrier for up / right exits. Down exits have no zone art. */
   exitZones: { id: string; zone: ExitZone | null }[];
+  /** The origin entrance as a ship body. */
   enter: Body | null;
+}
+
+/** An entrance as the ship body that arrives there. */
+export function bodyFromEnter(enter: EnterPoint): Body {
+  return { x: enter.x, y: enter.y, vx: enter.vx, vy: enter.vy, restingOn: null };
 }
 
 const TICK_CACHE_LIMIT = 64;
@@ -88,7 +95,7 @@ export function zoneFromExit(
   if (exit.facing === "up") {
     const a = toView(view, { x: exit.x0, y: exit.y0 });
     const b = toView(view, { x: exit.x1, y: exit.y1 });
-    const inset = view === "landscape" ? 12 : 20;
+    const inset = view === "portrait" ? 20 : 12;
     return {
       regionId,
       facing: "up",
@@ -141,14 +148,9 @@ export function previewLevel(
       id: exit.id,
       zone: zoneFromExit(level.view, exit),
     })),
-    enter: level.enter
-      ? {
-          x: level.enter.x,
-          y: level.enter.y,
-          vx: level.enter.vx,
-          vy: level.enter.vy,
-          restingOn: null,
-        }
-      : null,
+    enter: (() => {
+      const origin = originOf(level);
+      return origin ? bodyFromEnter(origin) : null;
+    })(),
   };
 }

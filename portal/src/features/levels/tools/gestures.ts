@@ -22,16 +22,27 @@ import {
   nextId,
   patchBand,
   patchBorealis,
+  patchContainer,
+  patchEnter,
   patchExit,
   patchTerrain,
   reorderBorealis,
   round2,
-  setEnter,
   terrainById,
   addBand,
+  addEnter,
   addExit,
+  containerByKey,
+  enterById,
+  nextEnterId,
 } from "../model";
-import { WORLD_H, WORLD_W, ledgeYAt } from "../../notehead/modules/sim";
+import {
+  FRAME_WORLD,
+  isVerticalVoid,
+  ledgeYAt,
+  worldOfView,
+  type WorldSize,
+} from "../../notehead/modules/sim";
 import type { BandSpot, ExitFacing, ExitOpening, LevelFile, Pt } from "../types";
 import type { ToolCtx } from "./types";
 
@@ -58,13 +69,14 @@ export function openingFor(
   facing: ExitFacing,
   lo: number,
   hi: number,
+  world: WorldSize = FRAME_WORLD,
 ): Pick<ExitOpening, "facing" | "x0" | "x1" | "y0" | "y1"> {
-  const max = facing === "right" ? WORLD_H : WORLD_W;
+  const max = facing === "right" ? world.h : world.w;
   const a = round2(Math.max(0, Math.min(max, lo)));
   const b = round2(Math.max(0, Math.min(max, hi)));
-  if (facing === "up") return { facing, x0: a, x1: b, y0: WORLD_H, y1: WORLD_H };
+  if (facing === "up") return { facing, x0: a, x1: b, y0: world.h, y1: world.h };
   if (facing === "down") return { facing, x0: a, x1: b, y0: 0, y1: 0 };
-  return { facing, x0: WORLD_W, x1: WORLD_W, y0: a, y1: b };
+  return { facing, x0: world.w, x1: world.w, y0: a, y1: b };
 }
 
 export function exitRange(exit: ExitOpening): { lo: number; hi: number } {
@@ -114,7 +126,10 @@ export function startDrag(ctx: ToolCtx, hit: Hit, p: Pt): boolean {
       ? layerOf("terrain")
       : hit.kind === "band-end" || hit.kind === "band-body"
         ? layerOf("band")
-        : hit.kind === "borealis"
+        : hit.kind === "borealis" ||
+            hit.kind === "container-vertex" ||
+            hit.kind === "container-segment" ||
+            hit.kind === "container-body"
           ? layerOf("borealis")
           : layerOf("enter");
   if (!ctx.canEdit(kindLayer)) return false;
@@ -189,11 +204,39 @@ export function startDrag(ctx: ToolCtx, hit: Hit, p: Pt): boolean {
       return true;
     }
     case "enter": {
-      if (!level.enter) return false;
-      dispatch({ type: "select", selection: { kind: "enter", id: "enter" } });
+      const enter = enterById(level, hit.id);
+      if (!enter) return false;
+      dispatch({ type: "select", selection: { kind: "enter", id: enter.id } });
       dispatch({
         type: "gesture",
-        gesture: { kind: "enter-move", grab: p, origin: { ...level.enter } },
+        gesture: { kind: "enter-move", id: enter.id, grab: p, origin: { ...enter } },
+      });
+      return true;
+    }
+    case "container-vertex": {
+      dispatch({
+        type: "select",
+        selection: { kind: "container", id: hit.id, vertex: hit.index },
+      });
+      dispatch({
+        type: "gesture",
+        gesture: { kind: "container-vertex", id: hit.id, index: hit.index },
+      });
+      return true;
+    }
+    case "container-segment":
+    case "container-body": {
+      const zone = containerByKey(level, hit.id);
+      if (!zone) return false;
+      dispatch({ type: "select", selection: { kind: "container", id: hit.id } });
+      dispatch({
+        type: "gesture",
+        gesture: {
+          kind: "container-move",
+          id: hit.id,
+          grab: p,
+          origin: zone.points.map((pt) => ({ ...pt })),
+        },
       });
       return true;
     }
@@ -248,7 +291,7 @@ export function beginExitCreate(
   const id = nextId("exit", ctx.level.exits);
   const exit: ExitOpening = {
     id,
-    ...openingFor(facing, anchor - half, anchor + half),
+    ...openingFor(facing, anchor - half, anchor + half, worldOfView(ctx.level.view)),
   };
   live(ctx, addExit(ctx.level, exit));
   ctx.dispatch({ type: "select", selection: { kind: "exit", id } });
@@ -258,22 +301,17 @@ export function beginExitCreate(
   });
 }
 
+/**
+ * Add an entrance at the pointer and begin aiming it. The first one a level
+ * gets is its origin; later ones are extra arrival points an exit can name.
+ */
 export function beginEnterAim(ctx: ToolCtx, p: Pt): void {
   const anchor = ctx.snap(p);
-  const keep = ctx.level.enter
-    ? { vx: ctx.level.enter.vx, vy: ctx.level.enter.vy }
-    : { vx: 0, vy: 0 };
-  live(
-    ctx,
-    setEnter(ctx.level, {
-      x: anchor.x,
-      y: anchor.y,
-      ...keep,
-      ...(ctx.level.enter?.mustCatch ? { mustCatch: true } : {}),
-    }),
-  );
-  ctx.dispatch({ type: "select", selection: { kind: "enter", id: "enter" } });
-  ctx.dispatch({ type: "gesture", gesture: { kind: "enter-aim", anchor, keep } });
+  const keep = { vx: 0, vy: 0 };
+  const id = nextEnterId(ctx.level.enters);
+  live(ctx, addEnter(ctx.level, { id, x: anchor.x, y: anchor.y, ...keep }));
+  ctx.dispatch({ type: "select", selection: { kind: "enter", id } });
+  ctx.dispatch({ type: "gesture", gesture: { kind: "enter-aim", id, anchor, keep } });
 }
 
 // Continuing
@@ -282,6 +320,25 @@ function viewGap(ctx: ToolCtx, a: Pt, b: Pt): number {
   const va = toView(ctx.level.view, a);
   const vb = toView(ctx.level.view, b);
   return Math.hypot(va.x - vb.x, va.y - vb.y);
+}
+
+/** A whole outline dragged from `grab` to `p`, in grid steps when the grid is on. */
+function movedPoints(ctx: ToolCtx, origin: readonly Pt[], grab: Pt, p: Pt): Pt[] {
+  const view = ctx.level.view;
+  const a = toView(view, grab);
+  const b = toView(view, p);
+  const grid = ctx.state.options.grid;
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  if (grid > 0) {
+    dx = Math.round(dx / grid) * grid;
+    dy = Math.round(dy / grid) * grid;
+  }
+  return origin.map((pt) => {
+    const v = toView(view, pt);
+    const back = fromView(view, { x: v.x + dx, y: v.y + dy });
+    return { x: round2(back.x), y: round2(back.y) };
+  });
 }
 
 export function continueDrag(ctx: ToolCtx, p: Pt): void {
@@ -299,36 +356,48 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
       return;
     }
     case "terrain-move": {
-      const a = toView(view, g.grab);
-      const b = toView(view, p);
-      const grid = ctx.state.options.grid;
-      let dx = b.x - a.x;
-      let dy = b.y - a.y;
-      if (grid > 0) {
-        dx = Math.round(dx / grid) * grid;
-        dy = Math.round(dy / grid) * grid;
-      }
-      const points = g.origin.map((pt) => {
-        const v = toView(view, pt);
-        const back = fromView(view, { x: v.x + dx, y: v.y + dy });
-        return { x: round2(back.x), y: round2(back.y) };
-      });
-      live(ctx, patchTerrain(level, g.id, { points }));
+      live(ctx, patchTerrain(level, g.id, { points: movedPoints(ctx, g.origin, g.grab, p) }));
       return;
     }
     case "band-create": {
+      const band = bandById(level, g.id);
+      if (!band) return;
+      const anchorV = toView(view, g.anchor);
+      const pointerV = toView(view, p);
+      const stand =
+        band.kind === "void" &&
+        Math.abs(pointerV.y - anchorV.y) > Math.abs(pointerV.x - anchorV.x) &&
+        Math.abs(pointerV.y - anchorV.y) >= MIN_SPAN_VIEW;
+      if (stand) {
+        const sy = scaleOf(view).sy;
+        const y = ctx.snap({ x: g.anchor.x, y: p.y }).y;
+        const wide = Math.abs(y - g.anchor.y) >= MIN_SPAN_VIEW * sy;
+        const half = defaultSpan(ctx, "y") / 2;
+        const y0 = wide ? Math.min(g.anchor.y, y) : g.anchor.y - half;
+        const y1 = wide ? Math.max(g.anchor.y, y) : g.anchor.y + half;
+        live(ctx, patchBandFull(level, verticalVoid(band, g.anchor.x, y0, y1)));
+        return;
+      }
       const sx = scaleOf(view).sx;
       const x = ctx.snap({ x: p.x, y: g.anchor.y }).x;
       const wide = Math.abs(x - g.anchor.x) >= MIN_SPAN_VIEW * sx;
       const half = defaultSpan(ctx, "x") / 2;
       const x0 = wide ? Math.min(g.anchor.x, x) : g.anchor.x - half;
       const x1 = wide ? Math.max(g.anchor.x, x) : g.anchor.x + half;
-      live(ctx, patchBand(level, g.id, { x0: round2(x0), x1: round2(x1) }));
+      live(ctx, patchBandFull(level, horizontalBand(band, x0, x1, g.anchor.y)));
       return;
     }
     case "band-end": {
       const band = bandById(level, g.id);
       if (!band) return;
+      if (isVerticalVoid(g.origin)) {
+        const minSpan = MIN_SPAN_VIEW * scaleOf(view).sy;
+        const y = ctx.snap({ x: g.origin.x0, y: p.y }).y;
+        const y0 = g.end === 0 ? Math.min(y, g.origin.y1 - minSpan) : g.origin.y0;
+        const y1 = g.end === 1 ? Math.max(y, g.origin.y0 + minSpan) : g.origin.y1;
+        live(ctx, patchBandFull(level, verticalVoid(g.origin, g.origin.x0, y0, y1)));
+        return;
+      }
       const minSpan = MIN_SPAN_VIEW * scaleOf(view).sx;
       const at = ctx.snap(p);
       const [left, right] = bandEnds(g.origin);
@@ -370,6 +439,20 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
     }
     case "band-move": {
       const o = g.origin;
+      if (isVerticalVoid(o)) {
+        const centre = { x: o.x0, y: (o.y0 + o.y1) / 2 };
+        const target = ctx.snap({
+          x: centre.x + (p.x - g.grab.x),
+          y: centre.y + (p.y - g.grab.y),
+        });
+        const dx = target.x - centre.x;
+        const dy = target.y - centre.y;
+        live(
+          ctx,
+          patchBandFull(level, verticalVoid(o, o.x0 + dx, o.y0 + dy, o.y1 + dy)),
+        );
+        return;
+      }
       const centre = { x: (o.x0 + o.x1) / 2, y: o.y };
       const target = ctx.snap({
         x: centre.x + (p.x - g.grab.x),
@@ -406,12 +489,11 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
       const vy = far ? (p.y - g.anchor.y) * VELOCITY_PER_UNIT : g.keep.vy;
       live(
         ctx,
-        setEnter(level, {
+        patchEnter(level, g.id, {
           x: g.anchor.x,
           y: g.anchor.y,
           vx: round2(vx),
           vy: round2(vy),
-          ...(level.enter?.mustCatch ? { mustCatch: true } : {}),
         }),
       );
       return;
@@ -421,7 +503,18 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
         x: g.origin.x + (p.x - g.grab.x),
         y: g.origin.y + (p.y - g.grab.y),
       });
-      live(ctx, setEnter(level, { ...g.origin, x: at.x, y: at.y }));
+      live(ctx, patchEnter(level, g.id, { x: at.x, y: at.y }));
+      return;
+    }
+    case "container-vertex": {
+      const zone = containerByKey(level, g.id);
+      if (!zone || g.index >= zone.points.length) return;
+      const points = zone.points.map((pt, i) => (i === g.index ? ctx.snap(p) : pt));
+      live(ctx, patchContainer(level, g.id, { points }));
+      return;
+    }
+    case "container-move": {
+      live(ctx, patchContainer(level, g.id, { points: movedPoints(ctx, g.origin, g.grab, p) }));
       return;
     }
     case "exit-create": {
@@ -432,17 +525,18 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
       const half = defaultSpan(ctx, axis) / 2;
       const lo = wide ? Math.min(g.anchor, cur) : g.anchor - half;
       const hi = wide ? Math.max(g.anchor, cur) : g.anchor + half;
-      live(ctx, patchExit(level, g.id, openingFor(g.facing, lo, hi)));
+      live(ctx, patchExit(level, g.id, openingFor(g.facing, lo, hi, worldOfView(view))));
       return;
     }
     case "exit-move": {
       const axis = axisOf(g.origin.facing);
       const { lo, hi } = exitRange(g.origin);
       const width = hi - lo;
-      const max = g.origin.facing === "right" ? WORLD_H : WORLD_W;
+      const world = worldOfView(view);
+      const max = g.origin.facing === "right" ? world.h : world.w;
       const moved = snapAxis(ctx, axis, lo + (axisValue(axis, p) - g.grab));
       const start = Math.max(0, Math.min(max - width, moved));
-      live(ctx, patchExit(level, g.id, openingFor(g.origin.facing, start, start + width)));
+      live(ctx, patchExit(level, g.id, openingFor(g.origin.facing, start, start + width, world)));
       return;
     }
   }
@@ -450,6 +544,28 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
 
 function patchBandFull(level: LevelFile, band: BandSpot): LevelFile {
   return { ...level, bands: level.bands.map((b) => (b.id === band.id ? band : b)) };
+}
+
+/** A horizontal ledge. Drops a vertical span left over from an earlier move of the same drag. */
+function horizontalBand(band: BandSpot, x0: number, x1: number, y: number): BandSpot {
+  const { y0: _y0, y1: _y1, ...rest } = band;
+  return { ...rest, x0: round2(x0), x1: round2(x1), y: round2(y) };
+}
+
+/** A void standing on one x, from the lower y to the upper. */
+function verticalVoid(band: BandSpot, x: number, y0: number, y1: number): BandSpot {
+  const { slope: _slope, ...rest } = band;
+  const lo = Math.min(y0, y1);
+  const hi = Math.max(y0, y1);
+  return {
+    ...rest,
+    x0: round2(x),
+    x1: round2(x),
+    y: round2((lo + hi) / 2),
+    y0: round2(lo),
+    y1: round2(hi),
+    kind: "void",
+  };
 }
 
 // Finishing

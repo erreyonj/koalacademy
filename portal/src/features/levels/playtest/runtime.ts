@@ -19,12 +19,13 @@
  * - No hull HP. Hard hits are counted so a level can be judged on them.
  */
 import {
+  bodyFromEnter,
   borealisFromSpot,
   previewLevel,
   type PreviewLevel,
 } from "../adapter";
 import { fromView } from "../geometry";
-import { validateLevel } from "../model";
+import { originOf, validateLevel } from "../model";
 import type { BorealisSpot, LevelFile, LevelView } from "../types";
 import {
   resolveMassesAgainst,
@@ -48,11 +49,12 @@ import {
 } from "../../notehead/modules/exit-zone";
 import {
   BREAK_SPEED,
+  chartFaded,
   FIXED_DT,
   GRAVITY,
-  WORLD_H,
-  WORLD_W,
+  worldOfView,
   aimFromPull,
+  hitsVoid,
   isSlopedStep,
   launchVelocity,
   ledgeById,
@@ -88,6 +90,25 @@ const CHART_STALL_LIMIT = 6;
 export interface SceneDoor {
   to: string;
   facing: OpeningFacing;
+  /** The entrance of `to` the ship arrives at, when the exit names one. */
+  enter?: string;
+}
+
+/** An entrance of the level: the pose a ship arrives with. */
+export interface SceneEntrance {
+  id: string;
+  body: Body;
+  /** The ship leaves before it lands, so it must be caught with a warp. */
+  mustCatch: boolean;
+}
+
+/** The pose of the entrance with this id, or null when the level has none. */
+export function entranceOf(
+  scene: Pick<PlaytestScene, "entrances">,
+  id: string | undefined,
+): SceneEntrance | null {
+  if (id === undefined) return null;
+  return scene.entrances.find((entrance) => entrance.id === id) ?? null;
 }
 
 /** The exit a ship left through, and the level it was headed for. */
@@ -106,7 +127,10 @@ export interface PlaytestScene {
   openings: FrameOpening[];
   /** One entry per opening: its route target, or null for a plain exit. */
   doors: (SceneDoor | null)[];
+  /** The origin entrance's pose. */
   start: Body;
+  /** Every entrance, origin first. An exit can name one to arrive at. */
+  entrances: SceneEntrance[];
 }
 
 export interface PlaytestState {
@@ -130,10 +154,18 @@ export interface PlaytestState {
   warp: Ledge | null;
   /** Why the last reset happened, for the HUD. */
   notice: string | null;
+  /**
+   * Frames left in the ship-shatter animation after a void hit. The body
+   * stays where it broke until this reaches 0, then the level retries.
+   */
+  shatter: number;
 }
 
 /** The reset notice `advance` sets when the ship leaves before collecting everything. */
 const LEFT_EARLY = "Left early. Collect every Borealis first.";
+/** How long the void shatter plays before the retry. Matches the game's hull breach. */
+const SHATTER_S = 0.88;
+export const SHATTER_FRAMES = Math.max(1, Math.round(SHATTER_S / FIXED_DT));
 /** Frames of hands-off flight checked for a free ride out an exit (10 s). */
 const UNATTENDED_FRAMES = 600;
 
@@ -141,7 +173,7 @@ const UNATTENDED_FRAMES = 600;
 function staticBlocker(level: LevelFile): string | null {
   const errors = validateLevel(level);
   if (errors.length > 0) return errors[0]!;
-  if (!level.enter) return "Place an enter point first.";
+  if (level.enters.length === 0) return "Place an enter point first.";
   if (level.exits.length === 0) return "Add an exit first.";
   return null;
 }
@@ -171,7 +203,7 @@ export function playBlocker(level: LevelFile): string | null {
   if (fixed) return fixed;
   // A `mustCatch` Enter point declares this on purpose: the player catches the
   // ship with an Anachrometer warp, so the hands-off flight is not a defect.
-  if (!level.enter?.mustCatch && exitsUnattended(level)) {
+  if (!originOf(level)?.mustCatch && exitsUnattended(level)) {
     return "The ship flies out an exit before it lands on anything. Start it higher or away from the exit, or mark the Enter point Must catch.";
   }
   return null;
@@ -182,7 +214,8 @@ export function buildScene(
   level: LevelFile,
   precomputedPreview?: PreviewLevel,
 ): PlaytestScene | null {
-  if (staticBlocker(level) !== null || !level.enter) return null;
+  const origin = originOf(level);
+  if (staticBlocker(level) !== null || !origin) return null;
   const preview = precomputedPreview ?? previewLevel(level, { ticks: false });
   return {
     view: level.view,
@@ -195,15 +228,20 @@ export function buildScene(
     borealis: level.borealis.map(borealisFromSpot),
     openings: preview.openings,
     doors: level.exits.map((exit) =>
-      exit.to !== undefined ? { to: exit.to, facing: exit.facing } : null,
+      exit.to !== undefined
+        ? {
+            to: exit.to,
+            facing: exit.facing,
+            ...(exit.enter !== undefined ? { enter: exit.enter } : {}),
+          }
+        : null,
     ),
-    start: {
-      x: level.enter.x,
-      y: level.enter.y,
-      vx: level.enter.vx,
-      vy: level.enter.vy,
-      restingOn: null,
-    },
+    start: bodyFromEnter(origin),
+    entrances: level.enters.map((enter) => ({
+      id: enter.id,
+      body: bodyFromEnter(enter),
+      mustCatch: Boolean(enter.mustCatch),
+    })),
   };
 }
 
@@ -227,6 +265,7 @@ export function createState(
     departed: null,
     warp: null,
     notice,
+    shatter: 0,
   };
 }
 
@@ -244,12 +283,13 @@ export function resetState(
   return createState(scene, state, notice);
 }
 
-function outOfBounds(body: Body): boolean {
+function outOfBounds(scene: PlaytestScene, body: Body): boolean {
+  const world = worldOfView(scene.view);
   return (
     body.y < -OOB_Y ||
-    body.y > WORLD_H + OOB_Y ||
+    body.y > world.h + OOB_Y ||
     body.x < -OOB_X ||
-    body.x > WORLD_W + OOB_X
+    body.x > world.w + OOB_X
   );
 }
 
@@ -269,7 +309,11 @@ export function stepBody(
     next = solid.body;
     hit = solid.hit;
     if (scene.openings.length > 0) {
-      const sealed = containAgainstOpenings(next, scene.openings);
+      const sealed = containAgainstOpenings(
+        next,
+        scene.openings,
+        worldOfView(scene.view),
+      );
       next = sealed.body;
       hit = hit || sealed.hit;
     }
@@ -284,6 +328,10 @@ export function advance(
   opts: { gems?: boolean } = {},
 ): PlaytestState {
   if (runOver(state)) return state;
+  if (state.shatter > 0) {
+    if (state.shatter === 1) return resetState(scene, state, "Void.");
+    return { ...state, shatter: state.shatter - 1 };
+  }
 
   const moved = stepBody(scene, state.body);
   const body = moved.body;
@@ -298,7 +346,8 @@ export function advance(
 
   const leftBy = scene.openings.findIndex(
     (opening) =>
-      leftFrameThroughOpening(opening, body) || touchedOpening(opening, body),
+      leftFrameThroughOpening(opening, body, worldOfView(scene.view)) ||
+      touchedOpening(opening, body),
   );
   const left = leftBy >= 0;
   const next: PlaytestState = {
@@ -313,6 +362,16 @@ export function advance(
     notice: state.notice,
   };
 
+  if (hitsVoid(state.body, body, scene.ledges)) {
+    return {
+      ...next,
+      body: { ...body, vx: 0, vy: 0, restingOn: null },
+      warp: null,
+      shatter: SHATTER_FRAMES,
+      notice: "Void.",
+    };
+  }
+
   const door = left ? scene.doors[leftBy] : null;
   if (left && door) {
     // A door to another level is open whatever has been collected.
@@ -322,7 +381,7 @@ export function advance(
     if (allCollected) return { ...next, cleared: true, notice: null };
     return resetState(scene, next, LEFT_EARLY);
   }
-  if (outOfBounds(body)) {
+  if (outOfBounds(scene, body)) {
     return resetState(scene, next, "Out of bounds.");
   }
 
@@ -489,6 +548,8 @@ export function chartShot(
   let apex = { x: current.x, y: current.y };
   let landedOn: string | null = null;
   let stillFrames = 0;
+  let length = 0;
+  let apexLength = 0;
 
   for (let frame = 0; frame < CHART_FRAMES && !landedOn; frame++) {
     const prevX = current.x;
@@ -496,18 +557,26 @@ export function chartShot(
     const result = stepBody(scene, current);
     current = result.body;
     if (frame % 2 === 0) points.push({ x: current.x, y: current.y });
-    if (current.y >= apex.y) apex = { x: current.x, y: current.y };
+    length += Math.hypot(current.x - prevX, current.y - prevY);
+    if (current.y >= apex.y) {
+      apex = { x: current.x, y: current.y };
+      apexLength = length;
+    }
+    if (chartFaded(current.vy, length, apexLength)) {
+      points.push({ x: current.x, y: current.y });
+      break;
+    }
     if (
       scene.openings.some(
         (opening) =>
-          leftFrameThroughOpening(opening, current) ||
+          leftFrameThroughOpening(opening, current, worldOfView(scene.view)) ||
           touchedOpening(opening, current),
       )
     ) {
       points.push({ x: current.x, y: current.y });
       break;
     }
-    if (outOfBounds(current)) break;
+    if (outOfBounds(scene, current)) break;
     const moveDx = current.x - prevX;
     const moveDy = current.y - prevY;
     if (!current.restingOn && moveDx * moveDx + moveDy * moveDy < 0.25) {

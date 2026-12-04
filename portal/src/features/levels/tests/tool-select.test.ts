@@ -74,7 +74,7 @@ describe("select tool", () => {
     const h = populated();
 
     h.drag(v(40, 60), v(60, 80));
-    expect(toView("portrait", h.level.enter!).x).toBeCloseTo(60, 1);
+    expect(toView("portrait", h.level.enters[0]!).x).toBeCloseTo(60, 1);
 
     h.drag(v(148, 120), v(168, 140));
     expect(toView("portrait", h.level.borealis[0]!).x).toBeCloseTo(168, 1);
@@ -120,11 +120,11 @@ describe("select tool", () => {
     expect(h.level.borealis).toHaveLength(1);
   });
 
-  it("Delete removes the enter point, an exit, a band, and a terrain shape", () => {
+  it("Delete keeps the last entrance, and removes an exit, a band, and a terrain shape", () => {
     const h = populated();
     h.click(v(40, 60));
     h.key("Delete");
-    expect(h.level.enter).toBeNull();
+    expect(h.level.enters).toHaveLength(1);
 
     h.click(v(130, 1));
     h.key("Backspace");
@@ -182,5 +182,49 @@ describe("select tool", () => {
     const h = populated();
     h.click(v(148, 120));
     expect(h.undoDepth).toBe(0);
+  });
+
+  it("copies a terrain shape and pastes a nudged duplicate", () => {
+    const h = populated();
+    h.click(v(20, 300));
+    expect(h.state.selection?.vertex).toBe(0);
+    expect(h.key("c", { ctrlKey: true })).toBe(true);
+    const source = h.level.terrain[0]!.points[0]!;
+    expect(h.key("v", { ctrlKey: true })).toBe(true);
+    expect(h.level.terrain).toHaveLength(2);
+    const copy = h.level.terrain[1]!;
+    expect(copy.id).toBe("terrain-2");
+    expect(copy.closed).toBe(true);
+    expect(copy.points[0]!.x).toBeCloseTo(source.x + 40, 1);
+    expect(copy.points[0]!.y).toBeCloseTo(source.y + 40, 1);
+    expect(h.state.selection).toEqual({ kind: "terrain", id: "terrain-2" });
+    expect(h.undoDepth).toBe(1);
+    h.key("z", { ctrlKey: true });
+    expect(h.level.terrain).toHaveLength(1);
+    expect(h.key("v", { ctrlKey: true })).toBe(true);
+    expect(h.level.terrain[1]!.points[0]!.x).toBeCloseTo(source.x + 80, 1);
+  });
+
+  it("pastes the copied terrain into another level of the route", () => {
+    const h = populated();
+    h.click(v(60, 320));
+    expect(h.key("c", { ctrlKey: true })).toBe(true);
+    h.store.dispatch({ type: "addLevel" });
+    expect(h.level.terrain).toHaveLength(0);
+    expect(h.key("v", { ctrlKey: true })).toBe(true);
+    expect(h.level.terrain).toHaveLength(1);
+    expect(h.level.terrain[0]!.closed).toBe(true);
+    expect(h.state.selection).toEqual({ kind: "terrain", id: "terrain-1" });
+  });
+
+  it("copies only terrain and will not paste into a locked layer", () => {
+    const h = populated();
+    h.click(v(148, 120));
+    expect(h.key("c", { ctrlKey: true })).toBe(false);
+    h.click(v(60, 320));
+    expect(h.key("c", { ctrlKey: true })).toBe(true);
+    h.store.dispatch({ type: "layer", layer: "terrain", patch: { locked: true } });
+    expect(h.key("v", { ctrlKey: true })).toBe(false);
+    expect(h.level.terrain).toHaveLength(1);
   });
 });

@@ -423,6 +423,37 @@
   height: 100%;
 }
 
+/*
+ * Wide levels. The viewfinder is one landscape frame. The world inside it is
+ * --nh-world-k times the frame each way (sky video, rock, live art), and the
+ * view sets its transform each paint: scale(zoom) translate(-window origin).
+ * Hidden until the first camera transform lands so a level never flashes the
+ * whole world before the camera finds the ship.
+ */
+.notehead-viewfinder {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 1.3% / 2.3%;
+  contain: paint;
+}
+
+.notehead-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% * var(--nh-world-k, 1));
+  height: calc(100% * var(--nh-world-k, 1));
+  transform-origin: 0 0;
+  transform: scale(calc(1 / var(--nh-world-k, 1)));
+  will-change: transform;
+}
+
+.notehead-world:not([data-cam]) {
+  visibility: hidden;
+}
+
 .notehead-backdrop-svg {
   position: absolute;
   inset: 0;
@@ -607,6 +638,19 @@
   stroke: var(--nh-rock-edge);
   stroke-width: 2.6;
   stroke-linejoin: round;
+}
+
+.notehead-terrain-textured {
+  stroke: none;
+}
+
+/* A void boundary: not a surface. Touching it destroys the ship. */
+.notehead-void {
+  fill: none;
+  stroke: #7a5cff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 2.4 1.8;
 }
 
 .notehead-tread {

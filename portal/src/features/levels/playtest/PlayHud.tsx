@@ -1,7 +1,18 @@
 "use client";
 
 import { TONATION_CAP, HULL_MAX, type PlaySession } from "../store";
+import type { PitchName } from "../types";
 import type { PlaytestState } from "./runtime";
+
+/** The interval the HUD asks for, and where it comes from. */
+export interface PlayInterval {
+  /** A Borealis container the ship is inside, or the level's own interval. */
+  source: "container" | "level";
+  /** The container id, or the level id. */
+  id: string;
+  label: string;
+  pitches: readonly PitchName[];
+}
 
 export type WarpBadge = "off" | "ready" | "warping";
 
@@ -30,9 +41,12 @@ export function PlayHud({
   state,
   session,
   inRoute = false,
+  interval = null,
 }: {
   state: PlaytestState;
   session: PlaySession;
+  /** What the game's interval HUD would show where the ship is now. */
+  interval?: PlayInterval | null;
   /** True when more than one level is in play, so Shift+R restarts the route. */
   inRoute?: boolean;
 }) {
@@ -101,6 +115,23 @@ export function PlayHud({
       >
         Borealis {state.collected}/{state.total} · shots {state.shots} · hard hits{" "}
         {state.hardHits} · resets {state.resets}
+      </div>
+      <div
+        className="mt-1 font-mono text-[0.72rem] tracking-wide text-zinc-300"
+        data-testid="play-hud-interval"
+        data-source={interval?.source ?? "none"}
+        data-interval-id={interval?.id ?? ""}
+      >
+        {interval ? (
+          <>
+            interval: {interval.pitches.length > 0 ? interval.pitches.join(" → ") : "no Borealis inside"}{" "}
+            <span className="text-zinc-500">
+              ({interval.label}, {interval.source === "container" ? `container ${interval.id}` : "level"})
+            </span>
+          </>
+        ) : (
+          <span className="text-zinc-500">interval: none here</span>
+        )}
       </div>
       <div className="mt-1 text-xs text-zinc-400" data-testid="play-hud-status">
         {statusLine(state, session)}

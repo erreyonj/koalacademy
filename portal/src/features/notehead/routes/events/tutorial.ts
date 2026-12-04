@@ -1,5 +1,5 @@
 /**
- * The tutorial route (`../tutorial.route.json`, id `tutorial`, origin
+ * The tutorial route (`../tutorial-world.route.json`, id `tutorial-world`, origin
  * `landing`). It carries the game's special events: the slingshot lesson on
  * `landing` (the start; breaking its band crashes the ship into `notch`), the
  * Anachrometer repair and first Tonation interval on `notch`, an interval on
@@ -18,7 +18,7 @@ import type { RouteEvents } from "./types";
 export const NOTCH_TEACH_Y = 906;
 
 export const TUTORIAL_EVENTS: RouteEvents = {
-  routeId: "tutorial",
+  routeId: "tutorial-world",
   levels: {
     landing: {
       enter: ["launch-enter"],

@@ -6,11 +6,14 @@ import {
   addTerrain,
   createLevel,
   hashSeed,
+  originOf,
   parseLevel,
   serializeLevel,
   setEnter,
   validateLevel,
+  type EnterPose,
 } from "../model";
+import { CHART_FADE_LENGTH } from "../../notehead/modules/sim";
 import {
   STALL_FRAMES,
   advance,
@@ -28,11 +31,11 @@ import { getRoute } from "../../notehead/routes/registry";
 import { fromSvgPoint, type Body, type RegionId } from "../../notehead/modules/sim";
 import { createEditorStore } from "../store";
 import { handleKey } from "../tools";
-import type { EnterPoint, LevelFile } from "../types";
+import type { LevelFile } from "../types";
 
 /** A floor, one band over it, an exit through the top. */
 function level(opts: {
-  enter?: EnterPoint;
+  enter?: EnterPose;
   gems?: { id: string; x: number; y: number }[];
   exit?: boolean;
 } = {}): LevelFile {
@@ -89,11 +92,11 @@ describe("playBlocker / buildScene", () => {
     lv = addExit(lv, { id: "exit-2", facing: "down", x0: 18, x1: 774, y0: 0, y1: 0 });
     expect(playBlocker(lv)).toMatch(/flies out an exit/);
     // Starting exactly on the floor is the same problem.
-    expect(playBlocker({ ...lv, enter: { x: 18, y: 17.78, vx: 1848.72, vy: 3.8 } })).toMatch(
+    expect(playBlocker(setEnter(lv, { x: 18, y: 17.78, vx: 1848.72, vy: 3.8 }))).toMatch(
       /flies out an exit/,
     );
     // Dropping onto the band first is a playable level, even with that exit.
-    expect(playBlocker({ ...lv, enter: { x: 450, y: 800, vx: 0, vy: 0 } })).toBeNull();
+    expect(playBlocker(setEnter(lv, { x: 450, y: 800, vx: 0, vy: 0 }))).toBeNull();
     // The static checks still come first.
     expect(playBlocker(level({ exit: false }))).toBe("Add an exit first.");
   });
@@ -102,17 +105,21 @@ describe("playBlocker / buildScene", () => {
     let lv = level({ enter: { x: 18, y: 35.56, vx: 1848.72, vy: 3.8 } });
     lv = addExit(lv, { id: "exit-2", facing: "down", x0: 18, x1: 774, y0: 0, y1: 0 });
     expect(playBlocker(lv)).toMatch(/Must catch/);
-    const caught = { ...lv, enter: { ...lv.enter!, mustCatch: true } };
+    const caught = setEnter(lv, { ...originOf(lv)!, mustCatch: true });
     expect(playBlocker(caught)).toBeNull();
     // Round trips through the file format; absent stays absent.
     const parsed = parseLevel(serializeLevel(caught));
-    expect(parsed.ok && parsed.level.enter?.mustCatch).toBe(true);
+    expect(parsed.ok && originOf(parsed.level)?.mustCatch).toBe(true);
     const plain = parseLevel(serializeLevel(lv));
-    expect(plain.ok && "mustCatch" in plain.level.enter!).toBe(false);
-    // A bad value is rejected.
+    expect(plain.ok && "mustCatch" in originOf(plain.level)!).toBe(false);
+    // A bad value is rejected, in a file's `enter` and in the editor's `enters`.
+    const file = JSON.parse(serializeLevel(lv));
     expect(
-      validateLevel({ ...lv, enter: { ...lv.enter!, mustCatch: "yes" } }),
+      validateLevel({ ...file, enter: { ...file.enter, mustCatch: "yes" } }),
     ).toContain("enter.mustCatch must be a boolean");
+    expect(
+      validateLevel({ ...lv, enters: [{ ...originOf(lv)!, mustCatch: "yes" }] }),
+    ).toContain("enters[0].mustCatch must be a boolean");
   });
 
   it("starts the playtest with the Anachrometer on for a mustCatch level", () => {
@@ -143,6 +150,49 @@ describe("playBlocker / buildScene", () => {
   it("uses the landscape region for landscape levels", () => {
     const lv = { ...level(), view: "landscape" as const };
     expect(buildScene(lv)?.regionId).toBe("landscape");
+  });
+
+  it("uses the wide region for wide levels", () => {
+    const lv = { ...level(), view: "wide" as const };
+    expect(buildScene(lv)?.regionId).toBe("wide");
+  });
+});
+
+describe("a wide world", () => {
+  function wide(): LevelFile {
+    let lv = createLevel("wide-play", "wide");
+    lv = addTerrain(lv, {
+      id: "floor",
+      closed: false,
+      tickSeed: hashSeed("floor"),
+      points: [
+        { x: 0, y: 150 },
+        { x: 1800, y: 150 },
+      ],
+    });
+    lv = addBand(lv, { id: "band-1", x0: 1500, x1: 1700, y: 600, kind: "band" });
+    lv = setEnter(lv, { x: 1600, y: 1100, vx: 0, vy: 0 });
+    return addExit(lv, { id: "exit-1", facing: "right", x0: 1800, x1: 1800, y0: 600, y1: 1200 });
+  }
+
+  it("plays past the plain frame without going out of bounds", () => {
+    const scene = buildScene(wide());
+    expect(scene).not.toBeNull();
+    let state = createState(scene!);
+    for (let i = 0; i < 400; i++) state = advance(scene!, state);
+    expect(state.body.x).toBeGreaterThan(900);
+    expect(state.notice).not.toBe("Out of bounds.");
+    expect(state.body.restingOn).toBe("band-1");
+  });
+
+  it("leaves through an exit on the wide world's own edge", () => {
+    const scene = buildScene(wide())!;
+    const state = createState(scene);
+    const out = advance(scene, {
+      ...state,
+      body: { x: 1800 + 200, y: 800, vx: 300, vy: 0, restingOn: null },
+    });
+    expect(out.cleared || out.notice !== null).toBe(true);
   });
 });
 
@@ -189,6 +239,30 @@ describe("flight", () => {
     expect(state.collected).toBe(0);
   });
 
+  it("shatters the ship on a void boundary, then retries the level", () => {
+    const scene = sceneOf(
+      addBand(
+        level({ enter: { x: 450, y: 900, vx: 0, vy: -400 } }),
+        { id: "void-1", x0: 200, x1: 700, y: 750, kind: "void" },
+      ),
+    );
+    let state = createState(scene);
+    let impact: PlaytestState | null = null;
+    for (let i = 0; i < 1200 && state.resets === 0; i++) {
+      state = advance(scene, state);
+      if (!impact && state.shatter > 0) impact = state;
+    }
+    expect(impact).not.toBeNull();
+    expect(impact!.resets).toBe(0);
+    expect(impact!.notice).toBe("Void.");
+    expect(advance(scene, impact!).body).toEqual(impact!.body);
+    expect(state.resets).toBe(1);
+    expect(state.shatter).toBe(0);
+    expect(state.notice).toBe("Void.");
+    expect(state.body).toEqual(scene.start);
+    expect(state.collected).toBe(0);
+  });
+
   it("resets a ship stuck on rock", () => {
     const scene = sceneOf(level({ enter: { x: 450, y: 100, vx: 0, vy: 0 } }));
     const state = run(scene, createState(scene), (s) => s.resets > 0, STALL_FRAMES * 3);
@@ -226,12 +300,32 @@ describe("shots", () => {
     expect(fire(scene, state, { x: 0, y: -2 })).toBe(state);
   });
 
-  it("charts a flight that rises and lands back on the band", () => {
+  const pathLength = (points: readonly { x: number; y: number }[]) =>
+    points.slice(1).reduce(
+      (sum, p, i) => sum + Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y),
+      0,
+    );
+
+  it("charts through the apex, then only one fade length past it", () => {
     const { scene, state } = seated();
     const chart = chartShot(scene, state.body, { x: 0, y: -300 });
     expect(chart.points.length).toBeGreaterThan(4);
     expect(chart.apex!.y).toBeGreaterThan(state.body.y);
+    expect(chart.landedOn).toBeNull();
+    const apexIndex = chart.points.findIndex(
+      (p) => Math.hypot(p.x - chart.apex!.x, p.y - chart.apex!.y) < 12,
+    );
+    expect(apexIndex).toBeGreaterThan(0);
+    const after = pathLength(chart.points.slice(apexIndex));
+    expect(after).toBeGreaterThanOrEqual(CHART_FADE_LENGTH * 0.9);
+    expect(after).toBeLessThan(CHART_FADE_LENGTH * 1.3);
+  });
+
+  it("charts a short hop that lands back on the band in full", () => {
+    const { scene, state } = seated();
+    const chart = chartShot(scene, state.body, { x: 0, y: -40 });
     expect(chart.landedOn).toBe("band-1");
+    expect(chart.apex!.y).toBeGreaterThan(state.body.y);
   });
 
   it("charts nothing in flight", () => {

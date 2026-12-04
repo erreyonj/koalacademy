@@ -2,7 +2,7 @@
 
 import { button, select } from "./fields";
 import { routeFileName } from "../model";
-import { patchExit } from "../model";
+import { enterLabel, patchExit } from "../model";
 import type { EditorState, EditorStore } from "../store";
 import type { ExitOpening, LevelFile } from "../types";
 
@@ -37,6 +37,46 @@ export function ExitTargetSelect({
         <option key={l.id} value={l.id}>
           {l.id}
           {l.id === self ? " (this level)" : ""}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * Dropdown of the entrances of the level an exit leads to. Empty means the
+ * default arrival: that level's origin going forward, its matching door going
+ * back.
+ */
+export function ExitEnterSelect({
+  exit,
+  library,
+  onChange,
+  testId,
+}: {
+  exit: ExitOpening;
+  library: readonly LevelFile[];
+  onChange: (enter: string | undefined) => void;
+  testId?: string;
+}) {
+  const target = library.find((l) => l.id === exit.to);
+  const enters = target?.enters ?? [];
+  const known = exit.enter === undefined || enters.some((e) => e.id === exit.enter);
+  return (
+    <select
+      className={select}
+      value={exit.enter ?? NONE}
+      disabled={!target}
+      data-testid={testId}
+      aria-label={`Entrance exit ${exit.id} arrives at`}
+      onChange={(e) => onChange(e.target.value === NONE ? undefined : e.target.value)}
+    >
+      <option value={NONE}>default</option>
+      {!known && <option value={exit.enter}>{exit.enter} (missing)</option>}
+      {enters.map((enter, index) => (
+        <option key={enter.id} value={enter.id}>
+          {enterLabel(enter)}
+          {index === 0 ? " (start)" : ""}
         </option>
       ))}
     </select>
@@ -109,6 +149,9 @@ export function RouteConfig({ store, state }: { store: EditorStore; state: Edito
       ) : (
         level.exits.map((exit) => {
           const dangling = exit.to !== undefined && !library.some((l) => l.id === exit.to);
+          const target = library.find((l) => l.id === exit.to);
+          const lostEnter =
+            exit.enter !== undefined && target && !target.enters.some((e) => e.id === exit.enter);
           return (
             <div key={exit.id} className="flex flex-col gap-0.5">
               <label className="flex items-center justify-between gap-2 text-xs">
@@ -125,6 +168,23 @@ export function RouteConfig({ store, state }: { store: EditorStore; state: Edito
               {dangling && (
                 <p className="text-[10px] text-amber-300">
                   No level named &quot;{exit.to}&quot; in this route. Playing it resets the level.
+                </p>
+              )}
+              {target && (target.enters.length > 1 || exit.enter !== undefined) && (
+                <label className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-zinc-500">arrives at</span>
+                  <ExitEnterSelect
+                    exit={exit}
+                    library={library}
+                    onChange={(enter) =>
+                      store.dispatch({ type: "edit", level: patchExit(level, exit.id, { enter }) })
+                    }
+                  />
+                </label>
+              )}
+              {lostEnter && (
+                <p className="text-[10px] text-amber-300">
+                  &quot;{exit.to}&quot; has no entrance &quot;{exit.enter}&quot;. The ship arrives the default way.
                 </p>
               )}
             </div>

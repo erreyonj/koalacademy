@@ -10,12 +10,14 @@ import {
 } from "./exit-zone";
 import {
   BREAK_SPEED,
+  applyTraction,
+  chartFaded,
   FIXED_DT,
   GRAVITY,
   MASS_HIT_SPEED,
   SHIP_R,
-  WORLD_H,
-  WORLD_W,
+  TRACTION_MIN_NY,
+  worldFor,
   fromSvgPoint,
   isSlopedStep,
   launchVelocity,
@@ -220,8 +222,8 @@ function resolveOne(
     }
   }
 
-  const x = bestPx + bestNx * SHIP_R;
-  const y = bestPy + bestNy * SHIP_R;
+  let x = bestPx + bestNx * SHIP_R;
+  let y = bestPy + bestNy * SHIP_R;
   // Speed into the rock (positive = driving into the wall).
   const into = Math.max(0, -(body.vx * bestNx + body.vy * bestNy));
   // Kill inward velocity; keep tangential slide.
@@ -231,6 +233,18 @@ function resolveOne(
   if (vn < 0) {
     vx -= vn * bestNx;
     vy -= vn * bestNy;
+    // Traction on ground-like surfaces: brake the slide by the normal impulse.
+    ({ vx, vy } = applyTraction(vx, vy, bestNx, bestNy, -vn));
+    // Gripped on a slope: lift straight up onto the surface instead of along
+    // its normal, which would creep the ship downhill a little every frame.
+    if (
+      bestNy >= TRACTION_MIN_NY &&
+      bestNy < 1 - 1e-9 &&
+      vx * vx + vy * vy < 1e-9
+    ) {
+      x = cx;
+      y = cy + (y - cy) / bestNy;
+    }
   }
   // Clear resting if the rock shoved us; impact HP only on hard contact speed.
   return {
@@ -342,7 +356,7 @@ export function previewSubstepSolid(
   if (!next.restingOn || isSlopedStep(seat)) {
     next = resolveMasses(next, regionId).body;
     if (openings.length > 0) {
-      next = containAgainstOpenings(next, openings).body;
+      next = containAgainstOpenings(next, openings, worldFor(regionId)).body;
     }
   }
   return next;
@@ -367,11 +381,14 @@ export function chartShotSolid(
   const ledges = ledgesFor(regionId);
   const prepared = preparedList(logicalMasses(regionId));
   const hasOpenings = Boolean(openings && openings.length > 0);
+  const world = worldFor(regionId);
   const policy: StepPolicy = { breakSpeed: BREAK_SPEED, catchBands: true };
   const points = [{ x: body.x, y: body.y }];
   let apex: { x: number; y: number } | null = { x: current.x, y: current.y };
   let landedOn: string | null = null;
   let stillFrames = 0;
+  let length = 0;
+  let apexLength = 0;
 
   for (let frame = 0; frame < CHART_SOLID_FRAMES && !landedOn; frame++) {
     const prevX = current.x;
@@ -382,19 +399,27 @@ export function chartShotSolid(
     if (!next.restingOn || isSlopedStep(seat)) {
       next = resolvePreparedMasses(next, prepared).body;
       if (hasOpenings && openings) {
-        next = containAgainstOpenings(next, openings).body;
+        next = containAgainstOpenings(next, openings, world).body;
       }
     }
     current = next;
 
     if (frame % 2 === 0) points.push({ x: current.x, y: current.y });
-    if (!apex || current.y >= apex.y) apex = { x: current.x, y: current.y };
+    length += Math.hypot(current.x - prevX, current.y - prevY);
+    if (!apex || current.y >= apex.y) {
+      apex = { x: current.x, y: current.y };
+      apexLength = length;
+    }
+    if (chartFaded(current.vy, length, apexLength)) {
+      points.push({ x: current.x, y: current.y });
+      break;
+    }
 
     if (hasOpenings && openings) {
       let exited = false;
       for (let i = 0; i < openings.length; i++) {
         const op = openings[i]!;
-        if (leftFrameThroughOpening(op, current) || touchedOpening(op, current)) {
+        if (leftFrameThroughOpening(op, current, world) || touchedOpening(op, current)) {
           exited = true;
           break;
         }
@@ -407,9 +432,9 @@ export function chartShotSolid(
 
     if (
       current.y < -240 ||
-      current.y > WORLD_H + 240 ||
+      current.y > world.h + 240 ||
       current.x < -120 ||
-      current.x > WORLD_W + 120
+      current.x > world.w + 120
     ) {
       break;
     }

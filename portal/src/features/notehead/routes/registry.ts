@@ -13,6 +13,7 @@ import taurus from "./taurus.route.json";
 import modulo from "./modulo.route.json";
 import modulo3 from "./modulo3.route.json";
 import tutorial from "./tutorial.route.json";
+import tutorialWorld from "./tutorial-world.route.json";
 import { buildLevelScene, registerScene, type LevelScene } from "./scene";
 
 export interface GameRoute {
@@ -23,7 +24,7 @@ export interface GameRoute {
   scenes: ReadonlyMap<string, LevelScene>;
 }
 
-export const DEFAULT_ROUTE_ID = "tutorial";
+export const DEFAULT_ROUTE_ID = "tutorial-world";
 
 const SOURCES: Record<string, unknown> = {
   notch1,
@@ -33,6 +34,7 @@ const SOURCES: Record<string, unknown> = {
   modulo,
   modulo3,
   tutorial,
+  "tutorial-world": tutorialWorld,
 };
 
 /** Route ids the game ships. */

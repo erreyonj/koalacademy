@@ -27,6 +27,19 @@ export const PORTRAIT_VIEW: SvgViewSize = { w: 200, h: 360 };
  */
 export const LANDSCAPE_VIEW: SvgViewSize = { w: 554, h: 308 };
 /**
+ * A wide level is a landscape world {@link WIDE_SCALE} times the frame in each
+ * direction (four times the area). The on-screen camera is still the landscape
+ * frame: a viewfinder that follows the ship across the world. View units stay
+ * the same pixels and the same logical distance, so the ship, bands, gems and
+ * every physics constant read exactly as in a plain landscape level. Only the
+ * world is bigger.
+ */
+export const WIDE_SCALE = 2;
+export const WIDE_VIEW: SvgViewSize = {
+  w: LANDSCAPE_VIEW.w * WIDE_SCALE,
+  h: LANDSCAPE_VIEW.h * WIDE_SCALE,
+};
+/**
  * Landscape render scale. 1 shows the authored frame edge to edge, like
  * portrait. Below 1 would zoom out and add a sky gutter around the level,
  * which also throws off pointer mapping and the editor's frame.
@@ -34,13 +47,12 @@ export const LANDSCAPE_VIEW: SvgViewSize = { w: 554, h: 308 };
 export const LANDSCAPE_CAMERA = 1;
 
 /** Outer SVG view + content origin for the landscape zoomed-out camera. */
-export function landscapeCameraFrame(): {
+export function landscapeCameraFrame(content: SvgViewSize = LANDSCAPE_VIEW): {
   content: SvgViewSize;
   view: SvgViewSize;
   ox: number;
   oy: number;
 } {
-  const content = LANDSCAPE_VIEW;
   const view = { w: content.w / LANDSCAPE_CAMERA, h: content.h / LANDSCAPE_CAMERA };
   return {
     content,
@@ -55,12 +67,31 @@ const SVG_H = PORTRAIT_VIEW.h;
 const SX = WORLD_W / SVG_W;
 const SY = WORLD_H / SVG_H;
 
-function scalesFor(view: SvgViewSize): { sx: number; sy: number } {
-  return { sx: WORLD_W / view.w, sy: WORLD_H / view.h };
+/** Logical points per view unit for a region. A wide world keeps the landscape ratio. */
+function scalesFor(regionId: RegionId): { sx: number; sy: number } {
+  const view = svgViewFor(regionId);
+  const world = worldFor(regionId);
+  return { sx: world.w / view.w, sy: world.h / view.h };
 }
 
 export const SHIP_R = 7 * SY;
 export const GRAVITY = 700 * SY;
+/**
+ * The aim guide always reaches the apex, then keeps going this far (path
+ * length, in ship lengths of 2 × `SHIP_R`) while it fades to nothing. The
+ * preview simulates only that far instead of the whole flight.
+ */
+export const CHART_SHIP_LENGTHS = 8;
+export const CHART_FADE_LENGTH = CHART_SHIP_LENGTHS * 2 * SHIP_R;
+
+/** True once a preview has passed its apex and run the full fade length. */
+export function chartFaded(
+  vy: number,
+  length: number,
+  apexLength: number,
+): boolean {
+  return vy <= 0 && length - apexLength >= CHART_FADE_LENGTH;
+}
 const LAND_EPS = 0.75 * SY;
 /**
  * Fall faster than this and bands no longer catch (logical |vy|).
@@ -91,6 +122,37 @@ export const SLIDE_SPEED = 80 * SX;
 export const SLIDE_ACCEL = 200 * SX;
 /** Tread slope: higher toward +x (wall), slides toward open sky (−x). */
 export const STAIR_SLOPE = 0.32;
+/**
+ * Coulomb traction against rock and the frame floor. Each contact brakes the
+ * ship along the surface by `FRICTION_MU` × the speed the surface just took
+ * out of it, so a hard landing skids less than a gentle one, a ship resting on
+ * flat ground loses `FRICTION_MU × gravity` per second, and a slope steeper
+ * than `atan(FRICTION_MU)` still slides (gravity beats traction).
+ */
+export const FRICTION_MU = 0.18;
+/** Surfaces facing less upward than this (walls, ceilings) give no traction. */
+export const TRACTION_MIN_NY = 0.2;
+
+/**
+ * Velocity after a ground contact. `vx` / `vy` are already stripped of the
+ * speed into the surface; `pressed` is that stripped (positive) normal speed.
+ * (`nx`, `ny`) is the unit surface normal, +y up.
+ */
+export function applyTraction(
+  vx: number,
+  vy: number,
+  nx: number,
+  ny: number,
+  pressed: number,
+): { vx: number; vy: number } {
+  if (ny < TRACTION_MIN_NY || pressed <= 0) return { vx, vy };
+  // Signed speed along the surface tangent (ny, -nx).
+  const along = vx * ny - vy * nx;
+  const slowed = Math.max(0, Math.abs(along) - FRICTION_MU * pressed);
+  const next = Math.sign(along) * slowed;
+  return { vx: next * ny, vy: -next * nx };
+}
+
 /** Soft spring that docks the ship to a Frequency Band's center. */
 export const DOCK_STIFF = 14;
 /** Velocity damping while docking on a band. */
@@ -110,17 +172,47 @@ export type RegionId = string;
 
 export const LAUNCH_REGION = "launch";
 export const LANDSCAPE_REGION = "landscape";
+/** The editor's plain wide frame (a landscape world {@link WIDE_SCALE}x the frame). */
+export const WIDE_REGION = "wide";
 
+/** A wide region: a landscape world bigger than the frame, seen through a camera. */
+export function isWideRegion(regionId: RegionId): boolean {
+  return regionId === WIDE_REGION || regionData(regionId)?.view === "wide";
+}
+
+/** Landscape or wide. Both use the landscape frame shape and aim cone. */
 export function isLandscapeRegion(regionId: RegionId): boolean {
   return (
-    regionId === LANDSCAPE_REGION || regionData(regionId)?.view === "landscape"
+    regionId === LANDSCAPE_REGION ||
+    isWideRegion(regionId) ||
+    regionData(regionId)?.view === "landscape"
   );
 }
 
 export function svgViewFor(regionId: RegionId): SvgViewSize {
+  if (isWideRegion(regionId)) return WIDE_VIEW;
   return isLandscapeRegion(regionId) ? LANDSCAPE_VIEW : PORTRAIT_VIEW;
 }
-export type LedgeKind = "band" | "step" | "block";
+
+/** The logical extent of a region: 900 x 1600, or twice that for a wide level. */
+export interface WorldSize {
+  w: number;
+  h: number;
+}
+
+export const FRAME_WORLD: WorldSize = { w: WORLD_W, h: WORLD_H };
+
+const WIDE_WORLD: WorldSize = { w: WORLD_W * WIDE_SCALE, h: WORLD_H * WIDE_SCALE };
+
+/** The world of a level view kind, for code that holds a scene rather than a region id. */
+export function worldOfView(view: "portrait" | "landscape" | "wide"): WorldSize {
+  return view === "wide" ? WIDE_WORLD : FRAME_WORLD;
+}
+
+export function worldFor(regionId: RegionId): WorldSize {
+  return isWideRegion(regionId) ? WIDE_WORLD : FRAME_WORLD;
+}
+export type LedgeKind = "band" | "step" | "block" | "void";
 
 export interface Scale {
   id: string;
@@ -165,6 +257,13 @@ export interface Ledge {
   kind: LedgeKind;
   /** Rise over run (+y up). Steps use a small slope so the ship slides off. */
   slope?: number;
+  /**
+   * Vertical void only. When both are set, the boundary is the segment
+   * `x = x0` from `y0` to `y1` (`x1` stays equal to `x0`). Absent on a
+   * horizontal ledge.
+   */
+  y0?: number;
+  y1?: number;
 }
 
 /** Landing rules for one `step` call. */
@@ -248,8 +347,11 @@ export const PROFILES: Record<DifficultyId, DifficultyProfile> = {
 
 /** Drag this far in logical pixels for a full-power shot. */
 export const PULL_REACH = 380;
-/** Speed at power 1 for an aimed shot. */
-export const AIM_SPEED = 2800;
+/**
+ * Speed at power 1 for an aimed shot. Range and apex height scale with speed²,
+ * so this (2800 × √0.85) puts a full-power shot 15% shorter than it was.
+ */
+export const AIM_SPEED = 2580;
 
 export const REGIONS: readonly Region[] = [
   { id: "launch", label: "Launch", scaleId: C_MAJOR.id, goalPitch: "G4" },
@@ -269,6 +371,36 @@ export const LAUNCH_SPACING = 140;
 const LAUNCH_RISE_MAX = LAUNCH_SPACING * 8.8;
 
 /** Surface height of a ledge at logical x (+y up). */
+/** A void standing on a constant x, spanning y0 to y1. */
+export function isVerticalVoid(ledge: {
+  kind: string;
+  y0?: number;
+  y1?: number;
+}): ledge is { kind: "void"; y0: number; y1: number } {
+  return (
+    ledge.kind === "void" &&
+    typeof ledge.y0 === "number" &&
+    typeof ledge.y1 === "number" &&
+    Number.isFinite(ledge.y0) &&
+    Number.isFinite(ledge.y1) &&
+    ledge.y0 !== ledge.y1
+  );
+}
+
+/** Both ends of a ledge. A vertical void stands on `x0`; everything else uses its slope. */
+export function ledgeEnds(ledge: Ledge): [{ x: number; y: number }, { x: number; y: number }] {
+  if (isVerticalVoid(ledge)) {
+    return [
+      { x: ledge.x0, y: ledge.y0 },
+      { x: ledge.x0, y: ledge.y1 },
+    ];
+  }
+  return [
+    { x: ledge.x0, y: ledgeYAt(ledge, ledge.x0) },
+    { x: ledge.x1, y: ledgeYAt(ledge, ledge.x1) },
+  ];
+}
+
 export function ledgeYAt(ledge: Ledge, x: number): number {
   const mid = (ledge.x0 + ledge.x1) / 2;
   return ledge.y + (ledge.slope ?? 0) * (x - mid);
@@ -291,7 +423,7 @@ export function regionById(id: RegionId): Region {
   const region = REGIONS.find((entry) => entry.id === id);
   if (region) return region;
   // A route level (or the editor's plain landscape frame): no goal pitch.
-  if (regionData(id) || id === LANDSCAPE_REGION) {
+  if (regionData(id) || id === LANDSCAPE_REGION || id === WIDE_REGION) {
     return { id, label: id, scaleId: C_MAJOR.id, goalPitch: "G4" };
   }
   throw new Error(`Unknown region ${id}`);
@@ -437,6 +569,8 @@ function degreeMarks(): { pitch: PitchName; y: number }[] {
 }
 
 function mayCatch(ledge: Ledge, fallSpeed: number, policy: StepPolicy): boolean {
+  // A void boundary destroys; it never seats the ship.
+  if (ledge.kind === "void") return false;
   if (ledge.kind !== "band") return true;
   if (policy.catchBands) return true;
   return fallSpeed <= policy.breakSpeed;
@@ -616,8 +750,69 @@ export function step(
   };
 }
 
-function outOfBounds(body: Body): boolean {
-  return body.y < -240 || body.y > WORLD_H + 240 || body.x < -120 || body.x > WORLD_W + 120;
+function clamp01(t: number): number {
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+/** Shortest distance between segments AB and CD. */
+function segmentDistance(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): number {
+  const rx = bx - ax;
+  const ry = by - ay;
+  const sx = dx - cx;
+  const sy = dy - cy;
+  const qx = ax - cx;
+  const qy = ay - cy;
+  const rr = rx * rx + ry * ry;
+  const ss = sx * sx + sy * sy;
+  const rs = rx * sx + ry * sy;
+  const qr = qx * rx + qy * ry;
+  const qs = qx * sx + qy * sy;
+  const den = rr * ss - rs * rs;
+  let t = den > 1e-8 && rr > 1e-8 ? clamp01((rs * qs - ss * qr) / den) : 0;
+  const u = ss > 1e-8 ? clamp01((rs * t + qs) / ss) : 0;
+  t = rr > 1e-8 ? clamp01((rs * u - qr) / rr) : 0;
+  return Math.hypot(ax + t * rx - (cx + u * sx), ay + t * ry - (cy + u * sy));
+}
+
+/**
+ * True when the ship, moving from `prev` to `next`, touches a void boundary.
+ * The test uses the center path widened by the ship radius, so a fast frame
+ * cannot tunnel through the line.
+ */
+export function hitsVoid(
+  prev: Pick<Body, "x" | "y">,
+  next: Pick<Body, "x" | "y">,
+  ledges: readonly Ledge[],
+): boolean {
+  for (const ledge of ledges) {
+    if (ledge.kind !== "void") continue;
+    const [a, b] = ledgeEnds(ledge);
+    const near = segmentDistance(
+      prev.x,
+      prev.y,
+      next.x,
+      next.y,
+      a.x,
+      a.y,
+      b.x,
+      b.y,
+    );
+    if (near <= SHIP_R) return true;
+  }
+  return false;
+}
+
+function outOfBounds(body: Body, world: WorldSize = FRAME_WORLD): boolean {
+  return body.y < -240 || body.y > world.h + 240 || body.x < -120 || body.x > world.w + 120;
 }
 
 export function resolveShot(
@@ -703,7 +898,7 @@ export function flyShot(
         }
       }
     }
-    if (outOfBounds(body)) break;
+    if (outOfBounds(body, worldFor(regionId))) break;
     if (result.landedId && !visited.includes(result.landedId)) {
       visited.push(result.landedId);
     }
@@ -747,15 +942,28 @@ export function chartShot(
   let apex: { x: number; y: number } | null = { x: current.x, y: current.y };
   let landedOn: string | null = null;
 
+  let length = 0;
+  let apexLength = 0;
+
   for (let frame = 0; frame < 1500 && !landedOn; frame++) {
+    const prevX = current.x;
+    const prevY = current.y;
     const result = step(current, ledges, FIXED_DT, GRAVITY, {
       breakSpeed: BREAK_SPEED,
       catchBands: true,
     });
     current = result.body;
     if (frame % 2 === 0) points.push({ x: current.x, y: current.y });
-    if (!apex || current.y >= apex.y) apex = { x: current.x, y: current.y };
-    if (outOfBounds(current)) break;
+    length += Math.hypot(current.x - prevX, current.y - prevY);
+    if (!apex || current.y >= apex.y) {
+      apex = { x: current.x, y: current.y };
+      apexLength = length;
+    }
+    if (chartFaded(current.vy, length, apexLength)) {
+      points.push({ x: current.x, y: current.y });
+      break;
+    }
+    if (outOfBounds(current, worldFor(regionId))) break;
     if (isSlopedStep(ledgeById(ledges, current.restingOn))) continue;
     if (!result.landedId) continue;
     points.push({ x: current.x, y: current.y });
@@ -772,7 +980,7 @@ export function toSvg(
   regionId: RegionId = "launch",
 ): { x: number; y: number } {
   const view = svgViewFor(regionId);
-  const { sx, sy } = scalesFor(view);
+  const { sx, sy } = scalesFor(regionId);
   return { x: x / sx, y: view.h - y / sy };
 }
 
@@ -783,7 +991,7 @@ export function fromSvgPoint(
   regionId: RegionId = "launch",
 ): { x: number; y: number } {
   const view = svgViewFor(regionId);
-  const { sx, sy } = scalesFor(view);
+  const { sx, sy } = scalesFor(regionId);
   return { x: x * sx, y: (view.h - y) * sy };
 }
 

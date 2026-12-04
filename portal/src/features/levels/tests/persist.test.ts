@@ -3,10 +3,12 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   addBorealis,
+  addContainer,
   addTerrain,
   createLevel,
   hashSeed,
   parseLevel,
+  routeProblems,
   serializeLevel,
   serializeRoute,
   setEnter,
@@ -108,6 +110,33 @@ describe("autosave", () => {
 
   it("returns null when nothing is saved", () => {
     expect(loadDraft()).toBeNull();
+  });
+
+  it("loads back containers that still overlap, so a refresh loses no work", () => {
+    const square = (x: number) => [
+      { x, y: 0 },
+      { x: x + 200, y: 0 },
+      { x: x + 200, y: 200 },
+      { x, y: 200 },
+    ];
+    let level = createLevel("clash");
+    level = addContainer(level, { key: "zone-1", id: "a", name: "A", points: square(0) });
+    level = addContainer(level, { key: "zone-2", id: "b", name: "B", points: square(100) });
+    expect(validateLevel(level)).toHaveLength(1);
+    saveDraft([level], 0);
+    expect(loadDraft()).toEqual({ levels: [level], activeIndex: 0 });
+    // The same level is still refused as a file, by import and by the game.
+    expect(parseLevel(serializeLevel(level)).ok).toBe(false);
+    expect(parseLevelTexts([{ name: "clash.json", text: serializeLevel(level) }]).ok).toBe(false);
+    expect(routeProblems([level])).toEqual([
+      'clash: containers "A" and "B" overlap. Containers must not overlap.',
+    ]);
+    // A broken shape is never let through, draft or not.
+    const broken = JSON.parse(serializeLevel(level));
+    broken.containers[0].points = [{ x: 0, y: 0 }];
+    expect(validateLevel(broken, { draft: true })).toEqual([
+      "containers[0]: needs at least 3 points",
+    ]);
   });
 
   it("returns null for corrupted data", () => {

@@ -9,11 +9,14 @@ import {
   cleanRouteName,
   createLevel,
   nextId,
+  originOf,
+  pasteTerrain,
   round2,
   validateRoute,
+  type TerrainClip,
 } from "./model";
-import { defaultLayers } from "./geometry";
-import { WORLD_H, WORLD_W } from "../notehead/modules/sim";
+import { defaultLayers, editable } from "./geometry";
+import { worldOfView } from "../notehead/modules/sim";
 import { maxHp } from "../notehead/modules/health";
 import { TONATION_CAP, clampTonation } from "../notehead/modules/tonation";
 import { PLAY_GEM_ID, playBlocker } from "./playtest/runtime";
@@ -28,6 +31,7 @@ import type {
   BorealisSpot,
   Ledge,
   LevelFile,
+  LevelView,
   PitchName,
   Pt,
   Selection,
@@ -35,9 +39,14 @@ import type {
 
 export type ToolId = "select" | "terrain" | "band" | "borealis" | "enter-exit";
 
-/** A terrain line in progress. Lives outside the level until it is finished. */
+/**
+ * A terrain line or a container outline in progress (whichever tool is
+ * active owns it). Lives outside the level until it is finished.
+ */
 export interface TerrainDraft {
   points: Pt[];
+  /** Set when the Borealis tool is drawing a container outline. */
+  kind?: "container";
 }
 
 /** Transient pointer gesture. Each kind is owned by the tool that starts it. */
@@ -48,8 +57,10 @@ export type Gesture =
   | { kind: "band-end"; id: string; end: 0 | 1; slope: boolean; origin: BandSpot }
   | { kind: "band-move"; id: string; grab: Pt; origin: BandSpot }
   | { kind: "borealis-move"; id: string; reorder: boolean; origin: Pt }
-  | { kind: "enter-aim"; anchor: Pt; keep: { vx: number; vy: number } }
-  | { kind: "enter-move"; grab: Pt; origin: EnterPoint }
+  | { kind: "enter-aim"; id: string; anchor: Pt; keep: { vx: number; vy: number } }
+  | { kind: "enter-move"; id: string; grab: Pt; origin: EnterPoint }
+  | { kind: "container-vertex"; id: string; index: number }
+  | { kind: "container-move"; id: string; grab: Pt; origin: Pt[] }
   | { kind: "exit-create"; id: string; facing: ExitFacing; anchor: number }
   | { kind: "exit-move"; id: string; grab: number; origin: ExitOpening };
 
@@ -57,8 +68,8 @@ export interface EditorOptions {
   /** Grid in view units. 0 is off. */
   grid: number;
   band: { kind: Ledge["kind"] };
-  /** Pitch the next placed Borealis gets. */
-  borealis: { pitch: PitchName };
+  /** Pitch the next placed Borealis gets, and whether the tool places gems or draws containers. */
+  borealis: { pitch: PitchName; mode: "place" | "draw" };
   enterExit: { mode: "enter" | "exit" };
 }
 
@@ -66,7 +77,7 @@ export function defaultOptions(): EditorOptions {
   return {
     grid: 4,
     band: { kind: "band" },
-    borealis: { pitch: DEFAULT_BOREALIS_PITCH },
+    borealis: { pitch: DEFAULT_BOREALIS_PITCH, mode: "place" },
     enterExit: { mode: "enter" },
   };
 }
@@ -141,6 +152,11 @@ export interface EditorState {
   hover: Pt | null;
   layers: Layers;
   options: EditorOptions;
+  /**
+   * The terrain shape last copied. Survives switching levels, so a shape can
+   * be pasted into another level of the route. Not part of undo.
+   */
+  terrainClip: TerrainClip | null;
   /** Playtest is running. The level is read-only until it stops. */
   playing: boolean;
   /** Library index of the level the running playtest began on. */
@@ -162,8 +178,11 @@ export type Action =
   | { type: "removeLevel"; index: number }
   | { type: "setOrigin"; id: string | null }
   | { type: "setRouteName"; name: string | null }
+  | { type: "applyTerrain"; style: string | undefined }
   | { type: "setTool"; tool: ToolId }
   | { type: "select"; selection: Selection | null }
+  | { type: "copyTerrain"; clip: TerrainClip }
+  | { type: "pasteTerrain" }
   | { type: "draft"; draft: TerrainDraft | null }
   | { type: "gesture"; gesture: Gesture | null }
   | { type: "hover"; p: Pt | null }
@@ -219,6 +238,7 @@ export function createState(level: LevelFile = createLevel()): EditorState {
     base: null,
     tool: "select",
     selection: null,
+    terrainClip: null,
     draft: null,
     gesture: null,
     hover: null,
@@ -257,7 +277,15 @@ function pruneSelection(
     case "exit":
       return level.exits.some((e) => e.id === selection.id) ? selection : null;
     case "enter":
-      return level.enter ? selection : null;
+      return level.enters.some((e) => e.id === selection.id) ? selection : null;
+    case "container": {
+      const zone = level.containers?.find((c) => c.key === selection.id);
+      if (!zone) return null;
+      if (selection.vertex !== undefined && selection.vertex >= zone.points.length) {
+        return { kind: "container", id: zone.key };
+      }
+      return selection;
+    }
   }
 }
 
@@ -265,7 +293,12 @@ function clampTo(n: number, max: number): number {
   return Math.max(0, Math.min(max, n));
 }
 
-function reduceGems(play: PlaySession, action: { type: "gem" } & GemAction): PlaySession {
+function reduceGems(
+  play: PlaySession,
+  action: { type: "gem" } & GemAction,
+  view: LevelView,
+): PlaySession {
+  const world = worldOfView(view);
   switch (action.op) {
     case "add": {
       const spot: BorealisSpot = {
@@ -284,8 +317,8 @@ function reduceGems(play: PlaySession, action: { type: "gem" } & GemAction): Pla
             ? {
                 ...gem,
                 ...action.patch,
-                x: clampTo(action.patch.x ?? gem.x, WORLD_W),
-                y: clampTo(action.patch.y ?? gem.y, WORLD_H),
+                x: clampTo(action.patch.x ?? gem.x, world.w),
+                y: clampTo(action.patch.y ?? gem.y, world.h),
               }
             : gem,
         ),
@@ -501,10 +534,45 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       const routeName = cleanRouteName(action.name ?? "");
       return routeName === state.routeName ? state : { ...state, routeName };
     }
+    case "applyTerrain": {
+      const style = action.style;
+      const stamp = (level: LevelFile) =>
+        level.terrainStyle === style ? level : { ...level, terrainStyle: style };
+      const library = state.library.map(stamp);
+      const past = state.past.map(stamp);
+      const future = state.future.map(stamp);
+      const base = state.base ? stamp(state.base) : state.base;
+      if (
+        library.every((level, index) => level === state.library[index]) &&
+        past.every((level, index) => level === state.past[index]) &&
+        future.every((level, index) => level === state.future[index]) &&
+        base === state.base
+      ) {
+        return state;
+      }
+      return { ...state, library, level: library[state.activeIndex]!, past, future, base };
+    }
     case "setTool":
       return { ...state, tool: action.tool };
     case "select":
       return { ...state, selection: action.selection };
+    case "copyTerrain":
+      return { ...state, terrainClip: action.clip };
+    case "pasteTerrain": {
+      if (!state.terrainClip || state.base || state.gesture) return state;
+      if (!editable(state.layers, "terrain")) return state;
+      const pasted = pasteTerrain(state.level, state.terrainClip);
+      if (!pasted) return state;
+      return {
+        ...state,
+        level: pasted.level,
+        terrainClip: pasted.clip,
+        past: pushPast(state.past, state.level),
+        future: [],
+        base: null,
+        selection: { kind: "terrain", id: pasted.id },
+      };
+    }
     case "draft":
       return { ...state, draft: action.draft };
     case "gesture":
@@ -529,7 +597,7 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       if (state.base || state.gesture || playBlocker(state.library[from]!)) return state;
       // A level whose Enter point must be caught is unplayable without the warp.
       const play = defaultSession();
-      if (state.library[from]!.enter?.mustCatch) play.anachrometer = true;
+      if (originOf(state.library[from]!)?.mustCatch) play.anachrometer = true;
       return { ...state, playing: true, playFrom: from, hover: null, play };
     }
     case "session": {
@@ -546,7 +614,7 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
     }
     case "gem": {
       if (!state.playing) return state;
-      return { ...state, play: reduceGems(state.play, action) };
+      return { ...state, play: reduceGems(state.play, action, state.level.view) };
     }
   }
 }

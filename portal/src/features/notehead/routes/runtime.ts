@@ -4,7 +4,9 @@
  * Pure. It carries the semantics of the editor's `playtest/route.ts` into the
  * game:
  * - an exit with a `to` target is always open (never Borealis-locked);
- * - up / right exits are forward travel: the target's Enter pose;
+ * - an exit that names an entrance (`exit.enter`) arrives at that entrance of
+ *   the target, with the entrance's own launch velocity;
+ * - up / right exits are forward travel: the target's origin entrance;
  * - a down exit is a way back: the ship falls (or flies) in through the
  *   target's own door that leads here, and the arrival is flagged `fallIn`
  *   so the game plays its short slow-motion;
@@ -16,7 +18,8 @@ import {
   leftFrameThroughOpening,
   touchedOpening,
 } from "../modules/exit-zone";
-import { SHIP_R, WORLD_H, WORLD_W, type Body } from "../modules/sim";
+import { entranceOf } from "../../levels/playtest/runtime";
+import { SHIP_R, worldOfView, type Body } from "../modules/sim";
 import type { GameRoute } from "./registry";
 import type { LevelScene } from "./scene";
 
@@ -39,6 +42,8 @@ export type Arrival =
       soft: boolean;
       /** The arrival continues a forward exit (up / right). */
       forward: boolean;
+      /** The entrance the exit named, when it named one the target has. */
+      entrance: string | null;
     }
   | { kind: "end" }
   | { kind: "error"; message: string };
@@ -65,7 +70,9 @@ export function matchDeparture(
   body: { x: number; y: number; vy: number },
 ): Departure | null {
   const index = scene.openings.findIndex(
-    (opening) => leftFrameThroughOpening(opening, body) || touchedOpening(opening, body),
+    (opening) =>
+      leftFrameThroughOpening(opening, body, worldOfView(scene.view)) ||
+      touchedOpening(opening, body),
   );
   if (index < 0) return null;
   return { exit: index, to: scene.doors[index]?.to ?? null };
@@ -89,14 +96,19 @@ export function arrive(
   const leaving = from.level.exits[departure.exit];
   const soft = target.id === from.id;
   const forward = leaving?.facing !== "down";
-  const enter = (body: Body, fallIn = false): Arrival => ({
+  const enter = (body: Body, fallIn = false, entrance: string | null = null): Arrival => ({
     kind: "enter",
     levelId: target.id,
     body,
     fallIn,
     soft,
     forward,
+    entrance,
   });
+
+  // An exit that names an entrance arrives exactly there, whichever way it faces.
+  const named = entranceOf(target, leaving?.enter);
+  if (named) return enter({ ...named.body }, false, named.id);
 
   if (forward || soft) return enter({ ...target.start });
 
@@ -110,7 +122,7 @@ export function arrive(
     return enter(
       {
         x: within(ship.x, door.x0, door.x1),
-        y: WORLD_H + PUSH_IN,
+        y: worldOfView(target.view).h + PUSH_IN,
         vx: clamp(ship.vx, -FALL_MAX, FALL_MAX),
         vy: clamp(ship.vy, -FALL_MAX, -FALL_MIN),
         restingOn: null,
@@ -120,7 +132,7 @@ export function arrive(
   }
   return enter(
     {
-      x: WORLD_W + PUSH_IN,
+      x: worldOfView(target.view).w + PUSH_IN,
       y: within(ship.y, door.y0, door.y1),
       vx: -clamp(Math.abs(ship.vx), 150, 600),
       vy: 0,

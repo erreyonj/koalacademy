@@ -7,6 +7,8 @@ import {
   createLevel,
   flipTerrain,
   hashSeed,
+  imageFileName,
+  imageScale,
   levelFileName,
   nextId,
   BOREALIS_PITCHES,
@@ -21,8 +23,10 @@ import {
 import {
   distToSegment,
   fromView,
+  scaleOf,
   snapToGrid,
   toView,
+  viewSizeOf,
 } from "../geometry";
 import type { LevelFile } from "../types";
 
@@ -122,6 +126,43 @@ describe("model", () => {
     }
   });
 
+  it("round-trips a vertical void and refuses that span on a landable band", () => {
+    let level = createLevel("edge", "portrait");
+    level = addBand(level, {
+      id: "void-1",
+      x0: 40,
+      x1: 40,
+      y: 500,
+      y0: 200,
+      y1: 800,
+      kind: "void",
+    });
+    expect(validateLevel(level)).toEqual([]);
+    const parsed = parseLevel(serializeLevel(level));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.level.bands[0]).toMatchObject({
+        x0: 40,
+        x1: 40,
+        y0: 200,
+        y1: 800,
+        kind: "void",
+      });
+      expect(parsed.level.bands[0]!.slope).toBeUndefined();
+    }
+
+    const landable = addBand(createLevel(), {
+      id: "band-1",
+      x0: 10,
+      x1: 10,
+      y: 100,
+      y0: 50,
+      y1: 150,
+      kind: "band",
+    });
+    expect(validateLevel(landable).join("\n")).toMatch(/vertical void/);
+  });
+
   it("bands carry no pitch: old files with one still load, without it", () => {
     const old = JSON.parse(JSON.stringify(sample()));
     old.bands[0].pitch = "G4";
@@ -144,7 +185,9 @@ describe("model", () => {
     expect(serializeLevel(sample())).not.toMatch(/terrainStyle/);
 
     const unknown = { ...sample(), terrainStyle: "nope" };
-    expect(validateLevel(unknown).join("\n")).toMatch(/terrainStyle must be one of ink, flash/);
+    expect(validateLevel(unknown).join("\n")).toMatch(
+      /terrainStyle must be one of ink, flash, ember, veil, pulse, sand/,
+    );
   });
 
   it("keeps a known sky and rejects an unknown one", () => {
@@ -173,6 +216,10 @@ describe("model", () => {
 
   it("names files by slug", () => {
     expect(levelFileName(createLevel("Zig Run #2"))).toBe("zig-run-2.level.json");
+    expect(imageFileName(createLevel("Zig Run #2"), "png")).toBe("zig-run-2.png");
+    expect(imageFileName(createLevel("Zig Run #2"), "svg")).toBe("zig-run-2.svg");
+    expect(imageScale({ w: 600, h: 1000 })).toBe(2);
+    expect(imageScale({ w: 5000, h: 5000 })).toBe(1);
   });
 
   it("flips terrain direction", () => {
@@ -201,22 +248,31 @@ describe("model", () => {
     level = removeSelection(level, { kind: "band", id: "band-1" });
     level = removeSelection(level, { kind: "borealis", id: "gem-1" });
     level = removeSelection(level, { kind: "exit", id: "exit-1" });
-    level = removeSelection(level, { kind: "enter", id: "enter" });
     expect(level.bands).toHaveLength(0);
     expect(level.borealis).toHaveLength(0);
     expect(level.exits).toHaveLength(0);
-    expect(level.enter).toBeNull();
+    // The last entrance stays: a level always keeps one once it has one.
+    expect(removeSelection(level, { kind: "enter", id: "enter" })).toBe(level);
+    expect(level.enters).toHaveLength(1);
   });
 });
 
 describe("geometry", () => {
   it("round-trips logical and view space in both views", () => {
-    for (const view of ["portrait", "landscape"] as const) {
+    for (const view of ["portrait", "landscape", "wide"] as const) {
       const p = { x: 123.5, y: 456.25 };
       const back = fromView(view, toView(view, p));
       expect(back.x).toBeCloseTo(p.x, 6);
       expect(back.y).toBeCloseTo(p.y, 6);
     }
+  });
+
+  it("gives a wide level twice the logical extent with the same scale per view unit", () => {
+    expect(scaleOf("wide")).toEqual(scaleOf("landscape"));
+    expect(viewSizeOf("wide")).toEqual({ w: 1108, h: 616 });
+    const far = toView("wide", { x: 1700, y: 3100 });
+    expect(far.x).toBeGreaterThan(viewSizeOf("landscape").w);
+    expect(far.x).toBeLessThan(viewSizeOf("wide").w);
   });
 
   it("snaps to a view-space grid", () => {

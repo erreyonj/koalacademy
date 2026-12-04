@@ -11,6 +11,7 @@ import {
   isTerrainStyleId,
   resolveTerrainStyleId,
 } from "../modules/terrain-styles";
+import { TERRAIN_TEXTURES, terrainTextureFor } from "../modules/terrain-textures";
 import type { Mass } from "../modules/terrain";
 
 const BOX = { minX: 20, maxX: 140, minY: 40, maxY: 160 };
@@ -32,11 +33,26 @@ describe("terrain styles", () => {
   it("lists ink first and resolves unknown ids to it", () => {
     expect(TERRAIN_STYLES[0]!.id).toBe("ink");
     expect(DEFAULT_TERRAIN_STYLE_ID).toBe("ink");
-    expect(isTerrainStyleId("flash")).toBe(true);
+    for (const id of ["flash", "ember", "veil", "pulse", "sand"]) {
+      expect(isTerrainStyleId(id)).toBe(true);
+      expect(resolveTerrainStyleId(id)).toBe(id);
+    }
     expect(isTerrainStyleId("nope")).toBe(false);
     expect(resolveTerrainStyleId(undefined)).toBe("ink");
     expect(resolveTerrainStyleId("nope")).toBe("ink");
-    expect(resolveTerrainStyleId("flash")).toBe("flash");
+  });
+
+  it("maps each textured style to a tile and returns null for vector styles", () => {
+    expect(terrainTextureFor(undefined)).toBeNull();
+    expect(terrainTextureFor("ink")).toBeNull();
+    expect(terrainTextureFor("flash")).toBeNull();
+    for (const id of ["ember", "veil", "pulse", "sand"]) {
+      const tex = terrainTextureFor(id);
+      expect(tex).toBe(TERRAIN_TEXTURES[id]);
+      expect(tex?.src).toBeTruthy();
+      expect(tex?.tile).toBeGreaterThan(0);
+      expect(tex?.rim).toMatch(/^#/);
+    }
   });
 });
 

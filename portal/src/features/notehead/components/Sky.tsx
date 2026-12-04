@@ -2,6 +2,7 @@ import { memo } from "react";
 import { seeded } from "../modules/rand";
 import { regionData } from "../modules/regions";
 import {
+  LANDSCAPE_VIEW,
   isLandscapeRegion,
   landscapeCameraFrame,
   svgViewFor,
@@ -47,12 +48,14 @@ interface SkyField {
 
 function frameFor(regionId: RegionId): SvgViewSize {
   return isLandscapeRegion(regionId)
-    ? landscapeCameraFrame().view
+    ? landscapeCameraFrame(svgViewFor(regionId)).view
     : svgViewFor(regionId);
 }
 
 function buildSky(regionId: RegionId): SkyField {
   const { w: W, h: H } = frameFor(regionId);
+  // A wide world holds the same density of stars per frame, so more of them.
+  const k = Math.max(1, Math.round(W / LANDSCAPE_VIEW.w));
   const rand = seeded(seedFor(regionId));
 
   // Clouds follow one slanted lane across the frame, like the photo's band.
@@ -63,8 +66,8 @@ function buildSky(regionId: RegionId): SkyField {
     y1: H * 0.45 + rand() * (H * 0.3),
   };
   const clouds: Cloud[] = [];
-  for (let index = 0; index < 6; index++) {
-    const along = (index + rand() * 0.6) / 6;
+  for (let index = 0; index < 6 * k; index++) {
+    const along = (index + rand() * 0.6) / (6 * k);
     clouds.push({
       x: lane.x0 + (lane.x1 - lane.x0) * along + (rand() - 0.5) * 50,
       y: lane.y0 + (lane.y1 - lane.y0) * along + (rand() - 0.5) * 50,
@@ -76,7 +79,7 @@ function buildSky(regionId: RegionId): SkyField {
   }
 
   const stars: Star[] = [];
-  for (let index = 0; index < 130; index++) {
+  for (let index = 0; index < 130 * k * k; index++) {
     const size = rand();
     stars.push({
       x: rand() * W,
@@ -88,7 +91,7 @@ function buildSky(regionId: RegionId): SkyField {
   }
 
   const glints: Star[] = [];
-  for (let index = 0; index < 7; index++) {
+  for (let index = 0; index < 7 * k * k; index++) {
     glints.push({
       x: 8 + rand() * (W - 16),
       y: 8 + rand() * (H - 16),

@@ -10,6 +10,7 @@ import { Sparkles } from "./Sparkles";
 import { Trajectory } from "./Trajectory";
 import { regionData } from "../modules/regions";
 import {
+  ledgeEnds,
   ledgesFor,
   toSvg,
   type Body,
@@ -137,12 +138,19 @@ export function LevelArt({
         if (ledge.kind === "band" && !ledge.slope) {
           return bandFor(ledge, `band-${ledge.id}`, body.restingOn === ledge.id && pulling);
         }
-        const a = toSvg(ledge.x0, ledge.y, regionId);
-        const b = toSvg(ledge.x1, ledge.y, regionId);
+        const [p0, p1] = ledgeEnds(ledge);
+        const a = toSvg(p0.x, p0.y, regionId);
+        const b = toSvg(p1.x, p1.y, regionId);
         return (
           <line
             key={ledge.id}
-            className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
+            className={
+              ledge.kind === "void"
+                ? "notehead-void"
+                : ledge.kind === "band"
+                  ? "notehead-band"
+                  : "notehead-tread"
+            }
             x1={a.x}
             y1={a.y}
             x2={b.x}

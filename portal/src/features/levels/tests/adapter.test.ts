@@ -91,7 +91,7 @@ describe("previewLevel", () => {
     ],
     bands: [{ id: "band-1", x0: 100, x1: 300, y: 500, kind: "band" }],
     borealis: [{ id: "gem-1", x: 200, y: 700, pitch: "E4" }],
-    enter: { x: 450, y: 100, vx: 10, vy: 900 },
+    enters: [{ id: "enter", x: 450, y: 100, vx: 10, vy: 900 }],
     exits: [
       { id: "exit-1", facing: "up", x0: 300, x1: 600, y0: 1600, y1: 1600 },
       { id: "exit-2", facing: "right", x0: 900, x1: 900, y0: 400, y1: 800 },

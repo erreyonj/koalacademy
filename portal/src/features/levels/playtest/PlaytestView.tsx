@@ -11,10 +11,11 @@ import {
 import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
-import { VideoSky } from "../../notehead/components/VideoSky";
+import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { Ship, type ShipLook } from "../../notehead/components/Ship";
+import { ShipBreach } from "../../notehead/components/ShipBreach";
 import { Trajectory } from "../../notehead/components/Trajectory";
 import {
   WARP_BAND_ID,
@@ -24,20 +25,32 @@ import {
 } from "../../notehead/modules/anachrometer";
 import { REST_GLOW } from "../../notehead/modules/momentum";
 import {
+  cameraStart,
+  stepCamera,
+  windowOf,
+  type CameraState,
+  type CameraWindow,
+} from "../../notehead/modules/camera";
+import {
   FIXED_DT,
   isDockableBand,
   isSlopedStep,
   ledgeById,
   step,
+  svgViewFor,
   toSvg,
 } from "../../notehead/modules/sim";
+import { eventsFor } from "../../notehead/routes/events";
+import { intervalHudPitches } from "../../notehead/modules/tonation";
 import { previewLevel } from "../adapter";
-import { bandEndsView, exitSegmentView, outerRect, scaleOf, viewSizeOf } from "../geometry";
+import { questsOf, zoneAt } from "../containers";
+import { bandEndsView, exitSegmentView, outerRect, scaleOf, toView, viewSizeOf } from "../geometry";
+import { originOf } from "../model";
 import type { Action, PlaySession } from "../store";
 import type { LevelFile, Pt } from "../types";
 import { cursorAction } from "./cursor";
-import { PlayHud } from "./PlayHud";
-import { arrive, buildRouteScenes, enterLevel } from "./route";
+import { PlayHud, type PlayInterval } from "./PlayHud";
+import { arrive, buildRouteScenes, enterLevel, reenterLevel } from "./route";
 import {
   advance,
   canEngageWarp,
@@ -69,10 +82,15 @@ interface Frame {
   /** Hull bleach while warping, 0..1 (wall-clock, like the game's). */
   whole: number;
   pull: Pull | null;
+  /** The viewfinder window on a wide level, view units. Null on a plain frame. */
+  cam: CameraWindow | null;
 }
 
 function sameRestingFrame(prev: Frame, next: Frame): boolean {
   if (prev.whole !== next.whole || prev.pull !== next.pull) return false;
+  if (prev.cam?.x !== next.cam?.x || prev.cam?.y !== next.cam?.y || prev.cam?.w !== next.cam?.w) {
+    return false;
+  }
   const a = prev.state;
   const b = next.state;
   if (
@@ -83,7 +101,8 @@ function sameRestingFrame(prev: Frame, next: Frame): boolean {
     a.hardHits !== b.hardHits ||
     a.resets !== b.resets ||
     a.notice !== b.notice ||
-    a.warp !== b.warp
+    a.warp !== b.warp ||
+    a.shatter !== b.shatter
   ) {
     return false;
   }
@@ -115,7 +134,7 @@ function previewPlaytestSubstep(
   state: PlaytestState,
   rem: number,
 ): PlaytestState {
-  if (rem <= 1e-6 || state.cleared || state.departed) return state;
+  if (rem <= 1e-6 || state.cleared || state.departed || state.shatter > 0) return state;
   const dt = Math.min(rem, FIXED_DT);
   const seat = ledgeById(scene.ledges, state.body.restingOn);
   if (state.body.restingOn && !isSlopedStep(seat)) {
@@ -161,7 +180,11 @@ function lookFor(state: PlaytestState, whole: number): ShipLook {
  *
  * With a route (`levels`), an exit with a `to` target is a door: the ship
  * flies on into that level with its counters, and Borealis added during play
- * stay behind with the level they were added in.
+ * stay behind with the level they were added in. A door back into the same
+ * level is a soft re-entry: the run and its Borealis carry on.
+ *
+ * The interval line of the HUD follows the Borealis container the ship is in,
+ * and falls back to the level's entry in the route's events table (`routeId`).
  */
 export function PlaytestView({
   levels,
@@ -169,14 +192,18 @@ export function PlaytestView({
   session,
   dispatch,
   onExit,
+  routeId = null,
 }: {
   levels: readonly LevelFile[];
   startIndex: number;
+  /** The route's name, for the events table the game reads level intervals from. */
+  routeId?: string | null;
   session: PlaySession;
   dispatch: (action: Action) => void;
   onExit: () => void;
 }) {
   const routeScenes = useMemo(() => buildRouteScenes(levels), [levels]);
+  const quests = useMemo(() => questsOf(levels), [levels]);
   const [index, setIndex] = useState(startIndex);
   const level = levels[index] ?? levels[startIndex]!;
   const base = routeScenes.get(level.id) ?? null;
@@ -190,6 +217,11 @@ export function PlaytestView({
   const outer = outerRect(view);
 
   const svgRef = useRef<SVGSVGElement>(null);
+  const skyHostRef = useRef<HTMLDivElement>(null);
+  const skyFrameRef = useRef({ left: 0, top: 0, w: 0, h: 0 });
+  const [htmlSky, setHtmlSky] = useState(false);
+  const [skyFrame, setSkyFrame] = useState({ left: 0, top: 0, w: 0, h: 0 });
+  useEffect(() => setHtmlSky(needsHtmlSky()), []);
   const stateRef = useRef<PlaytestState | null>(null);
   const pullRef = useRef<Pull | null>(null);
   const accRef = useRef(0);
@@ -199,6 +231,8 @@ export function PlaytestView({
     value: ReturnType<typeof chartShot>;
   } | null>(null);
   const warpStartRef = useRef(0);
+  // The viewfinder for a wide level, eased in the loop like the game's.
+  const camRef = useRef<{ scene: PlaytestScene; state: CameraState } | null>(null);
   const indexRef = useRef(index);
   // A state built by travel, waiting for the level swap to render.
   const pendingRef = useRef<{ id: string } | null>(null);
@@ -206,6 +240,55 @@ export function PlaytestView({
   const sceneRef = useRef(scene);
   const sessionRef = useRef(session);
   const [frame, setFrame] = useState<Frame | null>(null);
+
+  // WebKit paints a foreignObject video above the level. Keep the sky in HTML
+  // under this SVG, fitted to the playable frame as the camera moves.
+  useEffect(() => {
+    if (!htmlSky) return;
+    const svg = svgRef.current;
+    const host = skyHostRef.current;
+    if (!svg || !host) return;
+    const apply = (next: { left: number; top: number; w: number; h: number }) => {
+      host.style.transform = `translate(${next.left}px, ${next.top}px)`;
+      host.style.width = `${next.w}px`;
+      host.style.height = `${next.h}px`;
+      skyFrameRef.current = next;
+    };
+    const sync = () => {
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return;
+      const origin = svg.getBoundingClientRect();
+      const map = (x: number, y: number) => {
+        const p = svg.createSVGPoint();
+        p.x = x;
+        p.y = y;
+        return p.matrixTransform(ctm);
+      };
+      const a = map(0, 0);
+      const b = map(size.w, size.h);
+      const next = {
+        left: a.x - origin.left,
+        top: a.y - origin.top,
+        w: Math.max(0, b.x - a.x),
+        h: Math.max(0, b.y - a.y),
+      };
+      const prev = skyFrameRef.current;
+      if (
+        Math.abs(prev.left - next.left) <= 0.5 &&
+        Math.abs(prev.top - next.top) <= 0.5 &&
+        Math.abs(prev.w - next.w) <= 0.5 &&
+        Math.abs(prev.h - next.h) <= 0.5
+      ) {
+        return;
+      }
+      apply(next);
+      setSkyFrame(next);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(svg);
+    return () => ro.disconnect();
+  }, [htmlSky, frame, size.w, size.h]);
 
   useEffect(() => {
     sceneRef.current = scene;
@@ -220,11 +303,11 @@ export function PlaytestView({
     pullRef.current = null;
     accRef.current = 0;
     // Arriving in a level whose Enter point must be caught: make the warp available.
-    if (level.enter?.mustCatch && !sessionRef.current.anachrometer) {
+    if (originOf(level)?.mustCatch && !sessionRef.current.anachrometer) {
       dispatch({ type: "session", patch: { anachrometer: true } });
     }
     setFrame(
-      stateRef.current ? { state: stateRef.current, whole: 0, pull: null } : null,
+      stateRef.current ? { state: stateRef.current, whole: 0, pull: null, cam: null } : null,
     );
   }, [base, index, level.id]);
 
@@ -286,12 +369,20 @@ export function PlaytestView({
           const before = current;
           if ("error" in arrival) {
             current = resetState(live, { ...before, departed: null }, arrival.error);
+          } else if (arrival.index === indexRef.current) {
+            // Back into the same level: a soft re-entry keeps the run and its Borealis.
+            current = reenterLevel(before, arrival.body, "Looped back in");
+            stateRef.current = current;
           } else {
             const prev = before;
             const ok = switchLevel(arrival.index, (scene) =>
               enterLevel(scene, prev, arrival.body, `Entered ${levels[arrival.index]!.id}`),
             );
             current = ok ? stateRef.current! : resetState(live, { ...before, departed: null });
+          }
+          // An entrance that must be caught is unplayable without the warp.
+          if (!("error" in arrival) && arrival.mustCatch && !sessionRef.current.anachrometer) {
+            dispatch({ type: "session", patch: { anachrometer: true } });
           }
           accRef.current = 0;
         }
@@ -306,10 +397,33 @@ export function PlaytestView({
         const whole = renderState.warp
           ? wholePulseAmount((now - warpStartRef.current) / 1000)
           : 0;
+        let cam: CameraWindow | null = null;
+        if (live.view === "wide") {
+          const world = svgViewFor(live.regionId);
+          const ship = toSvg(renderState.body.x, renderState.body.y, live.regionId);
+          const prev = camRef.current;
+          const state =
+            prev && prev.scene === live
+              ? stepCamera(prev.state, {
+                  world,
+                  ship,
+                  calm:
+                    renderState.body.restingOn !== null &&
+                    pullRef.current === null &&
+                    renderState.warp === null,
+                  dt: real,
+                })
+              : cameraStart(world, ship);
+          camRef.current = { scene: live, state };
+          cam = windowOf(state, world);
+        } else {
+          camRef.current = null;
+        }
         const nextFrame: Frame = {
           state: renderState,
           whole,
           pull: pullRef.current,
+          cam,
         };
         setFrame((prev) =>
           prev && sameRestingFrame(prev, nextFrame) ? prev : nextFrame,
@@ -365,7 +479,7 @@ export function PlaytestView({
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     if (e.button !== 0 || !scene || session.borealisTool) return;
     let current = stateRef.current;
-    if (!current || current.cleared || current.departed) return;
+    if (!current || current.cleared || current.departed || current.shatter > 0) return;
     if (!current.body.restingOn) {
       // Mid-flight: only an Anachrometer warp opens an aim.
       if (!canEngageWarp(current, session.anachrometer)) return;
@@ -427,7 +541,9 @@ export function PlaytestView({
   }
 
   const pad = 14;
-  const box = {
+  // A wide level is seen through the camera window. Every other level shows its whole frame.
+  const cam = frame?.cam ?? null;
+  const box = cam ?? {
     x: outer.x0 - pad,
     y: outer.y0 - pad,
     w: outer.x1 - outer.x0 + pad * 2,
@@ -449,41 +565,92 @@ export function PlaytestView({
   const remaining = state.total - state.collected;
   const exitLit = remaining === 0;
 
+  // The interval the HUD asks for: the container the ship is in, else the level's own.
+  const zone = zoneAt(level, state.body);
+  const quest = zone ? (quests.get(zone.id) ?? null) : null;
+  const levelInterval = routeId ? (eventsFor(routeId, level.id).tonation ?? null) : null;
+  const interval: PlayInterval | null = quest
+    ? { source: "container", id: quest.id, label: quest.label, pitches: quest.pitches }
+    : levelInterval && intervalHudPitches(levelInterval)
+      ? { source: "level", id: level.id, label: levelInterval.label, pitches: levelInterval.pitches }
+      : null;
+
   return (
     <div
-      className="notehead-page relative"
+      className="notehead-page relative overflow-hidden"
       style={{ minHeight: 0, height: "100%", display: "block" }}
       data-testid="playtest"
       data-cleared={state.cleared}
       data-level-id={level.id}
     >
+      {htmlSky && (
+        <div
+          ref={skyHostRef}
+          className="editor-sky-host pointer-events-none absolute overflow-hidden"
+          aria-hidden="true"
+          style={{
+            left: 0,
+            top: 0,
+            width: skyFrame.w,
+            height: skyFrame.h,
+            transform: `translate(${skyFrame.left}px, ${skyFrame.top}px)`,
+          }}
+        >
+          <VideoSky
+            layer
+            crossfade={false}
+            skyId={level.sky}
+            portrait={view === "portrait"}
+            width={size.w}
+            height={size.h}
+          />
+        </div>
+      )}
       <svg
         ref={svgRef}
         data-testid="playtest-canvas"
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
         width="100%"
         height="100%"
-        style={{ touchAction: "none", display: "block", cursor: session.borealisTool ? "crosshair" : state.body.restingOn || state.warp ? "grab" : "default" }}
+        style={{
+          touchAction: "none",
+          display: "block",
+          position: "relative",
+          zIndex: 1,
+          cursor: session.borealisTool ? "crosshair" : state.body.restingOn || state.warp ? "grab" : "default",
+        }}
         onClick={onClick}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        <rect
-          x={outer.x0}
-          y={outer.y0}
-          width={outer.x1 - outer.x0}
-          height={outer.y1 - outer.y0}
-          fill="#05080f"
-        />
-        <rect x={0} y={0} width={size.w} height={size.h} fill="#0b111d" />
-        <VideoSky
-          skyId={level.sky}
-          portrait={view === "portrait"}
-          width={size.w}
-          height={size.h}
-        />
+        {htmlSky ? (
+          <>
+            <rect x={outer.x0} y={outer.y0} width={outer.x1 - outer.x0} height={-outer.y0} fill="#05080f" />
+            <rect x={outer.x0} y={size.h} width={outer.x1 - outer.x0} height={outer.y1 - size.h} fill="#05080f" />
+            <rect x={outer.x0} y={0} width={-outer.x0} height={size.h} fill="#05080f" />
+            <rect x={size.w} y={0} width={outer.x1 - size.w} height={size.h} fill="#05080f" />
+          </>
+        ) : (
+          <>
+            <rect
+              x={outer.x0}
+              y={outer.y0}
+              width={outer.x1 - outer.x0}
+              height={outer.y1 - outer.y0}
+              fill="#05080f"
+            />
+            <rect x={0} y={0} width={size.w} height={size.h} fill="#0b111d" />
+            <VideoSky
+              crossfade={false}
+              skyId={level.sky}
+              portrait={view === "portrait"}
+              width={size.w}
+              height={size.h}
+            />
+          </>
+        )}
 
         <g pointerEvents="none">
           {preview.masses.map((mass) => (
@@ -513,13 +680,41 @@ export function PlaytestView({
             ) : (
               <line
                 key={ledge.id}
-                className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
+                className={
+                  ledge.kind === "void"
+                    ? "notehead-void"
+                    : ledge.kind === "band"
+                      ? "notehead-band"
+                      : "notehead-tread"
+                }
                 x1={a.x}
                 y1={a.y}
                 x2={b.x}
                 y2={b.y}
                 strokeWidth={ledge.kind === "block" ? 3.4 : undefined}
               />
+            );
+          })}
+
+          {(level.containers ?? []).map((c) => {
+            const on = zone?.key === c.key;
+            const pts = c.points.map((pt) => toView(view, pt));
+            const top = pts.reduce((best, pt) => (pt.y < best.y ? pt : best), pts[0]!);
+            return (
+              <g key={c.key} data-testid={`play-container-${c.key}`} data-active={on}>
+                <path
+                  d={`${pts.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(" ")} Z`}
+                  fill="#8fe3c0"
+                  fillOpacity={on ? 0.08 : 0.02}
+                  stroke="#8fe3c0"
+                  strokeWidth={on ? 0.9 : 0.5}
+                  strokeDasharray="3 2.5"
+                  opacity={on ? 0.9 : 0.45}
+                />
+                <text x={top.x} y={top.y - 3} fontSize={4.2} textAnchor="middle" fill="#8fe3c0" opacity={on ? 0.95 : 0.55} fontFamily="ui-monospace, monospace">
+                  {c.name || c.id}
+                </text>
+              </g>
             );
           })}
 
@@ -595,15 +790,26 @@ export function PlaytestView({
             />
           )}
 
-          <Ship
-            cx={ship.x}
-            cy={ship.y}
-            rx={8}
-            ry={6}
-            look={lookFor(state, frame?.whole ?? 0)}
-            testId="playtest-ship"
-            regionId={scene.regionId}
-          />
+          {state.shatter > 0 ? (
+            <ShipBreach
+              cx={ship.x}
+              cy={ship.y}
+              rx={8}
+              ry={6}
+              regionId={scene.regionId}
+              testId="playtest-ship-breach"
+            />
+          ) : (
+            <Ship
+              cx={ship.x}
+              cy={ship.y}
+              rx={8}
+              ry={6}
+              look={lookFor(state, frame?.whole ?? 0)}
+              testId="playtest-ship"
+              regionId={scene.regionId}
+            />
+          )}
         </g>
       </svg>
 
@@ -611,6 +817,7 @@ export function PlaytestView({
         state={state}
         session={session}
         inRoute={levels.length > 1}
+        interval={interval}
       />
 
       {state.cleared && (

@@ -1,6 +1,8 @@
-import { memo, type ReactNode } from "react";
+import { memo, type CSSProperties, type ReactNode } from "react";
 import {
+  WIDE_SCALE,
   isLandscapeRegion,
+  isWideRegion,
   landscapeCameraFrame,
   svgViewFor,
   type RegionId,
@@ -21,7 +23,7 @@ const SceneBackdrop = memo(function SceneBackdrop({
   regionId: RegionId;
 }) {
   const content = svgViewFor(regionId);
-  const camera = isLandscapeRegion(regionId) ? landscapeCameraFrame() : null;
+  const camera = isLandscapeRegion(regionId) ? landscapeCameraFrame(content) : null;
   const W = camera?.view.w ?? content.w;
   const H = camera?.view.h ?? content.h;
   return (
@@ -78,10 +80,11 @@ export function SceneFrame({
 }) {
   const content = svgViewFor(regionId);
   const landscape = isLandscapeRegion(regionId);
-  const camera = landscape ? landscapeCameraFrame() : null;
+  const wide = isWideRegion(regionId);
+  const camera = landscape ? landscapeCameraFrame(content) : null;
   const W = camera?.view.w ?? content.w;
   const H = camera?.view.h ?? content.h;
-  return (
+  const stack = (
     <div className="notehead-frame-stack">
       <SceneBackdrop regionId={regionId} />
       <svg
@@ -93,7 +96,7 @@ export function SceneFrame({
         aria-label={label}
         data-testid={testId}
         data-phase={phase}
-        data-view={landscape ? "landscape" : "portrait"}
+        data-view={wide ? "wide" : landscape ? "landscape" : "portrait"}
       >
         <defs>
           <clipPath id={`nh-frame-${regionId}`}>
@@ -108,6 +111,21 @@ export function SceneFrame({
           )}
         </g>
       </svg>
+    </div>
+  );
+  if (!wide) return stack;
+  // A wide level: the stack is the whole world, WIDE_SCALE times the frame in each
+  // direction. The viewfinder shows one frame of it. The view sets the world's
+  // transform every paint (see SvgNoteheadView), so the camera never re-renders React.
+  return (
+    <div className="notehead-viewfinder" data-testid="level-viewfinder">
+      <div
+        className="notehead-world"
+        data-testid="level-world"
+        style={{ "--nh-world-k": WIDE_SCALE } as CSSProperties}
+      >
+        {stack}
+      </div>
     </div>
   );
 }

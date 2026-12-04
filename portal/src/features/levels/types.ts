@@ -14,7 +14,7 @@ export interface Pt {
 }
 
 /** Portrait mirrors launch / stairs / notch (200×360); landscape mirrors zig (554×308). */
-export type LevelView = "portrait" | "landscape";
+export type LevelView = "portrait" | "landscape" | "wide";
 
 /** One rock mass. Open lines are closed off-frame by the adapter. */
 export interface TerrainShape {
@@ -39,8 +39,37 @@ export interface BorealisSpot {
   pitch: PitchName;
 }
 
-/** Ship entry: position plus launch velocity (logical px / s). */
+/**
+ * A Borealis container: a drawn zone the interval HUD and Tonation credit
+ * follow. A gem belongs to a container when it sits inside one of its zones.
+ * Zones that share an `id`, in this level or any other level of the route,
+ * are one quest: its pitch sequence is every member gem, in route level
+ * order and then `borealis` array order. Zones never overlap.
+ */
+export interface ContainerZone {
+  /** Unique within the level. What the editor selects. */
+  key: string;
+  /** The quest this zone belongs to. Shared ids make one quest. */
+  id: string;
+  /** Editor name, shown on the canvas. */
+  name: string;
+  /** Closed outline in logical space, at least three points. */
+  points: Pt[];
+  /** HUD label ("Arpeggio", "Contour"). Absent falls back to the name. */
+  label?: string;
+  /** Tonation banked once when the quest is completed in order. Absent means none. */
+  payout?: number;
+}
+
+/**
+ * Ship entry: position plus launch velocity (logical px / s). A level can
+ * hold several; the first in `LevelFile.enters` is the origin.
+ */
 export interface EnterPoint {
+  /** Unique within the level. An exit names it to arrive here. */
+  id: string;
+  /** Editor name, shown in the exit's "Arrives at" list. */
+  name?: string;
   x: number;
   y: number;
   vx: number;
@@ -71,6 +100,12 @@ export interface ExitOpening {
    * Absent means a dead end: leaving here clears (or resets) the level alone.
    */
   to?: string;
+  /**
+   * Id of the entrance, in the level `to` names, where the ship arrives.
+   * Absent means the default arrival (that level's origin entrance going
+   * forward, its matching door going back).
+   */
+  enter?: string;
 }
 
 export interface LevelFile {
@@ -92,18 +127,25 @@ export interface LevelFile {
   bands: BandSpot[];
   /** Array order is goal order. */
   borealis: BorealisSpot[];
-  enter: EnterPoint | null;
+  /**
+   * Every entrance. The first is the origin: the pose Play uses, and the pose
+   * an exit uses when it names no entrance. In the file the origin is also
+   * written as `enter`, so a one-entrance level reads the way it always did.
+   */
+  enters: EnterPoint[];
   exits: ExitOpening[];
+  /** Borealis containers. Absent when the level has none. */
+  containers?: ContainerZone[];
 }
 
 /** Item kinds a selection can point at. */
-export type ItemKind = "terrain" | "band" | "borealis" | "enter" | "exit";
+export type ItemKind = "terrain" | "band" | "borealis" | "enter" | "exit" | "container";
 
 export interface Selection {
   kind: ItemKind;
-  /** Item id. The enter point uses `"enter"`. */
+  /** Item id. A container uses its zone `key`. */
   id: string;
-  /** Selected terrain vertex, when one is picked. */
+  /** Selected terrain or container vertex, when one is picked. */
   vertex?: number;
 }
 

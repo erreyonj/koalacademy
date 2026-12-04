@@ -10,7 +10,7 @@ import {
   layerOf,
   snapToGrid,
 } from "../geometry";
-import { flipTerrain, removeSelection, terrainById } from "../model";
+import { flipTerrain, removeSelection, terrainById, terrainClipOf } from "../model";
 import type { EditorStore, ToolId } from "../store";
 import type { Pt } from "../types";
 import { bandTool } from "./band";
@@ -107,6 +107,23 @@ export function deleteSelection(store: EditorStore, env: HostEnv): boolean {
   return true;
 }
 
+/** Copy the selected terrain shape. A picked vertex still copies the whole shape. */
+export function copyTerrainSelection(store: EditorStore): boolean {
+  const { selection, level } = store.getState();
+  if (selection?.kind !== "terrain") return false;
+  const shape = terrainById(level, selection.id);
+  if (!shape || shape.points.length < 2) return false;
+  store.dispatch({ type: "copyTerrain", clip: terrainClipOf(shape) });
+  return true;
+}
+
+/** Paste the copied terrain shape, nudged, and select it. One undo step. */
+export function pasteTerrainClip(store: EditorStore): boolean {
+  const before = store.getState().level;
+  store.dispatch({ type: "pasteTerrain" });
+  return store.getState().level !== before;
+}
+
 /** Reverse the selected terrain line, which swaps the side the rock sits on. */
 export function flipSelection(store: EditorStore, env: HostEnv): boolean {
   const ctx = makeCtx(store, env);
@@ -144,6 +161,8 @@ export function handleKey(store: EditorStore, env: HostEnv, e: KeyInput): boolea
       store.dispatch({ type: "redo" });
       return true;
     }
+    if (!e.altKey && !e.shiftKey && lower === "c") return copyTerrainSelection(store);
+    if (!e.altKey && !e.shiftKey && lower === "v") return pasteTerrainClip(store);
     return false;
   }
 

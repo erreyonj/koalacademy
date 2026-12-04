@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { createLevel, serializeLevel } from "../model";
+import { downloadLevelImage } from "../export-image";
+import { createLevel, routeProblems, serializeLevel, type ImageFormat } from "../model";
 import { downloadLevel, downloadRoute, loadDraft, readLevelFiles, saveDraft } from "../persist";
 import { createEditorStore, exitDestination, originIndexOf, type ExitDirection } from "../store";
 import { playBlocker } from "../playtest/runtime";
@@ -34,6 +35,7 @@ export function LevelEditor() {
   const [notice, setNotice] = useState<string | null>(null);
   const [zoomKey, setZoomKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [transparent, setTransparent] = useState(false);
   const restored = useRef(false);
 
   // A short alert over the canvas for keyboard actions, which have no button to flash.
@@ -133,17 +135,37 @@ export function LevelEditor() {
     }
   }, [store]);
 
+  const onExportImage = useCallback(
+    async (format: ImageFormat) => {
+      const host = document.querySelector<HTMLElement>('[data-testid="level-editor"] .notehead-page');
+      if (!host) {
+        setNotice("Could not export: the canvas is not on screen.");
+        return;
+      }
+      const { level, layers } = store.getState();
+      try {
+        const file = await downloadLevelImage(host, level, format, { transparent, layers });
+        setNotice(`Exported ${file}. Hidden layers are left out.`);
+      } catch (error) {
+        setNotice(`Could not export ${format.toUpperCase()}: ${error instanceof Error ? error.message : "unknown error"}`);
+      }
+    },
+    [store, transparent],
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex bg-zinc-950" data-testid="level-editor">
       <Toolbar store={store} state={state} />
       <div className="relative min-w-0 flex-1">
         <EditorCanvas store={store} state={state} zoomKey={zoomKey} />
         {state.playing && (
-          <div className="absolute inset-0 bg-zinc-950">
+          // Above the editor canvas, which is raised over its own sky layer.
+          <div className="absolute inset-0 z-[2] bg-zinc-950">
             <PlaytestView
               levels={state.library}
               startIndex={state.playFrom}
               session={state.play}
+              routeId={state.routeName}
               dispatch={store.dispatch}
               onExit={() => store.dispatch({ type: "play", on: false })}
             />
@@ -171,6 +193,15 @@ export function LevelEditor() {
         onCopy={onCopy}
         onExportRoute={() => {
           const file = downloadRoute(state.library, state.originId, state.routeName);
+          const problems = routeProblems(state.library, state.originId ?? undefined);
+          if (problems.length > 0) {
+            // The file is still written so no work is lost, but say it will not load.
+            const more = problems.length > 2 ? ` (and ${problems.length - 2} more)` : "";
+            setNotice(
+              `Exported ${file}, but the game and Import will refuse it: ${problems.slice(0, 2).join("; ")}${more}.`,
+            );
+            return;
+          }
           setNotice(
             state.routeName
               ? `Exported route "${state.routeName}" as ${file}.`
@@ -178,6 +209,9 @@ export function LevelEditor() {
           );
         }}
         onFit={() => setZoomKey((n) => n + 1)}
+        onExportImage={onExportImage}
+        transparent={transparent}
+        onTransparent={setTransparent}
       />
     </div>
   );

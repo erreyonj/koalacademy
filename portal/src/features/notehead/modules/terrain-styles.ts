@@ -1,8 +1,8 @@
 /**
- * Looks a level's rock can wear. Both are vector art drawn by `TerrainMass`:
- * no image files, so a style scales and recolors like the ink does.
+ * Looks a level's rock can wear. Drawn by `TerrainMass` as either vector art
+ * (`ink`, `flash`) or a seamless world-space tile (`terrain-textures.ts`).
  * The id is what a level file stores. Add an entry here, then teach
- * `TerrainMass` to draw it.
+ * `TerrainMass` (or `terrain-textures.ts`) to draw it.
  */
 export interface TerrainStyle {
   id: string;
@@ -13,6 +13,10 @@ export interface TerrainStyle {
 export const TERRAIN_STYLES: readonly TerrainStyle[] = [
   { id: "ink", label: "Ink", hint: "Solid dark rock, score marks along the faces" },
   { id: "flash", label: "Flash", hint: "Cracked facets with tapered gaps and score marks" },
+  { id: "ember", label: "Ember", hint: "Obsidian crust with glowing orange topographic contours" },
+  { id: "veil", label: "Veil", hint: "Flowing indigo, peach, and ice-blue silk filaments" },
+  { id: "pulse", label: "Pulse", hint: "Luminous crimson and electric cyan flowing waves" },
+  { id: "sand", label: "Sand", hint: "Sunlit wind-rippled desert sand" },
 ];
 
 export const DEFAULT_TERRAIN_STYLE_ID = TERRAIN_STYLES[0]!.id;

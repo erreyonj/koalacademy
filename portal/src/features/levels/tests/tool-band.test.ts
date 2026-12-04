@@ -49,6 +49,55 @@ describe("band tool", () => {
     expect((band.x0 + band.x1) / 2).toBeCloseTo(v(100, 200).x, 0);
   });
 
+  it("stands a void along an edge when the drag runs up and down", () => {
+    const h = harness();
+    setOptions(h, { band: { kind: "void" } });
+    h.tool("band");
+    h.drag(v(80, 120), v(82, 220));
+    const band = h.level.bands[0]!;
+    expect(band.kind).toBe("void");
+    expect(band.x0).toBeCloseTo(band.x1, 5);
+    expect(band.y0).toBeLessThan(band.y1!);
+    expect(band.slope).toBeUndefined();
+    const top = toView("portrait", { x: band.x0, y: band.y1! });
+    const bottom = toView("portrait", { x: band.x0, y: band.y0! });
+    expect(top.x).toBeCloseTo(bottom.x, 5);
+    expect(bottom.y - top.y).toBeGreaterThan(40);
+
+    const before = band.y1! - band.y0!;
+    h.drag(v(top.x, top.y), v(top.x, top.y - 40));
+    const taller = h.level.bands[0]!;
+    expect(taller.y1! - taller.y0!).toBeGreaterThan(before);
+    expect(taller.x0).toBeCloseTo(band.x0, 5);
+
+    const mid = { x: taller.x0, y: (taller.y0! + taller.y1!) / 2 };
+    h.drag(mid, { x: mid.x + 90, y: mid.y });
+    const moved = h.level.bands[0]!;
+    expect(moved.x0).toBeGreaterThan(taller.x0);
+    expect(moved.y1! - moved.y0!).toBeCloseTo(taller.y1! - taller.y0!, 1);
+  });
+
+  it("keeps a sideways void drag horizontal", () => {
+    const h = harness();
+    setOptions(h, { band: { kind: "void" } });
+    h.tool("band");
+    h.drag(v(40, 200), v(100, 202));
+    const band = h.level.bands[0]!;
+    expect(band.y0).toBeUndefined();
+    expect(band.y1).toBeUndefined();
+    expect(band.x0).toBeLessThan(band.x1);
+  });
+
+  it("keeps an ordinary band horizontal when the drag runs up and down", () => {
+    const h = harness();
+    h.tool("band");
+    h.drag(v(80, 120), v(82, 220));
+    const band = h.level.bands[0]!;
+    expect(band.kind).toBe("band");
+    expect(band.y0).toBeUndefined();
+    expect(band.x0).toBeLessThan(band.x1);
+  });
+
   it("uses the kind from the tool options", () => {
     const h = harness();
     setOptions(h, { band: { kind: "step" } });

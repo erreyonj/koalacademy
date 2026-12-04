@@ -6,10 +6,11 @@
 import {
   MASS_HIT_SPEED,
   SHIP_R,
-  WORLD_H,
-  WORLD_W,
+  FRAME_WORLD,
+  applyTraction,
   type Body,
   type RegionId,
+  type WorldSize,
 } from "./sim";
 
 export type ExitFacing = "up" | "right";
@@ -72,15 +73,16 @@ export function touchedOpening(
 export function leftFrameThroughOpening(
   opening: FrameOpening,
   body: { x: number; y: number },
+  world: WorldSize = FRAME_WORLD,
 ): boolean {
   const { facing, x0, x1, y0, y1 } = opening;
   if (facing === "up") {
-    return body.y > WORLD_H + OOB_Y && body.x >= x0 && body.x <= x1;
+    return body.y > world.h + OOB_Y && body.x >= x0 && body.x <= x1;
   }
   if (facing === "down") {
     return body.y < -OOB_Y && body.x >= x0 && body.x <= x1;
   }
-  return body.x > WORLD_W + OOB_X && body.y >= y0 && body.y <= y1;
+  return body.x > world.w + OOB_X && body.y >= y0 && body.y <= y1;
 }
 
 /**
@@ -90,6 +92,7 @@ export function leftFrameThroughOpening(
 export function containAgainstOpenings(
   body: Body,
   openings: readonly FrameOpening[],
+  world: WorldSize = FRAME_WORLD,
 ): { body: Body; hit: boolean } {
   let { x, y, vx, vy, restingOn } = body;
   let hit = false;
@@ -104,9 +107,9 @@ export function containAgainstOpenings(
   const inRightGap = openings.some(
     (o) => o.facing === "right" && y >= o.y0 && y <= o.y1,
   );
-  if (!inRightGap && x > WORLD_W - SHIP_R) {
+  if (!inRightGap && x > world.w - SHIP_R) {
     const into = Math.max(0, vx);
-    x = WORLD_W - SHIP_R;
+    x = world.w - SHIP_R;
     if (vx > 0) vx = 0;
     if (into >= MASS_HIT_SPEED) hit = true;
   }
@@ -117,16 +120,20 @@ export function containAgainstOpenings(
   if (!inDownGap && y < SHIP_R) {
     const into = Math.max(0, -vy);
     y = SHIP_R;
-    if (vy < 0) vy = 0;
+    if (vy < 0) {
+      vy = 0;
+      // The floor grips: brake the slide by the speed it just took out.
+      vx = applyTraction(vx, 0, 0, 1, into).vx;
+    }
     if (into >= MASS_HIT_SPEED) hit = true;
   }
 
   const inTopGap = openings.some(
     (o) => o.facing === "up" && x >= o.x0 && x <= o.x1,
   );
-  if (!inTopGap && y > WORLD_H - SHIP_R) {
+  if (!inTopGap && y > world.h - SHIP_R) {
     const into = Math.max(0, vy);
-    y = WORLD_H - SHIP_R;
+    y = world.h - SHIP_R;
     if (vy > 0) vy = 0;
     if (into >= MASS_HIT_SPEED) hit = true;
   }

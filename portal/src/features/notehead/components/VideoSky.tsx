@@ -1,57 +1,33 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { resolveSkyId } from "../modules/sky-bgs";
-
-interface SkyClip {
-  landscape: string;
-  /** Already framed for portrait. Absent means rotate the landscape master. */
-  portrait?: string;
-}
-
-const SOURCES: Record<string, SkyClip> = {
-  "motion-1": {
-    landscape: new URL(
-      "../assets/sky/motion-1.mp4",
-      import.meta.url,
-    ).href,
-    portrait: new URL(
-      "../assets/sky/motion-1-portrait.mp4",
-      import.meta.url,
-    ).href,
-  },
-  "motion-2": {
-    landscape: new URL(
-      "../assets/sky/motion-2.mp4",
-      import.meta.url,
-    ).href,
-    portrait: new URL(
-      "../assets/sky/motion-2-portrait.mp4",
-      import.meta.url,
-    ).href,
-  },
-  "motion-3": {
-    landscape: new URL(
-      "../assets/sky/Notehead v.05-motion-bg-3.mp4",
-      import.meta.url,
-    ).href,
-    portrait: new URL(
-      "../assets/sky/Notehead v.05-motion-bg90dcw-3.mp4",
-      import.meta.url,
-    ).href,
-  },
-};
+import { resolveAsset } from "../../games/asset-preload";
+import { skySource } from "../modules/sky-clips";
+import { useSettings } from "../hooks/useSettings";
 
 /** Seconds the outgoing copy fades while the incoming copy fades up. */
 const CROSSFADE_S = 1.5;
+
+/**
+ * Safari and iPad WebKit paint a video inside SVG `foreignObject` above the
+ * rest of the SVG. Chromium does not, and an HTML sky that tracks a changing
+ * view box flickers there, so only WebKit gets the under-SVG layer.
+ */
+export function needsHtmlSky(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg\//i.test(ua);
+}
 
 /**
  * Looping sky video, clipped to a view box. Landscape plays the landscape
  * file. Portrait plays that background's portrait file, or turns the
  * landscape master 90° clockwise when it has none.
  *
- * Two copies overlap at the seam: the next pass fades in over the last
- * CROSSFADE_S of the current one, so the cut reads as a dissolve.
+ * In the game, two copies overlap at the seam: the next pass fades in over
+ * the last CROSSFADE_S of the current one. The level editor uses a single
+ * looping video instead — a dissolve of two identical clips reads as flicker
+ * on the desktop editor canvas.
  */
 export function VideoSky({
   skyId,
@@ -59,6 +35,7 @@ export function VideoSky({
   width,
   height,
   layer = false,
+  crossfade = true,
 }: {
   skyId?: string;
   portrait: boolean;
@@ -66,19 +43,28 @@ export function VideoSky({
   height: number;
   /**
    * Draw as a plain HTML layer under the scene SVG instead of inside it.
-   * WebKit (iPad, iPhone) paints a video inside `foreignObject` at its CSS
-   * size, above the other SVG content, so the game uses the layer. The
-   * editor canvas pans and zooms in one SVG, so it keeps the SVG form.
+   * WebKit (iPad, iPhone) paints a video inside `foreignObject` above the
+   * other SVG content, so the game, the level editor, and the editor playtest
+   * use the layer. The editor positions this host to the playable frame as
+   * the view box pans and zooms.
    */
   layer?: boolean;
+  /**
+   * Dissolve between two copies at the loop seam. The game wants this; the
+   * editor turns it off so only one clip plays.
+   */
+  crossfade?: boolean;
 }) {
-  const id = resolveSkyId(skyId);
-  const clip = SOURCES[id] ?? SOURCES[resolveSkyId(undefined)]!;
-  const src = portrait ? (clip.portrait ?? clip.landscape) : clip.landscape;
-  const turn = portrait && !clip.portrait;
+  const { src: clipSrc, turn } = skySource(skyId, portrait);
+  // Boot preloads the clip; this is the local copy when it did.
+  const src = resolveAsset(clipSrc);
   const leadRef = useRef<HTMLVideoElement>(null);
   const followRef = useRef<HTMLVideoElement>(null);
-  const [reduce, setReduce] = useState(false);
+  const [systemReduce, setReduce] = useState(false);
+  // Player display settings apply to the game's layer, not the editor canvas.
+  const settings = useSettings();
+  const reduce = systemReduce || (layer && crossfade && settings.reduceMotion);
+  const videoOn = !layer || !crossfade || settings.videoSky;
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -90,16 +76,28 @@ export function VideoSky({
 
   useEffect(() => {
     const lead = leadRef.current;
-    const follow = followRef.current;
-    if (!lead || !follow) return;
+    if (!lead) return;
+    const follow = crossfade ? followRef.current : null;
+    if (crossfade && !follow) return;
     lead.muted = true;
-    follow.muted = true;
     lead.style.opacity = "1";
-    follow.style.opacity = "0";
+    if (follow) {
+      follow.muted = true;
+      follow.style.opacity = "0";
+    }
     if (reduce) {
       lead.pause();
-      follow.pause();
+      follow?.pause();
       return;
+    }
+
+    // Editor / simple loop: one video, native loop. No second copy to dissolve.
+    if (!follow) {
+      lead.loop = true;
+      void lead.play().catch(() => {});
+      return () => {
+        lead.pause();
+      };
     }
 
     let role: "lead" | "follow" = "lead";
@@ -148,7 +146,7 @@ export function VideoSky({
     void lead.play().catch(() => {});
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [reduce, src]);
+  }, [reduce, src, videoOn, crossfade]);
 
   const player = (
     <div
@@ -159,22 +157,29 @@ export function VideoSky({
         ["--nh-sky-h" as string]: height,
       }}
     >
-      <video
-        key={`${src}-a`}
-        ref={leadRef}
-        src={src}
-        muted
-        playsInline
-        preload="auto"
-      />
-      <video
-        key={`${src}-b`}
-        ref={followRef}
-        src={src}
-        muted
-        playsInline
-        preload="auto"
-      />
+      {videoOn ? (
+        <>
+          <video
+            key={`${src}-a`}
+            ref={leadRef}
+            src={src}
+            muted
+            playsInline
+            preload="auto"
+            loop={!crossfade}
+          />
+          {crossfade ? (
+            <video
+              key={`${src}-b`}
+              ref={followRef}
+              src={src}
+              muted
+              playsInline
+              preload="auto"
+            />
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 

@@ -227,14 +227,61 @@ html[data-game-fullscreen="true"] [data-slot="sidebar-inset"] {
     linear-gradient(180deg, #1a1d24, #0b0d12);
 }
 
-.game-boot--field {
-  --game-boot-accent: #7a6b8a;
-  color: #2a2433;
-  background: linear-gradient(180deg, #f7f0f4 0%, #f0e4ec 48%, #f7f0f4 100%);
+/* Notehead: cool blue on black, matching the game's void and band colors. */
+.game-boot--notehead {
+  --game-boot-accent: #8fb4c4;
+  --game-boot-glow: #4fa8d8;
+  position: relative;
+  overflow: hidden;
+  color: #eaf2fb;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(79, 168, 216, 0.16), transparent 62%),
+    radial-gradient(ellipse at 50% 120%, rgba(59, 76, 102, 0.35), transparent 60%),
+    linear-gradient(180deg, #060a13 0%, #03050a 100%);
 }
 
-.game-boot--field .game-boot-sub {
-  color: rgba(42, 36, 51, 0.55);
+.game-boot--notehead::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(143, 180, 196, 0.035) 0 1px,
+    transparent 1px 4px
+  );
+}
+
+.game-boot--notehead > * {
+  position: relative;
+}
+
+.game-boot--notehead .game-boot-title {
+  font-family: var(--font-bungee-hairline), var(--font-display), sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow:
+    0 0 1.1em rgba(79, 168, 216, 0.45),
+    0 2px 0 rgba(0, 0, 0, 0.7);
+}
+
+.game-boot--notehead .game-boot-label {
+  text-shadow: 0 0 0.9em rgba(79, 168, 216, 0.6);
+}
+
+.game-boot--notehead .game-boot-bar {
+  background: rgba(143, 180, 196, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(59, 76, 102, 0.7);
+}
+
+.game-boot--notehead .game-boot-bar-fill {
+  background: linear-gradient(90deg, #4fa8d8, #bfe6f7);
+  box-shadow: 0 0 0.8rem rgba(79, 168, 216, 0.7);
+}
+
+.game-boot--notehead .game-boot-sub {
+  color: rgba(197, 212, 222, 0.62);
 }
 
 .game-boot-title {
@@ -281,6 +328,81 @@ html[data-game-fullscreen="true"] [data-slot="sidebar-inset"] {
   color: rgba(238, 243, 248, 0.65);
 }
 
+/* Real progress: width follows loaded bytes, not a fixed-length animation. */
+.game-boot-bar-fill--live {
+  animation: none;
+  transform-origin: left center;
+  transition: transform 220ms ease-out;
+}
+
+.game-boot-percent {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  color: var(--game-boot-accent);
+}
+
+.game-boot-list {
+  list-style: none;
+  margin: 0.35rem 0 0.1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  width: min(18rem, 70vw);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-align: left;
+}
+
+.game-boot-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  color: rgba(197, 212, 222, 0.5);
+}
+
+.game-boot-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.game-boot-item-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.game-boot-item[data-state="loading"] {
+  color: var(--game-boot-accent);
+}
+
+.game-boot-item[data-state="loading"] .game-boot-dot {
+  animation: game-boot-pulse 0.9s ease-in-out infinite;
+}
+
+.game-boot-item[data-state="done"] {
+  color: #eaf2fb;
+}
+
+.game-boot-item[data-state="done"] .game-boot-dot {
+  background: var(--game-boot-glow, var(--game-boot-accent));
+  border-color: var(--game-boot-glow, var(--game-boot-accent));
+  box-shadow: 0 0 0.5rem var(--game-boot-glow, transparent);
+}
+
+.game-boot-item[data-state="failed"] {
+  color: #e3b23c;
+}
+
+.game-boot-item[data-state="failed"] .game-boot-dot {
+  background: #e3b23c;
+  border-color: #e3b23c;
+}
+
 @keyframes game-boot-fill {
   to {
     transform: scaleX(1);
@@ -303,8 +425,13 @@ html[data-game-fullscreen="true"] [data-slot="sidebar-inset"] {
 @media (prefers-reduced-motion: reduce) {
   .game-fullscreen,
   .game-boot-title,
-  .game-boot-label {
+  .game-boot-label,
+  .game-boot-item[data-state="loading"] .game-boot-dot {
     animation: none;
+  }
+
+  .game-boot-bar-fill--live {
+    transition: none;
   }
 }
 

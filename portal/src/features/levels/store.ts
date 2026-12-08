@@ -37,7 +37,7 @@ import type {
   Selection,
 } from "./types";
 
-export type ToolId = "select" | "terrain" | "band" | "borealis" | "enter-exit";
+export type ToolId = "select" | "terrain" | "band" | "borealis" | "zones" | "enter-exit";
 
 /**
  * A terrain line or a container outline in progress (whichever tool is
@@ -45,8 +45,8 @@ export type ToolId = "select" | "terrain" | "band" | "borealis" | "enter-exit";
  */
 export interface TerrainDraft {
   points: Pt[];
-  /** Set when the Borealis tool is drawing a container outline. */
-  kind?: "container";
+  /** Which outline tool owns the draft, so a zone corner never closes a container. */
+  kind?: "container" | "zone";
 }
 
 /** Transient pointer gesture. Each kind is owned by the tool that starts it. */
@@ -61,6 +61,8 @@ export type Gesture =
   | { kind: "enter-move"; id: string; grab: Pt; origin: EnterPoint }
   | { kind: "container-vertex"; id: string; index: number }
   | { kind: "container-move"; id: string; grab: Pt; origin: Pt[] }
+  | { kind: "story-vertex"; id: string; index: number }
+  | { kind: "story-move"; id: string; grab: Pt; origin: Pt[] }
   | { kind: "exit-create"; id: string; facing: ExitFacing; anchor: number }
   | { kind: "exit-move"; id: string; grab: number; origin: ExitOpening };
 
@@ -95,7 +97,10 @@ export interface PlaySession {
   anachrometer: boolean;
   /** Display only: nothing in the flight costs hull. */
   hull: number;
-  /** Display only, 0..TONATION_CAP. */
+  /**
+   * Banked by collecting intervals, 0..TONATION_CAP, with the game's rules.
+   * The toolbar field can still set the number directly.
+   */
   tonation: number;
   /** The Borealis cursor owns the scene instead of aiming. */
   borealisTool: boolean;
@@ -283,6 +288,14 @@ function pruneSelection(
       if (!zone) return null;
       if (selection.vertex !== undefined && selection.vertex >= zone.points.length) {
         return { kind: "container", id: zone.key };
+      }
+      return selection;
+    }
+    case "zone": {
+      const zone = level.zones?.find((z) => z.key === selection.id);
+      if (!zone) return null;
+      if (selection.vertex !== undefined && selection.vertex >= zone.points.length) {
+        return { kind: "zone", id: zone.key };
       }
       return selection;
     }

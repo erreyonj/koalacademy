@@ -1,14 +1,13 @@
 "use client";
 
 import {
-  Fragment,
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { Settings as GearIcon } from "lucide-react";
+import { Info, Settings as GearIcon } from "lucide-react";
 import { useIdleAttract } from "../hooks/useIdleAttract";
 import { useIdleClass } from "../hooks/useIdleClass";
 import { useSettings } from "../hooks/useSettings";
@@ -99,6 +98,8 @@ import {
   aimFromPull,
   fromSvgPoint,
   hitsVoid,
+  VOID_RESCUE_RANGE,
+  voidHullGap,
   isDockableBand,
   isLandscapeRegion,
   isSlopedStep,
@@ -110,6 +111,11 @@ import {
   svgViewFor,
   worldFor,
 } from "../modules/sim";
+import {
+  emptyIntervalHud,
+  intervalHudView,
+  stepIntervalHud,
+} from "../modules/interval-hud";
 import {
   applyCollect,
   awardIfNew,
@@ -123,10 +129,7 @@ import {
   wipeTonation,
 } from "../modules/tonation";
 import type { FrameGesture, GesturePhase } from "../modules/view";
-import {
-  MusicTransport,
-  useThemeMusic,
-} from "@/features/games/theme-music";
+import { useThemeMusic } from "@/features/games/theme-music";
 import {
   enterStoryReady,
   interruptsForEvent,
@@ -136,9 +139,12 @@ import {
 import {
   CONTAINER_REGEN_S,
   gemKey,
+  pendingZoneEnter,
   questChallenge,
   questsOf,
+  storyZoneAt,
   zoneAt,
+  zoneStoryKey,
   type ContainerQuest,
 } from "../../levels/containers";
 import { entranceOf } from "../../levels/playtest/runtime";
@@ -153,9 +159,11 @@ import {
   type RouteQuests,
 } from "../modules/quests";
 import { getRoute } from "../routes/registry";
-import { eventsFor, type Slingshot } from "../routes/events";
+import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../routes/events";
 import { arrive, matchDeparture, type Departure } from "../routes/runtime";
+import { IntervalHud } from "./IntervalHud";
 import { HullCueMark } from "./ExitZone";
+import { RegionFade, useRegionFade } from "./RegionFade";
 import { StartScreen } from "./StartScreen";
 import { StoryInterrupt } from "./StoryInterrupt";
 import { SvgNoteheadView } from "./SvgNoteheadView";
@@ -201,6 +209,9 @@ type JumpOpts = {
   enterBody?: Body;
   /** The entrance the ship arrives at, when an exit named one. */
   enterId?: string | null;
+  /** Time scale applied once the jump lands (fall-in slow-mo), then cleared. */
+  timeScale?: number;
+  timeScaleFor?: number;
 };
 
 type JumpFn = (
@@ -213,7 +224,7 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-music, .notehead-cutscene, .nh-menu";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu";
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -224,6 +235,9 @@ export function NoteheadApp() {
   const jumpRef = useRef<JumpFn | null>(null);
   const cutsceneOpenRef = useRef(false);
   const interruptQueueRef = useRef<StoryInterruptData[]>([]);
+  /** GI tips already shown on each level, so the info button can play them again. */
+  const giReplayRef = useRef(new Map<string, StoryInterruptData[]>());
+  const [giReplayVersion, setGiReplayVersion] = useState(0);
   const pendingAfterDismissRef = useRef<(() => void) | null>(null);
   const riseGateShownRef = useRef(false);
   /** The player has pulled a slingshot shot that has not landed yet. */
@@ -236,7 +250,8 @@ export function NoteheadApp() {
   const hullBreachTeachShownRef = useRef(false);
   const openInterruptRef = useRef<(id: StoryEventId) => void>(() => {});
   const openEnterRef = useRef<(id: string) => void>(() => {});
-  const gameRoute = getRoute("tutorial-world");
+  const openZoneRef = useRef<(zoneId: string) => void>(() => {});
+  const gameRoute = getRoute("keno-tutorial");
   /** Borealis containers of the route: one quest per container id. */
   const questDefs = useMemo(() => questsOf(gameRoute.levels), [gameRoute]);
   const questByGem = useMemo(() => questIdsByGem(questDefs), [questDefs]);
@@ -258,7 +273,14 @@ export function NoteheadApp() {
   const brokeBandRef = useRef(false);
   const bandBreakRef = useRef<{ x: number; y: number } | null>(null);
   const shotPowerRef = useRef(0);
+  const regionFade = useRegionFade();
+  const regionFadeRef = useRef(regionFade);
+  regionFadeRef.current = regionFade;
   const warpRef = useRef<Ledge | null>(null);
+  /** Warp was opened by Easy void proximity, not by a press. Cleared once the player pulls. */
+  const voidRescueRef = useRef(false);
+  /** After a rescue launch, stay at full speed until the ship leaves the void's range. */
+  const voidLaunchSuppressRef = useRef(false);
   const exitBandRef = useRef<Ledge | null>(null);
   const borealisRef = useRef<Borealis[]>([]);
   const noteTailRef = useRef<NoteTail | null>(null);
@@ -288,6 +310,10 @@ export function NoteheadApp() {
     regen: null,
   });
   const zoneHudRef = useRef(zoneHud);
+  const intervalMemRef = useRef(emptyIntervalHud());
+  const [intervalView, setIntervalView] = useState(intervalHudView(intervalMemRef.current));
+  const intervalViewRef = useRef(intervalView);
+  intervalViewRef.current = intervalView;
   const [hint, setHint] = useState(() =>
     hintForPlace(
       gameRoute.id,
@@ -407,7 +433,12 @@ export function NoteheadApp() {
     memoryRef.current = emptyRouteMemory();
     attemptRef.current = emptyAttempt();
     questsRef.current = emptyRouteQuests();
+    intervalMemRef.current = emptyIntervalHud();
+    intervalViewRef.current = intervalHudView(intervalMemRef.current);
+    setIntervalView(intervalViewRef.current);
     tonationTeachShownRef.current = false;
+    giReplayRef.current = new Map();
+    setGiReplayVersion(0);
     setTonationValue(0);
     screenPhaseRef.current = "play";
     setScreenPhase("play");
@@ -419,8 +450,20 @@ export function NoteheadApp() {
     pendingEnterRef.current = placeRef.current;
   };
 
-  const promoteInterrupt = (batch: readonly StoryInterruptData[]) => {
+  const rememberGi = (levelId: string, batch: readonly StoryInterruptData[]) => {
+    const tips = batch.filter((item) => item.kind === "gi");
+    if (tips.length === 0) return;
+    const prev = giReplayRef.current.get(levelId) ?? [];
+    giReplayRef.current.set(levelId, [...prev, ...tips]);
+    setGiReplayVersion((n) => n + 1);
+  };
+
+  const promoteInterrupt = (
+    batch: readonly StoryInterruptData[],
+    record = true,
+  ) => {
     if (batch.length === 0) return;
+    if (record) rememberGi(placeRef.current, batch);
     if (cutsceneOpenRef.current) {
       interruptQueueRef.current = [
         ...interruptQueueRef.current,
@@ -462,6 +505,22 @@ export function NoteheadApp() {
   };
   openEnterRef.current = openEnterStory;
 
+  const openZoneStory = (zoneId: string) => {
+    memoryRef.current = markStorySeen(memoryRef.current, zoneStoryKey(zoneId));
+    const batch = zoneEnterFor(gameRoute.id, zoneId).flatMap((eventId) => [
+      ...interruptsForEvent(eventId),
+    ]);
+    promoteInterrupt(batch);
+  };
+  openZoneRef.current = openZoneStory;
+
+  const replayLevelGi = () => {
+    if (cutsceneOpenRef.current || menuOpenRef.current) return;
+    const tips = giReplayRef.current.get(placeRef.current);
+    if (!tips || tips.length === 0) return;
+    promoteInterrupt(tips, false);
+  };
+
   const dismissInterrupt = () => {
     const next = interruptQueueRef.current[0];
     if (next) {
@@ -478,17 +537,9 @@ export function NoteheadApp() {
     pending?.();
   };
 
-  // Inside a Borealis container the HUD asks for that container's interval;
-  // outside every zone it stays on the level's own entry in the events table.
   const zoneQuest = zoneHud.id ? (questDefs.get(zoneHud.id) ?? null) : null;
-  const intervalChallenge = zoneQuest
-    ? questChallenge(zoneQuest)
-    : (eventsFor(gameRoute.id, placeId).tonation ?? null);
   // attemptTick forces a HUD refresh when collects change inside the rAF loop.
   void attemptTick;
-  const intervalPitches = intervalChallenge
-    ? intervalHudPitches(intervalChallenge)
-    : null;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -523,16 +574,17 @@ export function NoteheadApp() {
     };
 
     /**
-     * A void boundary: shatter the ship, then retry this level. Same restart
-     * as a hull breach (Hard wipes Tonation) without the hull-teaching GI.
+     * A void boundary: the notehead unravels into the boundary's grain, then
+     * this level retries. Same restart as a hull breach (Hard wipes Tonation)
+     * without the hull-teaching GI.
      */
     const handleVoid = () => {
       setHint("Void");
       stopAnachWarp();
       timeScaleRef.current = 1;
       warpRef.current = null;
-      phaseRef.current = "breach";
-      setPhase("breach");
+      phaseRef.current = "dissolve";
+      setPhase("dissolve");
       window.setTimeout(() => {
         if (breachWipesTonation(difficultyRef.current)) {
           tonationRef.current = wipeTonation();
@@ -583,6 +635,7 @@ export function NoteheadApp() {
     };
 
     const jumpTo: JumpFn = (id, nextRepair, opts) => {
+      const apply = () => {
       const prevId = placeRef.current;
       const events = eventsFor(gameRoute.id, id);
       const scene = gameRoute.scenes.get(id) ?? null;
@@ -596,6 +649,8 @@ export function NoteheadApp() {
       bodyRef.current =
         opts?.enterBody ?? (scene ? { ...scene.start } : bodyRef.current);
       warpRef.current = null;
+      voidRescueRef.current = false;
+      voidLaunchSuppressRef.current = false;
       exitBandRef.current = null;
       // Gems a container quest already holds stay collected across levels.
       const held = collectedGemIds(questsRef.current, id);
@@ -609,6 +664,13 @@ export function NoteheadApp() {
           ? spawnNoteTail(events.noteTail)
           : null;
       timeScaleRef.current = 1;
+      if (opts?.timeScale) {
+        timeScaleRef.current = opts.timeScale;
+        const ms = opts.timeScaleFor ?? 900;
+        window.setTimeout(() => {
+          if (placeRef.current === id) timeScaleRef.current = 1;
+        }, ms);
+      }
       accRef.current = 0;
       stopAnachWarp();
       aimRef.current = { power: 0, angle: 0 };
@@ -649,6 +711,16 @@ export function NoteheadApp() {
           pendingEnterRef.current = id;
         }
       }
+      };
+
+      // Same level (breach, void, soft re-entry): no fade. A different level
+      // fades the current picture out before this runs.
+      if (id === placeRef.current) {
+        regionFadeRef.current.cancel();
+        apply();
+        return;
+      }
+      regionFadeRef.current.play(apply);
     };
     jumpRef.current = jumpTo;
 
@@ -663,18 +735,13 @@ export function NoteheadApp() {
       setHint(hint);
       phaseRef.current = "flight";
       setPhase("flight");
-      if (slowMo) timeScaleRef.current = BREAK_FALL_TIME_SCALE;
       jumpTo(to, repairRef.current, {
         skipStory: true,
         enterBody,
         enterId,
+        timeScale: slowMo ? BREAK_FALL_TIME_SCALE : undefined,
+        timeScaleFor: slowMo ? 900 : undefined,
       });
-      if (slowMo) {
-        timeScaleRef.current = BREAK_FALL_TIME_SCALE;
-        window.setTimeout(() => {
-          if (placeRef.current === to) timeScaleRef.current = 1;
-        }, 900);
-      }
     };
 
     const seatLedges = () =>
@@ -854,7 +921,8 @@ export function NoteheadApp() {
       }
       const ledges = liveLedges(
         regionId,
-        pulling ? null : warpRef.current,
+        // The rescue warp slows the ship; it must not become a floor.
+        pulling || voidRescueRef.current ? null : warpRef.current,
         exitBandRef.current,
       );
       const openings = gameRoute.scenes.get(regionId)?.openings ?? [];
@@ -970,7 +1038,9 @@ export function NoteheadApp() {
       // colliding with the transient band would kill mid-air aim.
       const ledges = liveLedges(
         regionId,
-        phaseRef.current === "pulling" ? null : warpRef.current,
+        phaseRef.current === "pulling" || voidRescueRef.current
+          ? null
+          : warpRef.current,
         exitBandRef.current,
       );
       const rising = bodyRef.current.vy > 0;
@@ -1316,6 +1386,31 @@ export function NoteheadApp() {
         zoneHudRef.current = { id, regen };
         setZoneHud(zoneHudRef.current);
       }
+      const quest = id ? questDefs.get(id) : undefined;
+      const containerPitches = quest
+        ? intervalHudPitches(questChallenge(quest))
+        : null;
+      const levelTonation = eventsFor(gameRoute.id, place).tonation;
+      const fallbackPitches = levelTonation
+        ? intervalHudPitches(levelTonation)
+        : null;
+      const nextMem = stepIntervalHud(
+        intervalMemRef.current,
+        containerPitches,
+        fallbackPitches,
+        dt,
+      );
+      intervalMemRef.current = nextMem;
+      const nextView = intervalHudView(nextMem);
+      const prev = intervalViewRef.current;
+      if (
+        prev.visible !== nextView.visible ||
+        prev.pitches.length !== nextView.pitches.length ||
+        prev.pitches.some((pitch, i) => pitch !== nextView.pitches[i])
+      ) {
+        intervalViewRef.current = nextView;
+        setIntervalView(nextView);
+      }
     };
 
     /** Whether the entrance the ship arrived at must be caught with a warp. */
@@ -1441,6 +1536,14 @@ export function NoteheadApp() {
         raf = window.requestAnimationFrame(loop);
         return;
       }
+      // Region fade: the picture is leaving or the next one is still covered.
+      // Keep painting so the veil has a scene under it, and don't open the
+      // arrival story until the next level is actually on screen.
+      if (regionFadeRef.current.holding()) {
+        paint();
+        raf = window.requestAnimationFrame(loop);
+        return;
+      }
       // Enter stories wait for the arrival to finish: the ship has seated.
       // A `mustCatch` Enter point never seats by itself, so its story opens in flight.
       if (
@@ -1458,6 +1561,71 @@ export function NoteheadApp() {
           paint();
           raf = window.requestAnimationFrame(loop);
           return;
+        }
+      }
+      // A story zone plays once. The default opens the moment the ship is
+      // inside it. `when: "seat"` waits until the ship sits down; a must-catch
+      // arrival already inside that zone still opens in flight.
+      {
+        const scene = gameRoute.scenes.get(placeRef.current);
+        const body = bodyRef.current;
+        const zone = scene ? storyZoneAt(scene.level, body) : null;
+        const seenKey = pendingZoneEnter({
+          zoneId: zone?.id ?? null,
+          hasEvents: zone ? zoneEnterFor(gameRoute.id, zone.id).length > 0 : false,
+          seen: memoryRef.current.storySeen,
+          seated: phaseRef.current === "idle" && Boolean(body.restingOn),
+          mustCatchFlight: arrivedMustCatch() && phaseRef.current === "flight",
+          when: zone ? zoneEnterWhen(gameRoute.id, zone.id) : "enter",
+        });
+        if (seenKey && zone) {
+          openZoneRef.current(zone.id);
+          if (cutsceneOpenRef.current) {
+            paint();
+            raf = window.requestAnimationFrame(loop);
+            return;
+          }
+        }
+      }
+      // A rescue warp must not keep slowing the ship after it has landed.
+      if (
+        voidRescueRef.current &&
+        phaseRef.current === "flight" &&
+        bodyRef.current.restingOn
+      ) {
+        warpRef.current = null;
+        timeScaleRef.current = 1;
+        stopAnachWarp();
+        voidRescueRef.current = false;
+      }
+      // Easy: a void within range opens the Anachrometer on its own.
+      // Leaving the range, before a pull, restores full-speed flight.
+      if (
+        difficultyRef.current === "easy" &&
+        repairRef.current.anachrometer &&
+        phaseRef.current === "flight" &&
+        bodyRef.current.restingOn === null
+      ) {
+        const gap = voidHullGap(
+          bodyRef.current,
+          gameRoute.scenes.get(placeRef.current)?.ledges ?? [],
+        );
+        const close = gap !== null && gap <= VOID_RESCUE_RANGE;
+        if (!close) voidLaunchSuppressRef.current = false;
+        if (close && !warpRef.current && !voidLaunchSuppressRef.current) {
+          const engaged = applyWarp(bodyRef.current);
+          bodyRef.current = engaged.body;
+          warpRef.current = engaged.warp;
+          timeScaleRef.current = WARP_TIME_SCALE;
+          startAnachWarp();
+          voidRescueRef.current = true;
+          setHint("Void nearby — pull to turn");
+        } else if (!close && voidRescueRef.current) {
+          warpRef.current = null;
+          timeScaleRef.current = 1;
+          stopAnachWarp();
+          voidRescueRef.current = false;
+          setHint(hintForPlace(gameRoute.id, placeRef.current, slingshotNow()));
         }
       }
       // Real-time magnet / collect — not scaled by warp timeScale.
@@ -1567,8 +1735,9 @@ export function NoteheadApp() {
       return;
     }
     if (screenPhaseRef.current !== "play") return;
+    if (regionFadeRef.current.holding()) return;
     if (cutsceneOpenRef.current || menuOpenRef.current) return;
-    if (phaseRef.current === "sparkle" || phaseRef.current === "breach") return;
+    if (phaseRef.current === "sparkle" || phaseRef.current === "breach" || phaseRef.current === "dissolve") return;
     resume();
     startMusic();
     // Tap a Borealis orb to preview its pitch (does not collect).
@@ -1598,6 +1767,22 @@ export function NoteheadApp() {
         playPitch(hit.pitch, 0.36);
         return;
       }
+    }
+    // Easy already opened a warp for a nearby void: this press aims it.
+    if (
+      phaseRef.current === "flight" &&
+      voidRescueRef.current &&
+      warpRef.current
+    ) {
+      voidRescueRef.current = false;
+      host.setPointerCapture(event.pointerId);
+      originX.current = event.clientX;
+      originY.current = event.clientY;
+      aimRef.current = { power: 0, angle: 0 };
+      phaseRef.current = "pulling";
+      setPhase("pulling");
+      setHint("Aim the next shot");
+      return;
     }
     // Mid-flight press: warp a band under the ship and start the next pull
     // on this same gesture while the ship keeps moving.
@@ -1709,6 +1894,8 @@ export function NoteheadApp() {
     // New shot replaces current velocity from the live pose.
     bodyRef.current = { ...bodyRef.current, ...velocity, restingOn: null };
     warpRef.current = null;
+    voidRescueRef.current = false;
+    voidLaunchSuppressRef.current = true;
     timeScaleRef.current = 1;
     stopAnachWarp();
     shotPowerRef.current = aim.power;
@@ -1853,43 +2040,19 @@ export function NoteheadApp() {
               <HullCueMark lit={activeInterrupt?.accent === "hull"} />
             </div>
           )}
-          {intervalChallenge && intervalPitches ? (
-            <button
-              type="button"
-              className={`notehead-interval-btn${activeInterrupt?.accent === "interval" ? " is-gi-pulse" : ""}`}
-              data-testid="interval-hud"
-              data-container={zoneQuest?.id ?? ""}
-              data-idle-flash=""
-              aria-label={`Interval ${intervalChallenge.label} ${intervalPitches.join(" ")}`}
-              onClick={() => {
+          {intervalView.visible ? (
+            <IntervalHud
+              pitches={intervalView.pitches}
+              regen={zoneQuest ? zoneHud.regen : null}
+              accent={activeInterrupt?.accent === "interval"}
+              onPlay={(pitches) => {
                 resume();
                 startMusic();
-                intervalPitches.forEach((pitch, index) => {
+                pitches.forEach((pitch, index) => {
                   window.setTimeout(() => playPitch(pitch), index * 280);
                 });
               }}
-            >
-              <span>interval:</span>
-              {intervalPitches.map((pitch, index) => (
-                <Fragment key={`${pitch}-${index}`}>
-                  {index > 0 ? (
-                    <span className="notehead-interval-sep">→</span>
-                  ) : null}
-                  <strong>
-                    {pitch.replace(/\d+$/, "")}
-                    <sub>{pitch.match(/\d+$/)?.[0]}</sub>
-                  </strong>
-                </Fragment>
-              ))}
-              {zoneHud.regen !== null ? (
-                <span
-                  className="notehead-interval-sep"
-                  data-testid="interval-regen"
-                >
-                  resets in {zoneHud.regen}s
-                </span>
-              ) : null}
-            </button>
+            />
           ) : null}
         </div>
         <div className="notehead-scene-wrap">
@@ -1904,11 +2067,34 @@ export function NoteheadApp() {
               <PullHint variant="center" />
             </>
           ) : null}
+          <RegionFade phase={regionFade.phase} />
           {activeInterrupt ? (
             <StoryInterrupt
               interrupt={activeInterrupt}
               onDismiss={dismissInterrupt}
             />
+          ) : null}
+          <button
+            type="button"
+            className="nh-menu-gear"
+            aria-label="Open menu"
+            aria-haspopup="dialog"
+            data-testid="menu-open"
+            onClick={openMenu}
+          >
+            <GearIcon size={18} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+          {giReplayVersion > 0 &&
+          (giReplayRef.current.get(placeId)?.length ?? 0) > 0 ? (
+            <button
+              type="button"
+              className="nh-gi-replay"
+              aria-label="Show this level's tips again"
+              data-testid="gi-replay"
+              onClick={replayLevelGi}
+            >
+              <Info size={18} strokeWidth={2.2} aria-hidden="true" />
+            </button>
           ) : null}
         </div>
         {SHOW_DEV_CHROME ? (
@@ -1916,28 +2102,6 @@ export function NoteheadApp() {
             {hint}
           </p>
         ) : null}
-        <MusicTransport
-          title={track?.title ?? "spectral.transistor"}
-          classPrefix="notehead-music"
-          playing={music.playing && settings.musicOn}
-          volume={settings.musicVolume}
-          onToggle={() => {
-            // Music is off in settings: the play button turns it back on.
-            if (!settings.musicOn) settingsStore.update({ musicOn: true });
-            else music.toggle();
-          }}
-          onVolume={(musicVolume) => settingsStore.update({ musicVolume })}
-        />
-        <button
-          type="button"
-          className="nh-menu-gear"
-          aria-label="Open menu"
-          aria-haspopup="dialog"
-          data-testid="menu-open"
-          onClick={openMenu}
-        >
-          <GearIcon size={18} strokeWidth={2.2} aria-hidden="true" />
-        </button>
       </div>
       {menuOpen ? (
         <GameMenu

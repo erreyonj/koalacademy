@@ -1,13 +1,21 @@
 /**
- * The tutorial route (`../tutorial-world.route.json`, id `tutorial-world`, origin
- * `landing`). It carries the game's special events: the slingshot lesson on
- * `landing` (the start; breaking its band crashes the ship into `notch`), the
- * Anachrometer repair and first Tonation interval on `notch`, an interval on
- * each of `stairs` (opened by a GI about interval direction) and `zig`, and the first Note-Tail on `8thTail`, the last
- * level (the route has no `heatsink` yet).
+ * The tutorial route (`../keno-tutorial.route.json`, id `keno-tutorial`,
+ * origin `landing`). Levels, in order: `notch`, `landing`, `stairs-zig`,
+ * `8thTail`. Stairs and zig are one level. Arrival stories are not on the
+ * level: each plays from `zoneEnter`, keyed by the story zone's id, the
+ * first time the ship enters that zone. `notch-z` waits until the ship sits
+ * down, because the repair line plays after the fall onto the band.
  *
- * Level ids are fixed names in route order (notch, landing, stairs, zig,
- * 8thTail, heatsink), independent of the route's own name.
+ * - `landing-z` — launch enter, on entry. The slingshot lesson stays on the level.
+ * - `notch-z` — Anachrometer repair enter, after the ship seats. The grant,
+ *   the rise-gate GI, the Ascending 4th, and the hull GIs stay on the level.
+ *   The E4–A4 gems sit in container `notch-b` (pays 5), so that container
+ *   banks the interval.
+ * - `zone-1` (named stairs-z) — interval-direction GI. The C–E–G gems sit in
+ *   container `stairs-b` (pays 9).
+ * - `zig-z` — perspective enter. The C–E–A gems sit in container `zig-b`
+ *   (pays 10).
+ * - `eighthTail-z` — eighth-tail enter. The Note-Tail spot stays on the level.
  */
 import type { RouteEvents } from "./types";
 
@@ -18,10 +26,16 @@ import type { RouteEvents } from "./types";
 export const NOTCH_TEACH_Y = 906;
 
 export const TUTORIAL_EVENTS: RouteEvents = {
-  routeId: "tutorial-world",
+  routeId: "keno-tutorial",
+  zoneEnter: {
+    "landing-z": { events: ["launch-enter"] },
+    "notch-z": { events: ["notch-calibrate-enter"], when: "seat" },
+    "zone-1": { events: ["stairs-interval-direction"] },
+    "zig-z": { events: ["zig-perspective-enter"] },
+    "eighthTail-z": { events: ["8thTail1-enter"] },
+  },
   levels: {
     landing: {
-      enter: ["launch-enter"],
       slingshot: {
         goal: "G4",
         miss: "launch-guide-miss",
@@ -30,7 +44,6 @@ export const TUTORIAL_EVENTS: RouteEvents = {
       },
     },
     notch: {
-      enter: ["notch-calibrate-enter"],
       grant: { anachrometer: true },
       riseGate: { y: NOTCH_TEACH_Y, event: "notch-calibrate-first-warp" },
       // Block (high) E4, then pocket (low) A4.
@@ -41,16 +54,7 @@ export const TUTORIAL_EVENTS: RouteEvents = {
       },
       departMs: 280,
     },
-    stairs: {
-      enter: ["stairs-interval-direction"],
-      tonation: { pitches: ["C4", "E4", "G4"], label: "Arpeggio", payout: 9 },
-    },
-    zig: {
-      enter: ["zig-perspective-enter"],
-      tonation: { pitches: ["C4", "E4", "A4"], label: "Contour", payout: 10 },
-    },
     "8thTail": {
-      enter: ["8thTail1-enter"],
       // Above the band, outside the start magnet range.
       noteTail: { x: 450, y: 724 },
     },

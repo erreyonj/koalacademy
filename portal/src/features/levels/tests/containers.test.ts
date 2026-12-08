@@ -3,9 +3,11 @@ import {
   CONTAINER_REGEN_S,
   outlineCrossesItself,
   overlappingZoneKeys,
+  pendingZoneEnter,
   pointInZone,
   questChallenge,
   questsOf,
+  storyZoneAt,
   zoneAt,
   zonesOverlap,
 } from "../containers";
@@ -13,6 +15,7 @@ import { toView } from "../geometry";
 import {
   addBorealis,
   addContainer,
+  addStoryZone,
   createLevel,
   parseLevel,
   patchContainer,
@@ -21,7 +24,7 @@ import {
   validateLevel,
 } from "../model";
 import { playBlocker } from "../playtest/runtime";
-import type { ContainerZone, LevelFile, PitchName, Pt } from "../types";
+import type { ContainerZone, LevelFile, PitchName, Pt, StoryZone } from "../types";
 import { harness, v } from "./harness";
 
 const box = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
@@ -395,5 +398,112 @@ describe("borealis tool: draw mode", () => {
     draw(locked, [...square, [40, 40]]);
     expect(locked.level.containers).toBeUndefined();
     expect(locked.state.draft).toBeNull();
+  });
+});
+
+const story = (key: string, id: string, points: Pt[], name = key): StoryZone => ({
+  key,
+  id,
+  name,
+  points,
+});
+
+describe("story zones in the level file", () => {
+  const base = withGems("a", [["gem-1", 100, 100, "C4"]]);
+
+  it("are absent on a level with none, and round-trip when present", () => {
+    expect(JSON.parse(serializeLevel(base))).not.toHaveProperty("zones");
+    const lv = addStoryZone(base, story("story-1", "zone-1", box(0, 0, 200, 200), "Landing"));
+    expect(validateLevel(lv)).toEqual([]);
+    const parsed = parseLevel(serializeLevel(lv));
+    expect(parsed.ok && parsed.level.zones).toEqual([
+      {
+        key: "story-1",
+        id: "zone-1",
+        name: "Landing",
+        points: box(0, 0, 200, 200),
+      },
+    ]);
+  });
+
+  it("drops the key when the last zone goes, and a corner while the outline can spare it", () => {
+    const lv = addStoryZone(base, story("story-1", "zone-1", box(0, 0, 200, 200)));
+    const three = removeSelection(lv, { kind: "zone", id: "story-1", vertex: 0 });
+    expect(three.zones![0]!.points).toHaveLength(3);
+    const gone = removeSelection(three, { kind: "zone", id: "story-1", vertex: 0 });
+    expect(gone).not.toHaveProperty("zones");
+  });
+
+  it("rejects overlap within zones, and allows a story zone over a Borealis container", () => {
+    const over = addStoryZone(
+      addContainer(base, zone("zone-1", "zig", box(0, 0, 200, 200))),
+      story("story-1", "place", box(0, 0, 200, 200)),
+    );
+    expect(validateLevel(over)).toEqual([]);
+    expect(storyZoneAt(over, { x: 50, y: 50 })?.id).toBe("place");
+    expect(zoneAt(over, { x: 50, y: 50 })?.id).toBe("zig");
+
+    const clash = addStoryZone(over, story("story-2", "other", box(100, 100, 300, 300)));
+    expect(validateLevel(clash).some((e) => e.includes("must not overlap"))).toBe(true);
+    expect(validateLevel(clash, { draft: true })).toEqual([]);
+  });
+});
+
+describe("when a story zone plays", () => {
+  const seen = ["zone:landing"];
+  const ready = {
+    zoneId: "landing",
+    hasEvents: true,
+    seen: [] as string[],
+    seated: true,
+    mustCatchFlight: false,
+  };
+
+  it("plays once as soon as the ship is inside", () => {
+    expect(pendingZoneEnter(ready)).toBe("zone:landing");
+    expect(pendingZoneEnter({ ...ready, seated: false })).toBe("zone:landing");
+    expect(pendingZoneEnter({ ...ready, seen })).toBeNull();
+    expect(pendingZoneEnter({ ...ready, hasEvents: false })).toBeNull();
+    expect(pendingZoneEnter({ ...ready, zoneId: null })).toBeNull();
+  });
+
+  it("waits for a seat when the zone asks for one", () => {
+    const seat = { ...ready, when: "seat" as const };
+    expect(pendingZoneEnter(seat)).toBe("zone:landing");
+    expect(pendingZoneEnter({ ...seat, seated: false })).toBeNull();
+    const flying = { ...seat, seated: false, mustCatchFlight: true };
+    expect(pendingZoneEnter(flying)).toBe("zone:landing");
+    expect(pendingZoneEnter({ ...flying, mustCatchFlight: false })).toBeNull();
+  });
+});
+
+describe("zones tool", () => {
+  function draw(h: ReturnType<typeof harness>, corners: [number, number][]) {
+    for (const [x, y] of corners) h.click(v(x, y));
+  }
+  const square: [number, number][] = [
+    [40, 40],
+    [120, 40],
+    [120, 120],
+    [40, 120],
+  ];
+
+  it("closes an outline into a story zone and leaves Borealis containers alone", () => {
+    const h = harness();
+    h.tool("zones");
+    draw(h, [...square, [40, 40]]);
+    expect(h.level.zones).toHaveLength(1);
+    expect(h.level.zones![0]).toMatchObject({ key: "story-1", id: "zone-1", name: "Zone 1" });
+    expect(h.level.containers).toBeUndefined();
+    expect(h.state.selection).toEqual({ kind: "zone", id: "story-1" });
+    expect(h.state.draft).toBeNull();
+  });
+
+  it("does nothing on a locked zones layer", () => {
+    const h = harness();
+    h.tool("zones");
+    h.store.dispatch({ type: "layer", layer: "zones", patch: { locked: true } });
+    draw(h, [...square, [40, 40]]);
+    expect(h.level.zones).toBeUndefined();
   });
 });

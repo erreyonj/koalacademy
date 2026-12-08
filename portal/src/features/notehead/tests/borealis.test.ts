@@ -7,6 +7,7 @@ import {
   spawnBorealis,
   stepBorealis,
 } from "../modules/borealis";
+import { storyZoneAt } from "../../levels/containers";
 import { applyCollect, emptyAttempt } from "../modules/tonation";
 import { eventsFor } from "../routes/events";
 import { getRoute } from "../routes/registry";
@@ -53,7 +54,8 @@ describe("Borealis", () => {
   });
 
   it("magnetizes any uncollected gem toward the ship then collects", () => {
-    const list = gems("stairs");
+    const stairs = scene("stairs-zig").level;
+    const list = gems("stairs-zig").filter((gem) => storyZoneAt(stairs, gem)?.id === "zone-1");
     const second = list[1]!;
     // Second gem first: any-order collect is allowed.
     const body = { ...at(second), x: second.x + MAGNET_RANGE * 0.5 };
@@ -95,7 +97,7 @@ describe("Borealis", () => {
   });
 
   it("plants an exit Frequency Band on the rock under a gem", () => {
-    for (const id of ["notch", "stairs", "zig"]) {
+    for (const id of ["notch", "stairs-zig"]) {
       const s = scene(id);
       for (const gem of gems(id)) {
         const band = exitBandFor(gem, s.logical, s.ledges);
@@ -108,17 +110,24 @@ describe("Borealis", () => {
         expect(gem.homeX).toBeLessThanOrEqual(band.x1);
       }
     }
-    // At least the stairs and notch gems have rock beneath them.
-    const stairs = scene("stairs");
-    const planted = gems("stairs").filter((gem) =>
-      exitBandFor(gem, stairs.logical, stairs.ledges),
-    );
-    expect(planted.length).toBeGreaterThan(0);
+    const notch = scene("notch");
+    expect(
+      gems("notch").filter((gem) => exitBandFor(gem, notch.logical, notch.ledges)).length,
+    ).toBeGreaterThan(0);
+    const stairs = scene("stairs-zig");
+    for (const zoneId of ["zone-1", "zig-z"]) {
+      const planted = gems("stairs-zig").filter(
+        (gem) =>
+          storyZoneAt(stairs.level, gem)?.id === zoneId &&
+          exitBandFor(gem, stairs.logical, stairs.ledges),
+      );
+      expect(planted.length, zoneId).toBeGreaterThan(0);
+    }
   });
 
   it("prefers a ledge that sits above the rock", () => {
     const ledge = { id: "l", x0: 0, x1: 900, y: 500, pitch: "C4" as const, kind: "band" as const };
-    const gem = { ...gems("stairs")[0]!, x: 450, y: 800, homeX: 450 };
+    const gem = { ...gems("stairs-zig")[0]!, x: 450, y: 800, homeX: 450 };
     const band = exitBandFor(gem, [], [ledge]);
     expect(band?.y).toBeGreaterThan(500);
     expect(band?.y).toBeLessThan(800);

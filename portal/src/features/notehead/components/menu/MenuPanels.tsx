@@ -288,6 +288,7 @@ const BINDINGS: readonly { action: string; how: string }[] = [
   { action: "Anachrometer", how: "Press while flying (once repaired)" },
   { action: "Preview a Borealis", how: "Tap it" },
   { action: "Menu", how: "Esc, or the gear in the corner" },
+  { action: "Tips", how: "The info mark opposite the gear" },
 ];
 
 export function ControlsPanel() {

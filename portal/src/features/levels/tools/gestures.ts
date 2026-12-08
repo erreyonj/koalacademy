@@ -35,6 +35,8 @@ import {
   containerByKey,
   enterById,
   nextEnterId,
+  patchStoryZone,
+  storyZoneByKey,
 } from "../model";
 import {
   FRAME_WORLD,
@@ -131,7 +133,11 @@ export function startDrag(ctx: ToolCtx, hit: Hit, p: Pt): boolean {
             hit.kind === "container-segment" ||
             hit.kind === "container-body"
           ? layerOf("borealis")
-          : layerOf("enter");
+          : hit.kind === "story-vertex" ||
+              hit.kind === "story-segment" ||
+              hit.kind === "story-body"
+            ? layerOf("zone")
+            : layerOf("enter");
   if (!ctx.canEdit(kindLayer)) return false;
 
   switch (hit.kind) {
@@ -233,6 +239,33 @@ export function startDrag(ctx: ToolCtx, hit: Hit, p: Pt): boolean {
         type: "gesture",
         gesture: {
           kind: "container-move",
+          id: hit.id,
+          grab: p,
+          origin: zone.points.map((pt) => ({ ...pt })),
+        },
+      });
+      return true;
+    }
+    case "story-vertex": {
+      dispatch({
+        type: "select",
+        selection: { kind: "zone", id: hit.id, vertex: hit.index },
+      });
+      dispatch({
+        type: "gesture",
+        gesture: { kind: "story-vertex", id: hit.id, index: hit.index },
+      });
+      return true;
+    }
+    case "story-segment":
+    case "story-body": {
+      const zone = storyZoneByKey(level, hit.id);
+      if (!zone) return false;
+      dispatch({ type: "select", selection: { kind: "zone", id: hit.id } });
+      dispatch({
+        type: "gesture",
+        gesture: {
+          kind: "story-move",
           id: hit.id,
           grab: p,
           origin: zone.points.map((pt) => ({ ...pt })),
@@ -515,6 +548,17 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
     }
     case "container-move": {
       live(ctx, patchContainer(level, g.id, { points: movedPoints(ctx, g.origin, g.grab, p) }));
+      return;
+    }
+    case "story-vertex": {
+      const zone = storyZoneByKey(level, g.id);
+      if (!zone || g.index >= zone.points.length) return;
+      const points = zone.points.map((pt, i) => (i === g.index ? ctx.snap(p) : pt));
+      live(ctx, patchStoryZone(level, g.id, { points }));
+      return;
+    }
+    case "story-move": {
+      live(ctx, patchStoryZone(level, g.id, { points: movedPoints(ctx, g.origin, g.grab, p) }));
       return;
     }
     case "exit-create": {

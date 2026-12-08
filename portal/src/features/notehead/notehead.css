@@ -34,7 +34,7 @@
   min-width: 0;
   justify-self: center;
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto;
   gap: 0.5rem;
   padding: 0.75rem 0.75rem 1.25rem;
 }
@@ -42,11 +42,11 @@
 /*
  * Landscape levels show the 554×308 frame edge to edge (no camera pad). The
  * stage grows with the window: as wide as the width allows, but never taller
- * than the viewport once the HUD, hint and music chrome are counted.
- * --nh-chrome is that chrome's height (HUD row, hint line, music bar, gaps).
+ * than the viewport once the HUD and hint chrome are counted.
+ * --nh-chrome is that chrome's height (HUD row, hint line, gaps).
  */
 .notehead-page[data-orientation="landscape"] .notehead-stage {
-  --nh-chrome: 10.5rem;
+  --nh-chrome: 7.25rem;
   --nh-pad: 1.5rem;
   /* Backed off from the full fit so the canvas is not edge to edge. */
   --nh-scale: 0.85;
@@ -55,7 +55,7 @@
   );
   height: auto;
   justify-self: center;
-  grid-template-rows: auto auto auto auto;
+  grid-template-rows: auto auto auto;
 }
 
 .notehead-page[data-orientation="landscape"] .notehead-scene-wrap {
@@ -380,6 +380,34 @@
   font-weight: 600;
 }
 
+.notehead-interval-pitches {
+  display: inline-flex;
+  align-items: baseline;
+  min-height: 1.15em;
+  transition: opacity 140ms ease;
+}
+
+.notehead-interval-pitches.is-fading {
+  opacity: 0;
+}
+
+.notehead-interval-slot {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.notehead-hud strong.notehead-interval-glyph.is-scrambling {
+  color: var(--nh-hint);
+  text-shadow: none;
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-interval-pitches {
+    transition: none;
+  }
+}
+
 .notehead-hud strong {
   display: inline-block;
   margin-left: 0.35em;
@@ -409,6 +437,66 @@
 .notehead-scene-wrap .notehead-scene {
   min-height: 0;
   height: 100%;
+}
+
+/*
+ * Region change. The veil fades up over the picture that is leaving, holds
+ * so the swap happens in the dark, then fades away over the picture that
+ * arrived. Durations come from the component (`--nh-region-fade-*`).
+ */
+.notehead-region-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  isolation: isolate;
+}
+
+.notehead-region-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: var(--nh-void, #05080f);
+  opacity: 0;
+}
+
+.notehead-region-veil.is-out {
+  animation: notehead-region-out var(--nh-region-fade-out, 240ms) ease-in both;
+}
+
+.notehead-region-veil.is-hold {
+  opacity: 1;
+}
+
+.notehead-region-veil.is-in {
+  animation: notehead-region-in var(--nh-region-fade-in, 320ms) ease-out both;
+}
+
+@keyframes notehead-region-out {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes notehead-region-in {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-region-veil.is-out,
+  .notehead-region-veil.is-hold,
+  .notehead-region-veil.is-in {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 .notehead-scene svg {
@@ -473,58 +561,6 @@
   letter-spacing: 0.04em;
   color: var(--nh-hint);
   min-height: 1.4em;
-}
-
-.notehead-music {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  width: fit-content;
-  margin: 0.15rem auto 0;
-  padding: 0.35rem 0.8rem 0.35rem 0.4rem;
-  background: color-mix(in srgb, var(--nh-sky-bottom) 82%, #1a2438);
-  border: 1.5px solid color-mix(in srgb, var(--nh-rock-edge) 70%, transparent);
-  border-radius: 999px;
-  box-shadow: 0 3px 0 color-mix(in srgb, var(--nh-void) 70%, #000);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--nh-ink);
-}
-
-.notehead-music-play {
-  appearance: none;
-  display: grid;
-  place-items: center;
-  width: 2.1rem;
-  height: 2.1rem;
-  border: 1.5px solid color-mix(in srgb, var(--nh-rock-edge) 80%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--nh-band) 55%, #16324a);
-  color: var(--nh-ink);
-  cursor: pointer;
-}
-
-.notehead-music-play:active {
-  transform: translateY(1px);
-}
-
-.notehead-music-title {
-  white-space: nowrap;
-  color: var(--nh-guide);
-}
-
-.notehead-music-volume {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--nh-hint);
-}
-
-.notehead-music-volume input {
-  width: 6.5rem;
-  accent-color: var(--nh-band);
 }
 
 /* Sky */
@@ -1033,6 +1069,103 @@
   }
 }
 
+/* Void hit — the notehead unravels into white stipple */
+
+.notehead-ship-dissolve {
+  pointer-events: none;
+}
+
+.notehead-ship-dissolve-bloom {
+  fill: #f7fbff;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: notehead-ship-dissolve-bloom 780ms ease-out both;
+}
+
+.notehead-ship-dissolve-hull {
+  fill: #05070c;
+  stroke: #f4f8ff;
+  stroke-width: 0.7;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: notehead-ship-dissolve-hull 720ms ease-in both;
+}
+
+.notehead-ship-dissolve-grain {
+  fill: #ffffff;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: notehead-ship-dissolve-grain 820ms cubic-bezier(0.22, 0.55, 0.28, 1) both;
+  animation-delay: var(--nh-dissolve-delay, 0s);
+}
+
+@keyframes notehead-ship-dissolve-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  28% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+@keyframes notehead-ship-dissolve-hull {
+  0% {
+    opacity: 1;
+    fill: #05070c;
+    transform: scale(1);
+  }
+  32% {
+    opacity: 0.9;
+    fill: #eef4ff;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    fill: #ffffff;
+    transform: scale(0.62);
+  }
+}
+
+@keyframes notehead-ship-dissolve-grain {
+  0% {
+    opacity: 0;
+    transform: translate(var(--nh-dissolve-from-x), var(--nh-dissolve-from-y)) scale(0.35);
+  }
+  24% {
+    opacity: 0.95;
+    transform: translate(var(--nh-dissolve-from-x), var(--nh-dissolve-from-y)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--nh-dissolve-to-x), var(--nh-dissolve-to-y)) scale(0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-ship-dissolve-bloom,
+  .notehead-ship-dissolve-hull,
+  .notehead-ship-dissolve-grain {
+    animation: none;
+  }
+
+  .notehead-ship-dissolve-bloom,
+  .notehead-ship-dissolve-grain {
+    opacity: 0;
+  }
+
+  .notehead-ship-dissolve-hull {
+    opacity: 0.28;
+    fill: #eef4ff;
+  }
+}
+
 .notehead-borealis {
   pointer-events: none;
   opacity: 0.95;
@@ -1484,7 +1617,8 @@
 /* Start overlay — staff-decode layout, Kamino (--nh-*) palette */
 
 .notehead-stage[data-screen="start"] .notehead-hud,
-.notehead-stage[data-screen="start"] .notehead-music,
+.notehead-stage[data-screen="start"] .nh-menu-gear,
+.notehead-stage[data-screen="start"] .nh-gi-replay,
 .notehead-stage[data-screen="start"] .notehead-hint {
   visibility: hidden;
   pointer-events: none;

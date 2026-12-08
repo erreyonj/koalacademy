@@ -72,7 +72,7 @@ describe("slingshot lesson", () => {
   });
 
   it("ignores sideways drag in vertical mode, on any level", () => {
-    const side = launchVelocity("zig", "band-1", { power: 0.6, angle: 0.8 }, 0, "vertical");
+    const side = launchVelocity("stairs-zig", "band-1", { power: 0.6, angle: 0.8 }, 0, "vertical");
     expect(side.vx).toBe(0);
     expect(side.vy).toBeGreaterThan(0);
   });

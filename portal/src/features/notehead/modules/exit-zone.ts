@@ -52,20 +52,57 @@ export function bottomOpening(x0: number, x1: number): FrameOpening {
   return { facing: "down", x0, x1, y0: 0, y1: 0 };
 }
 
+type OpeningBody = {
+  x: number;
+  y: number;
+  vx?: number;
+  vy?: number;
+};
+
 /**
- * True when a falling ship's hull touches the frame floor inside a bottom gap.
- * Rising enter bodies (vy > 0) never fire, so rise-in arrivals stay safe.
+ * True when the hull first touches a frame opening, traveling out through it.
+ * Arrivals traveling in (rise-in, fall-in, slide-in) do not fire.
  */
 export function touchedOpening(
   opening: FrameOpening,
-  body: { x: number; y: number; vy: number },
+  body: OpeningBody,
+  world: WorldSize = FRAME_WORLD,
 ): boolean {
-  if (opening.facing !== "down") return false;
+  const vx = body.vx ?? 0;
+  const vy = body.vy ?? 0;
+  if (opening.facing === "down") {
+    return (
+      vy <= 0 &&
+      body.y - SHIP_R <= 0 &&
+      body.x >= opening.x0 &&
+      body.x <= opening.x1
+    );
+  }
+  if (opening.facing === "up") {
+    return (
+      vy >= 0 &&
+      body.y + SHIP_R >= world.h &&
+      body.x >= opening.x0 &&
+      body.x <= opening.x1
+    );
+  }
   return (
-    body.vy <= 0 &&
-    body.y - SHIP_R <= 0 &&
-    body.x >= opening.x0 &&
-    body.x <= opening.x1
+    vx >= 0 &&
+    body.x + SHIP_R >= world.w &&
+    body.y >= opening.y0 &&
+    body.y <= opening.y1
+  );
+}
+
+/** True when the ship is leaving through an opening: hull touch, or a skipped frame past the edge. */
+export function throughOpening(
+  opening: FrameOpening,
+  body: OpeningBody,
+  world: WorldSize = FRAME_WORLD,
+): boolean {
+  return (
+    touchedOpening(opening, body, world) ||
+    leftFrameThroughOpening(opening, body, world)
   );
 }
 

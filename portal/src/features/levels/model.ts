@@ -22,6 +22,7 @@ import type {
   PitchName,
   Pt,
   Selection,
+  StoryZone,
   TerrainShape,
 } from "./types";
 
@@ -455,6 +456,63 @@ export function removeContainer(level: LevelFile, key: string): LevelFile {
   );
 }
 
+function withZones(level: LevelFile, zones: StoryZone[]): LevelFile {
+  const { zones: _drop, ...rest } = level;
+  void _drop;
+  return zones.length > 0 ? { ...rest, zones } : rest;
+}
+
+export function zonesOf(level: Pick<LevelFile, "zones">): readonly StoryZone[] {
+  return level.zones ?? [];
+}
+
+export function storyZoneByKey(
+  level: Pick<LevelFile, "zones">,
+  key: string,
+): StoryZone | undefined {
+  return level.zones?.find((z) => z.key === key);
+}
+
+/** Next `story-N` key no story zone in the level uses. */
+export function nextStoryKey(level: Pick<LevelFile, "zones">): string {
+  return nextId(
+    "story",
+    zonesOf(level).map((z) => ({ id: z.key })),
+  );
+}
+
+export function addStoryZone(level: LevelFile, zone: StoryZone): LevelFile {
+  return withZones(level, [...zonesOf(level), zone]);
+}
+
+export function patchStoryZone(
+  level: LevelFile,
+  key: string,
+  patch: Partial<Omit<StoryZone, "key">>,
+): LevelFile {
+  return withZones(
+    level,
+    zonesOf(level).map((z) => {
+      if (z.key !== key) return z;
+      const next = { ...z, ...patch };
+      return {
+        key: z.key,
+        id: next.id.trim(),
+        name: next.name,
+        points: next.points,
+      };
+    }),
+  );
+}
+
+export function removeStoryZone(level: LevelFile, key: string): LevelFile {
+  if (!storyZoneByKey(level, key)) return level;
+  return withZones(
+    level,
+    zonesOf(level).filter((z) => z.key !== key),
+  );
+}
+
 /** Fewest points a shape keeps. */
 export function minPoints(shape: Pick<TerrainShape, "closed">): number {
   return shape.closed ? 3 : 2;
@@ -498,6 +556,17 @@ export function removeSelection(
         });
       }
       return removeContainer(level, selection.id);
+    }
+    case "zone": {
+      const zone = storyZoneByKey(level, selection.id);
+      if (!zone) return level;
+      const { vertex } = selection;
+      if (vertex !== undefined && zone.points.length > CONTAINER_MIN_POINTS) {
+        return patchStoryZone(level, zone.key, {
+          points: zone.points.filter((_, i) => i !== vertex),
+        });
+      }
+      return removeStoryZone(level, selection.id);
     }
   }
 }
@@ -548,14 +617,14 @@ function checkEnter(label: string, en: unknown, errors: string[], shape: string)
 
 /** What an error calls a container: its name, else its key. */
 export interface ParseOptions {
-  /** Read an editor autosave: container layout problems are not errors. */
+  /** Read an editor autosave: container and story-zone layout problems are not errors. */
   draft?: boolean;
 }
 
-function zoneTitle(zone: Record<string, unknown>, index: number): string {
+function zoneTitle(zone: Record<string, unknown>, index: number, list = "containers"): string {
   if (typeof zone.name === "string" && zone.name.trim() !== "") return `"${zone.name}"`;
   if (typeof zone.key === "string" && zone.key !== "") return `"${zone.key}"`;
-  return `containers[${index}]`;
+  return `${list}[${index}]`;
 }
 
 function checkContainers(raw: unknown, errors: string[], layout: boolean): void {
@@ -612,14 +681,62 @@ function checkContainers(raw: unknown, errors: string[], layout: boolean): void 
   }
 }
 
+function checkZones(raw: unknown, errors: string[], layout: boolean): void {
+  if (raw === undefined) return;
+  if (!Array.isArray(raw)) return void errors.push("zones must be an array");
+  const seen = new Set<string>();
+  const outlines: { title: string; points: Pt[] }[] = [];
+  raw.forEach((zone: unknown, i) => {
+    if (!isObject(zone)) return void errors.push(`zones[${i}]: must be an object`);
+    if (typeof zone.key !== "string" || zone.key === "") {
+      errors.push(`zones[${i}]: key must be a non-empty string`);
+    } else {
+      if (seen.has(zone.key)) errors.push(`zones: duplicate key "${zone.key}"`);
+      seen.add(zone.key);
+    }
+    if (typeof zone.id !== "string" || zone.id.trim() === "") {
+      errors.push(`zones[${i}]: id must be a non-empty string`);
+    }
+    if (typeof zone.name !== "string") {
+      errors.push(`zones[${i}]: name must be a string`);
+    }
+    if (!Array.isArray(zone.points) || !zone.points.every(checkPt)) {
+      errors.push(`zones[${i}]: points must be {x,y} numbers`);
+      return;
+    }
+    if (zone.points.length < CONTAINER_MIN_POINTS) {
+      errors.push(`zones[${i}]: needs at least ${CONTAINER_MIN_POINTS} points`);
+      return;
+    }
+    const title = zoneTitle(zone, i, "zones");
+    const points = zone.points as Pt[];
+    if (outlineCrossesItself(points)) {
+      if (layout) errors.push(`zone ${title}: the outline crosses itself`);
+      return;
+    }
+    outlines.push({ title, points });
+  });
+  if (!layout) return;
+  for (let a = 0; a < outlines.length; a++) {
+    for (let b = a + 1; b < outlines.length; b++) {
+      if (zonesOverlap(outlines[a]!.points, outlines[b]!.points)) {
+        errors.push(
+          `zones ${outlines[a]!.title} and ${outlines[b]!.title} overlap. Zones must not overlap.`,
+        );
+      }
+    }
+  }
+}
+
 /**
  * Human-readable problems with a candidate level. Empty means valid. Takes a
  * level as the editor holds it (`enters`) or as a file stores it (`enter`,
  * plus `enters` when there are several).
  *
- * `draft` checks the shape only and lets container layout problems through
- * (overlapping zones, an outline that crosses itself). The editor can hold
- * those while they are being fixed, so its autosave must load them back.
+ * `draft` checks the shape only and lets container and story-zone layout
+ * problems through (overlapping outlines, an outline that crosses itself).
+ * The editor can hold those while they are being fixed, so its autosave must
+ * load them back.
  */
 export function validateLevel(input: unknown, opts: ParseOptions = {}): string[] {
   const errors: string[] = [];
@@ -757,6 +874,7 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
   }
 
   checkContainers(lv.containers, errors, !opts.draft);
+  checkZones(lv.zones, errors, !opts.draft);
 
   return errors;
 }
@@ -863,6 +981,16 @@ function clean(lv: LevelSource): LevelFile {
             points: c.points.map((p) => ({ x: p.x, y: p.y })),
             ...(c.label?.trim() ? { label: c.label.trim() } : {}),
             ...(c.payout !== undefined && c.payout > 0 ? { payout: c.payout } : {}),
+          })),
+        }
+      : {}),
+    ...(lv.zones && lv.zones.length > 0
+      ? {
+          zones: lv.zones.map((z) => ({
+            key: z.key,
+            id: z.id.trim(),
+            name: z.name,
+            points: z.points.map((p) => ({ x: p.x, y: p.y })),
           })),
         }
       : {}),

@@ -12,6 +12,8 @@ export interface PlayInterval {
   id: string;
   label: string;
   pitches: readonly PitchName[];
+  /** Tonation this interval banks on a correct clear. 0 banks nothing. */
+  payout: number;
 }
 
 export type WarpBadge = "off" | "ready" | "warping";
@@ -33,27 +35,34 @@ export function statusLine(state: PlaytestState, session: PlaySession): string {
 }
 
 /**
- * The game's HUD, driven by the playtest: Tonation and Hull are the session's
- * display values (nothing in a flight changes them), the counters are the
- * run's own. Reuses the game's classes so it reads like the real thing.
+ * The game's HUD, driven by the playtest. Tonation is the session bank:
+ * collecting fills it with the game's rules, and the toolbar can still set it.
+ * Hull stays a display value. Reuses the game's classes so it reads like the
+ * real thing.
  */
 export function PlayHud({
   state,
   session,
   inRoute = false,
   interval = null,
+  bankNote = null,
+  regenSeconds = null,
 }: {
   state: PlaytestState;
   session: PlaySession;
   /** What the game's interval HUD would show where the ship is now. */
   interval?: PlayInterval | null;
+  /** The last collect: progress, a bank, or why the bar did not move. */
+  bankNote?: string | null;
+  /** Seconds until the container under the ship regenerates. */
+  regenSeconds?: number | null;
   /** True when more than one level is in play, so Shift+R restarts the route. */
   inRoute?: boolean;
 }) {
   const badge = warpBadge(state, session);
   return (
     <div
-      className="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] rounded bg-zinc-950/80 px-3 py-2"
+      className="pointer-events-none absolute left-3 top-3 z-[2] max-w-[calc(100%-1.5rem)] rounded bg-zinc-950/80 px-3 py-2"
       data-testid="play-hud"
     >
       <div
@@ -121,18 +130,27 @@ export function PlayHud({
         data-testid="play-hud-interval"
         data-source={interval?.source ?? "none"}
         data-interval-id={interval?.id ?? ""}
+        data-payout={interval?.payout ?? ""}
       >
         {interval ? (
           <>
             interval: {interval.pitches.length > 0 ? interval.pitches.join(" → ") : "no Borealis inside"}{" "}
             <span className="text-zinc-500">
-              ({interval.label}, {interval.source === "container" ? `container ${interval.id}` : "level"})
+              ({interval.label}, pays {interval.payout}
+              {regenSeconds != null ? `, resets in ${regenSeconds}s` : ""}
+              {", "}
+              {interval.source === "container" ? `container ${interval.id}` : "level"})
             </span>
           </>
         ) : (
           <span className="text-zinc-500">interval: none here</span>
         )}
       </div>
+      {bankNote ? (
+        <div className="mt-1 font-mono text-[0.72rem] text-zinc-200" data-testid="play-hud-bank">
+          {bankNote}
+        </div>
+      ) : null}
       <div className="mt-1 text-xs text-zinc-400" data-testid="play-hud-status">
         {statusLine(state, session)}
       </div>

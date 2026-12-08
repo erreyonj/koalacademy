@@ -116,6 +116,36 @@ h1, h2, h3 {
   overflow: hidden;
 }
 
+.notation-sandbox > .deck-screen {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.notation-sandbox > .deck-screen > .lcd:first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.notation-lcd-time {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  flex: none;
+  margin-left: auto;
+}
+
+.notation-challenge-times {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.notation-challenge-times .tools-button {
+  min-width: 4.5rem;
+}
+
 /* ---------- site header ---------- */
 
 .site-header {
@@ -1937,6 +1967,7 @@ button.lesson-toolbar-item {
 }
 
 .notation-staff {
+  position: relative;
   width: 100%;
   min-height: 7.5rem;
   overflow-x: auto;
@@ -1990,6 +2021,20 @@ button.lesson-toolbar-item {
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+.notation-staff.is-interactive.is-dragging {
+  cursor: grabbing;
+}
+
+.notation-drag-guide {
+  position: absolute;
+  z-index: 1;
+  height: 3px;
+  margin-top: -1.5px;
+  background: #1b7a3d;
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .notation-sandbox.cursor-erase .notation-staff.is-interactive {
@@ -2445,10 +2490,46 @@ button.lesson-toolbar-item {
   border-radius: 8px;
 }
 
-.notation-hint {
+.notation-staff-frame {
+  position: relative;
+}
+
+.notation-staff-info {
+  position: absolute;
+  z-index: 2;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  color: var(--ka-ink);
+  background: #fff;
+  border: 2px solid var(--ka-edge);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.notation-staff-info[aria-expanded="true"] {
+  color: #fff;
+  background: var(--ka-ink);
+}
+
+.notation-staff-info-pop {
+  position: fixed;
+  z-index: 50;
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 1.5rem));
   margin: 0;
+  padding: 0.7rem 0.85rem;
   font-size: 0.82rem;
-  color: var(--ka-charcoal);
+  line-height: 1.45;
+  color: var(--ka-ink);
+  background: var(--ka-snow);
+  border: 3px solid var(--ka-edge);
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 18%);
 }
 
 .notation-stage {

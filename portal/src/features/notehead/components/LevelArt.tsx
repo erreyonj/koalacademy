@@ -6,8 +6,10 @@ import { NoteTailMark } from "./NoteTailMark";
 import { SceneFrame } from "./SceneFrame";
 import { Ship, type ShipLook } from "./Ship";
 import { ShipBreach } from "./ShipBreach";
+import { ShipDissolve } from "./ShipDissolve";
 import { Sparkles } from "./Sparkles";
 import { Trajectory } from "./Trajectory";
+import { WarpBand } from "./WarpBand";
 import { regionData } from "../modules/regions";
 import {
   ledgeEnds,
@@ -141,16 +143,11 @@ export function LevelArt({
         const [p0, p1] = ledgeEnds(ledge);
         const a = toSvg(p0.x, p0.y, regionId);
         const b = toSvg(p1.x, p1.y, regionId);
+        if (ledge.kind === "void") return null;
         return (
           <line
             key={ledge.id}
-            className={
-              ledge.kind === "void"
-                ? "notehead-void"
-                : ledge.kind === "band"
-                  ? "notehead-band"
-                  : "notehead-tread"
-            }
+            className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
             x1={a.x}
             y1={a.y}
             x2={b.x}
@@ -161,7 +158,17 @@ export function LevelArt({
       })}
       {exitBand &&
         bandFor(exitBand, "exit-band", body.restingOn === exitBand.id)}
-      {warp && bandFor(warp, "warp-band", onBand && body.restingOn === warp.id)}
+      {warp && (
+        <WarpBand
+          cx={ship.x}
+          cy={ship.y}
+          rx={rx}
+          ry={ry}
+          regionId={regionId}
+          glow={look.glow}
+          testId="warp-band"
+        />
+      )}
       {gesture.borealis.map((gem) => (
         <BorealisMark
           key={gem.id}
@@ -188,7 +195,16 @@ export function LevelArt({
       {gesture.phase === "sparkle" && (
         <Sparkles cx={ship.x} cy={ship.y} testId="level-sparkles" />
       )}
-      {gesture.phase === "breach" ? (
+      {gesture.phase === "dissolve" ? (
+        <ShipDissolve
+          cx={ship.x}
+          cy={ship.y}
+          rx={rx}
+          ry={ry}
+          regionId={regionId}
+          testId="level-ship-dissolve"
+        />
+      ) : gesture.phase === "breach" ? (
         <ShipBreach
           cx={ship.x}
           cy={ship.y}

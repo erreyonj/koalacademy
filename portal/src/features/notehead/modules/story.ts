@@ -77,7 +77,7 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       kind: "gi",
       speaker: SYSTEM,
       lines: [
-        "You can now engage the Anachrometer! Pull against the band in mid air to jump again!",
+        "You can now engage the Anachrometer! Pull against the band in mid air to jump again... and again!",
       ],
     },
   ],
@@ -86,7 +86,7 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       kind: "gi",
       speaker: SYSTEM,
       accent: "hull",
-      lines: ["Hard hits or impacts against terrain damage the hull"],
+      lines: ["Hard hits or impacts against terrain damage your ship."],
     },
   ],
   "notch-calibrate-hull-breach": [
@@ -95,7 +95,7 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       speaker: SYSTEM,
       accent: "hull",
       lines: [
-        "If there's a breach the Anachrometer resets you to try again.",
+        "If there's a breach in the hull, the Anachrometer resets you to try again.",
       ],
     },
   ],
@@ -107,7 +107,6 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       lines: [
         "Tonation is the ship's internal energy source.",
         "Collecting Borealis orbs in the correct interval order calibrates Tonation for the ship.",
-        "In this route it's gathered by a specific interval group.",
         "Other routes may have other requirements.",
       ],
     },

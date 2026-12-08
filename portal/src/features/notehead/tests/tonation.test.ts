@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { questChallenge, questsOf } from "../../levels/containers";
 import { eventsFor } from "../routes/events";
-import { DEFAULT_ROUTE_ID } from "../routes/registry";
+import { DEFAULT_ROUTE_ID, getRoute } from "../routes/registry";
 import {
   applyCollect,
   awardIfNew,
@@ -16,13 +17,16 @@ import {
 } from "../modules/tonation";
 
 const challengeFor = (levelId: string) => eventsFor(DEFAULT_ROUTE_ID, levelId).tonation;
+const quests = questsOf(getRoute().levels);
 
 describe("Tonation", () => {
-  it("defines notch / stairs / zig payouts that sum to the cap", () => {
-    const notch = challengeFor("notch")!;
-    const stairs = challengeFor("stairs")!;
-    const zig = challengeFor("zig")!;
+  it("defines notch, stairs, and zig payouts that sum to the cap", () => {
+    const notch = quests.get("notch-b")!;
+    const stairs = quests.get("stairs-b")!;
+    const zig = quests.get("zig-b")!;
     expect(notch.pitches).toEqual(["E4", "A4"]);
+    expect(stairs.pitches).toEqual(["C4", "E4", "G4"]);
+    expect(zig.pitches).toEqual(["C4", "E4", "A4"]);
     expect(notch.payout).toBe(5);
     expect(stairs.payout).toBe(9);
     expect(zig.payout).toBe(10);
@@ -52,14 +56,15 @@ describe("Tonation", () => {
   });
 
   it("shows every requested pitch in the HUD, whatever the attempt state", () => {
-    const stairs = challengeFor("stairs")!;
-    expect(intervalHudPitches(stairs)).toEqual(["C4", "E4", "G4"]);
+    const stairs = quests.get("stairs-b")!;
+    expect(intervalHudPitches(questChallenge(stairs))).toEqual(["C4", "E4", "G4"]);
     expect(intervalHudPitches(challengeFor("notch")!)).toEqual(["E4", "A4"]);
     expect(intervalHudPitches({ pitches: ["C4"], label: "One", payout: 1 })).toBeNull();
   });
 
   it("hosts no interval on the levels in between", () => {
     expect(challengeFor("landing")).toBeUndefined();
+    expect(challengeFor("stairs-zig")).toBeUndefined();
     expect(challengeFor("8thTail")).toBeUndefined();
     expect(challengeFor("nowhere")).toBeUndefined();
   });
@@ -81,7 +86,7 @@ describe("Tonation", () => {
   });
 
   it("wipes the bank for Hard breach", () => {
-    let route = awardIfNew(emptyRouteTonation(), "stairs", 9);
+    let route = awardIfNew(emptyRouteTonation(), "stairs-b", 9);
     expect(route.value).toBe(9);
     route = wipeTonation();
     expect(route).toEqual(emptyRouteTonation());

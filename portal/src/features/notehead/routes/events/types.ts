@@ -4,6 +4,7 @@
  * repair, Tonation intervals, the Note-Tail) is code, and lives here, keyed by
  * route id and level id.
  */
+import type { ZoneEnterWhen } from "../../../levels/containers";
 import type { StoryEventId } from "../../modules/story";
 import type { PitchName } from "../../modules/sim";
 import type { IntervalChallenge } from "../../modules/tonation";
@@ -48,7 +49,24 @@ export interface LevelEvents {
   departMs?: number;
 }
 
+/** Enter stories for one story zone, and when they open. */
+export interface ZoneEnter {
+  events: readonly StoryEventId[];
+  /**
+   * `"enter"` (the default) opens the moment the ship is inside the zone.
+   * `"seat"` waits until the ship sits down inside it.
+   */
+  when?: ZoneEnterWhen;
+}
+
 export interface RouteEvents {
   routeId: string;
   levels: Readonly<Record<string, LevelEvents>>;
+  /**
+   * Stories for a story zone, keyed by that zone's id (`LevelFile.zones`,
+   * not the level id). They open once, on entry unless `when` is `"seat"`.
+   * A `zoneExit` table can sit beside this the same way when leaving a zone
+   * needs a story.
+   */
+  zoneEnter?: Readonly<Record<string, ZoneEnter>>;
 }

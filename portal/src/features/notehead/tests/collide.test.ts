@@ -12,28 +12,36 @@ import {
   SHIP_R,
   restOn,
   step,
+  worldOfView,
 } from "../modules/sim";
 import { insideMass } from "../modules/terrain";
+import { storyZoneAt } from "../../levels/containers";
 import { getRoute } from "../routes/registry";
 
 const route = getRoute();
 
 /** A point deep inside a level's rock (logical space), found by scanning. */
-function buried(levelId: string): { x: number; y: number } {
+function buried(levelId: string, zoneId?: string): { x: number; y: number } {
   const scene = route.scenes.get(levelId)!;
-  for (let y = 40; y < 1600; y += 40) {
-    for (let x = 20; x < 900; x += 20) {
+  const world = worldOfView(scene.view);
+  for (let y = 40; y < world.h; y += 40) {
+    for (let x = 20; x < world.w; x += 40) {
       const point = { x, y };
+      if (zoneId && storyZoneAt(scene.level, point)?.id !== zoneId) continue;
       if (scene.logical.some((mass) => insideMass(point, mass))) return point;
     }
   }
-  throw new Error(`no rock in ${levelId}`);
+  throw new Error(`no rock in ${levelId}${zoneId ? ` zone ${zoneId}` : ""}`);
 }
 
 describe("solid terrain", () => {
   it("pushes the ship out of buried rock and then leaves it alone", () => {
-    for (const id of ["notch", "stairs", "zig"]) {
-      const spot = buried(id);
+    for (const [id, zoneId] of [
+      ["notch", undefined],
+      ["stairs-zig", "zone-1"],
+      ["stairs-zig", "zig-z"],
+    ] as const) {
+      const spot = buried(id, zoneId);
       const body = { ...spot, vx: 200, vy: -100, restingOn: null as string | null };
       const result = resolveMasses(body, id);
       expect(Math.hypot(result.body.x - body.x, result.body.y - body.y)).toBeGreaterThan(
@@ -79,12 +87,16 @@ describe("solid terrain", () => {
   });
 
   it("finds the rock surface directly below a point", () => {
-    const scene = route.scenes.get("stairs")!;
-    const spot = buried("stairs");
-    // Straight above buried rock there is a surface at or below the point.
-    const surface = surfaceBelow(scene.logical, spot.x, 1599);
-    expect(surface).not.toBeNull();
-    expect(surfaceBelow(scene.logical, spot.x, -50)).toBeNull();
+    const scene = route.scenes.get("stairs-zig")!;
+    const top = worldOfView(scene.view).h - 1;
+    for (const zoneId of ["zone-1", "zig-z"]) {
+      const spot = buried("stairs-zig", zoneId);
+      const surface = surfaceBelow(scene.logical, spot.x, top);
+      expect(surface, zoneId).not.toBeNull();
+      expect(surface!).toBeGreaterThan(spot.y);
+      const under = surfaceBelow(scene.logical, spot.x, surface! - 1);
+      expect(under === null || under < surface!).toBe(true);
+    }
   });
 
   it("terminates chartShotSolid without rock-stalling across zig aims", () => {

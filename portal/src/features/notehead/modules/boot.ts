@@ -15,7 +15,7 @@ import { resolveSkyId, SKY_BGS } from "./sky-bgs";
 import { skySource } from "./sky-clips";
 
 /** The route the game plays. */
-export const BOOT_ROUTE_ID = "tutorial-world";
+export const BOOT_ROUTE_ID = "keno-tutorial";
 
 export const BOOT_GROUPS = [
   "Sky video",

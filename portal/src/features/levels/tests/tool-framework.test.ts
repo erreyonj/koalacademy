@@ -4,14 +4,14 @@ import { harness, v } from "./harness";
 
 describe("tool framework", () => {
   it("registers every tool once under its own id and hotkey", () => {
-    expect(TOOL_ORDER).toHaveLength(5);
+    expect(TOOL_ORDER).toHaveLength(6);
     const hotkeys = new Set<string>();
     for (const id of TOOL_ORDER) {
       expect(TOOLS[id].id).toBe(id);
       hotkeys.add(TOOLS[id].hotkey);
     }
-    expect(hotkeys.size).toBe(5);
-    expect([...hotkeys].sort()).toEqual(["b", "e", "r", "t", "v"]);
+    expect(hotkeys.size).toBe(6);
+    expect([...hotkeys].sort()).toEqual(["b", "e", "r", "t", "v", "z"]);
   });
 
   it("switches tools from hotkeys and ignores modified keys", () => {
@@ -24,6 +24,8 @@ describe("tool framework", () => {
     expect(h.state.tool).toBe("borealis");
     h.key("e");
     expect(h.state.tool).toBe("enter-exit");
+    h.key("z");
+    expect(h.state.tool).toBe("zones");
     h.key("v");
     expect(h.state.tool).toBe("select");
     h.key("t", { ctrlKey: true });

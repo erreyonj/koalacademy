@@ -116,7 +116,6 @@ function toStaveNote(
   } else if (!accidental && !keyImpliesAccidental(key, letter, null)) {
     note.addModifier(new Accidental("n"), 0);
   }
-  // Colorize only tints the sounding note during playback — idle noteheads stay black.
   if (colorize && highlighted) {
     const pitchColor = colorForPitch(event.pitch, paletteId);
     note.setKeyStyle(0, {
@@ -284,7 +283,16 @@ export async function renderScore(
           }
         }
         voice.draw(ctx, stave);
-        for (const beam of beams) beam.setContext(ctx).draw();
+        for (const beam of beams) {
+          beam.setContext(ctx).drawWithStyle();
+          const fill = beam.getStyle()?.fillStyle;
+          const id = beam.getAttribute("id");
+          if (!fill || !id) continue;
+          // VexFlow prefixes element ids with "vf-" on the SVG node.
+          container.querySelectorAll(`#vf-${id} > path`).forEach((node) => {
+            node.setAttribute("fill", fill);
+          });
+        }
         for (const tuplet of tuplets) tuplet.setContext(ctx).draw();
 
         tickables.forEach((note, eventIndex) => {

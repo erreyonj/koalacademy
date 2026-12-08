@@ -32,6 +32,7 @@ const LAYERS: { id: LayerId; label: string }[] = [
   { id: "terrain", label: "Terrain" },
   { id: "band", label: "Bands" },
   { id: "borealis", label: "Borealis" },
+  { id: "zones", label: "Zones" },
   { id: "enterExit", label: "Enter / Exit" },
 ];
 
@@ -152,6 +153,7 @@ function TonationField({ value, onCommit }: { value: number; onCommit: (n: numbe
       defaultValue={value}
       data-testid="play-tonation-input"
       aria-label="Tonation amount"
+      title="Collecting an interval banks this. Typing sets the bar."
       onBlur={(e) => commit(e.currentTarget)}
       onKeyDown={(e) => {
         if (e.key === "Enter") commit(e.currentTarget);

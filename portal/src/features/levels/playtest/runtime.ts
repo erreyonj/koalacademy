@@ -42,8 +42,7 @@ import {
   OOB_X,
   OOB_Y,
   containAgainstOpenings,
-  leftFrameThroughOpening,
-  touchedOpening,
+  throughOpening,
   type FrameOpening,
   type OpeningFacing,
 } from "../../notehead/modules/exit-zone";
@@ -155,15 +154,15 @@ export interface PlaytestState {
   /** Why the last reset happened, for the HUD. */
   notice: string | null;
   /**
-   * Frames left in the ship-shatter animation after a void hit. The body
-   * stays where it broke until this reaches 0, then the level retries.
+   * Frames left in the void disintegration after a boundary hit. The body
+   * stays where it came apart until this reaches 0, then the level retries.
    */
   shatter: number;
 }
 
 /** The reset notice `advance` sets when the ship leaves before collecting everything. */
 const LEFT_EARLY = "Left early. Collect every Borealis first.";
-/** How long the void shatter plays before the retry. Matches the game's hull breach. */
+/** How long the void disintegration plays before the retry. */
 const SHATTER_S = 0.88;
 export const SHATTER_FRAMES = Math.max(1, Math.round(SHATTER_S / FIXED_DT));
 /** Frames of hands-off flight checked for a free ride out an exit (10 s). */
@@ -346,8 +345,7 @@ export function advance(
 
   const leftBy = scene.openings.findIndex(
     (opening) =>
-      leftFrameThroughOpening(opening, body, worldOfView(scene.view)) ||
-      touchedOpening(opening, body),
+      throughOpening(opening, body, worldOfView(scene.view)),
   );
   const left = leftBy >= 0;
   const next: PlaytestState = {
@@ -568,9 +566,7 @@ export function chartShot(
     }
     if (
       scene.openings.some(
-        (opening) =>
-          leftFrameThroughOpening(opening, current, worldOfView(scene.view)) ||
-          touchedOpening(opening, current),
+        (opening) => throughOpening(opening, current, worldOfView(scene.view)),
       )
     ) {
       points.push({ x: current.x, y: current.y });

@@ -9,6 +9,9 @@ import {
   clampAim,
   dockOnBand,
   hitsVoid,
+  SHIP_R,
+  VOID_RESCUE_RANGE,
+  voidHullGap,
   isDockableBand,
   pullForLaunchDegree,
   flyShot,
@@ -70,11 +73,12 @@ describe("route level shots", () => {
 });
 
 describe("aim cone", () => {
-  it("route levels share the editor's cone: portrait 0.95, landscape 1.0", () => {
+  it("route levels share the editor's cone: wide levels use 1.0, the portrait frame 0.95", () => {
     const wide: Aim = { power: 1, angle: 1.2 };
-    expect(clampAim(wide, "notch", "band-1").angle).toBeCloseTo(0.95);
-    expect(clampAim(wide, "zig", "band-1").angle).toBeCloseTo(1.0);
-    expect(clampAim({ power: 1, angle: -1.2 }, "zig", "band-1").angle).toBeCloseTo(-1.0);
+    expect(clampAim(wide, "stairs-zig", "band-1").angle).toBeCloseTo(1.0);
+    expect(clampAim({ power: 1, angle: -1.2 }, "stairs-zig", "band-1").angle).toBeCloseTo(-1.0);
+    expect(clampAim(wide, "notch", "band-1").angle).toBeCloseTo(1.0);
+    expect(clampAim(wide, "launch", "launch-band", 0, "free").angle).toBeCloseTo(0.95);
   });
 
   it("hard shaves a wide aim back into the cone", () => {
@@ -152,6 +156,16 @@ describe("void boundary", () => {
     expect(hitsVoid({ x: 450, y: 460 }, { x: 450, y: 340 }, [boundary])).toBe(true);
     expect(hitsVoid({ x: 20, y: 460 }, { x: 20, y: 340 }, [boundary])).toBe(false);
     expect(hitsVoid({ x: 450, y: 460 }, { x: 450, y: 340 }, [LAUNCH_BAND])).toBe(false);
+  });
+
+  it("measures the hull gap used to rescue an Easy approach", () => {
+    const above = voidHullGap({ x: 450, y: 400 + SHIP_R + 100 }, [boundary]);
+    expect(above).toBeCloseTo(100, 4);
+    expect(VOID_RESCUE_RANGE).toBeGreaterThan(above!);
+    // Beside the span: the nearest point is an end, not the line under the ship.
+    const beside = voidHullGap({ x: 100 - SHIP_R - 500, y: 400 }, [boundary]);
+    expect(beside!).toBeGreaterThan(VOID_RESCUE_RANGE);
+    expect(voidHullGap({ x: 450, y: 400 }, [LAUNCH_BAND])).toBeNull();
   });
 
   it("hits a vertical void when the ship crosses its edge and misses above it", () => {

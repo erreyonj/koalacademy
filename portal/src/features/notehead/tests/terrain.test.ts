@@ -3,6 +3,7 @@ import {
   type Aim,
   type RegionId,
   PROFILES,
+  SHIP_R,
   chartShot,
   ledgesFor,
   restBody,
@@ -71,13 +72,21 @@ describe("terrain masses", () => {
     }
   });
 
-  it("keeps every bottom-edge exit gap in open sky", () => {
+  it("keeps a ship-wide opening in every bottom exit that leads somewhere", () => {
     for (const level of route.levels) {
       for (const exit of level.exits) {
-        if (exit.facing !== "down") continue;
-        for (let x = exit.x0 + 5; x < exit.x1; x += 15) {
-          expect(covered(level.id, x, 10), `${level.id} ${exit.id} @${x}`).toBeNull();
+        if (exit.facing !== "down" || !exit.to) continue;
+        let run = 0;
+        let best = 0;
+        for (let x = exit.x0; x <= exit.x1; x += 5) {
+          if (covered(level.id, x, 10) === null) {
+            run += 5;
+            best = Math.max(best, run);
+          } else {
+            run = 0;
+          }
         }
+        expect(best, `${level.id} ${exit.id}`).toBeGreaterThan(SHIP_R * 2);
       }
     }
   });

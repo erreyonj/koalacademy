@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { questsOf, storyZoneAt } from "../../levels/containers";
 import { parseLevelSet, serializeRoute } from "../../levels/model";
 import { guideY } from "../modules/progress";
 import { TONATION_CAP } from "../modules/tonation";
-import { eventLevelIds, eventsFor } from "../routes/events";
+import { eventLevelIds, eventsFor, zoneEnterFor, zoneEnterWhen } from "../routes/events";
 import {
   DEFAULT_ROUTE_ID,
   ROUTE_IDS,
@@ -24,8 +25,7 @@ describe("route registry", () => {
     expect(route.levels.map((level) => level.id)).toEqual([
       "notch",
       "landing",
-      "stairs",
-      "zig",
+      "stairs-zig",
       "8thTail",
     ]);
     expect(getRoute()).toBe(route);
@@ -48,11 +48,13 @@ describe("route registry", () => {
     }
   });
 
-  it("plays landscape levels in the landscape frame", () => {
+  it("plays wide levels in the wide frame", () => {
     const route = getRoute();
-    expect(route.scenes.get("zig")!.view).toBe("landscape");
-    expect(route.scenes.get("zig")!.size.w).toBeGreaterThan(route.scenes.get("zig")!.size.h);
-    expect(route.scenes.get("notch")!.size.h).toBeGreaterThan(route.scenes.get("notch")!.size.w);
+    for (const level of route.levels) {
+      const scene = route.scenes.get(level.id)!;
+      expect(scene.view, level.id).toBe("wide");
+      expect(scene.size.w, level.id).toBeGreaterThan(scene.size.h);
+    }
   });
 
   it("only ships levels the editor playtest also accepts", () => {
@@ -89,12 +91,12 @@ describe("route registry", () => {
 
   it("round-trips the origin through the route file", () => {
     const route = getRoute();
-    const text = serializeRoute([...route.levels], "stairs", "copy");
+    const text = serializeRoute([...route.levels], "stairs-zig", "copy");
     const parsed = parseLevelSet(text);
-    expect(parsed.ok && parsed.origin).toBe("stairs");
+    expect(parsed.ok && parsed.origin).toBe("stairs-zig");
     expect(parsed.ok && parsed.routeId).toBe("copy");
     const copy = loadRouteText(text);
-    expect(copy.origin).toBe("stairs");
+    expect(copy.origin).toBe("stairs-zig");
     expect(copy.id).toBe("copy");
     // Put the shipped levels back under the default route.
     getRoute();
@@ -126,16 +128,26 @@ describe("events table", () => {
     expect(eventsFor("other", "notch")).toEqual({});
   });
 
-  it("matches every Tonation interval to its level's gem pitches", () => {
+  it("matches every container interval to the gems in its story zone", () => {
+    const quests = questsOf(route.levels);
+    const zones = [
+      ["notch", "notch-z", "notch-b"],
+      ["stairs-zig", "zone-1", "stairs-b"],
+      ["stairs-zig", "zig-z", "zig-b"],
+    ] as const;
     let payout = 0;
-    for (const level of route.levels) {
-      const challenge = eventsFor(route.id, level.id).tonation;
-      if (!challenge) continue;
-      payout += challenge.payout;
-      const gems = level.borealis.map((spot) => spot.pitch).sort();
-      expect([...challenge.pitches].sort()).toEqual(gems);
+    for (const [levelId, zoneId, questId] of zones) {
+      const level = route.levels.find((item) => item.id === levelId)!;
+      const gems = level.borealis
+        .filter((gem) => storyZoneAt(level, gem)?.id === zoneId)
+        .map((gem) => gem.pitch);
+      const quest = quests.get(questId)!;
+      expect(quest.pitches, questId).toEqual(gems);
+      payout += quest.payout;
     }
     expect(payout).toBe(TONATION_CAP);
+    expect(eventsFor(route.id, "stairs-zig").tonation).toBeUndefined();
+    expect(eventsFor(route.id, "notch").tonation?.pitches).toEqual(quests.get("notch-b")!.pitches);
   });
 
   it("places the Note-Tail in the frame, on the last level only", () => {
@@ -151,7 +163,11 @@ describe("events table", () => {
   it("opens on landing with the slingshot lesson", () => {
     expect(route.origin).toBe("landing");
     const events = eventsFor(route.id, route.origin);
-    expect(events.enter).toEqual(["launch-enter"]);
+    expect(zoneEnterFor(route.id, "landing-z")).toEqual(["launch-enter"]);
+    for (const id of ["landing-z", "zone-1", "zig-z", "eighthTail-z"]) {
+      expect(zoneEnterWhen(route.id, id), id).toBe("enter");
+    }
+    expect(events.enter).toBeUndefined();
     expect(events.slingshot).toMatchObject({ goal: "G4", miss: "launch-guide-miss" });
     // No other level runs the lesson, and the origin has no Borealis to gather.
     for (const level of route.levels) {
@@ -177,7 +193,9 @@ describe("events table", () => {
     const events = eventsFor(route.id, "notch");
     expect(events.grant?.anachrometer).toBe(true);
     expect(events.riseGate?.y).toBeGreaterThan(0);
-    expect(events.enter).toEqual(["notch-calibrate-enter"]);
+    expect(zoneEnterFor(route.id, "notch-z")).toEqual(["notch-calibrate-enter"]);
+    expect(zoneEnterWhen(route.id, "notch-z")).toBe("seat");
+    expect(events.enter).toBeUndefined();
   });
 });
 

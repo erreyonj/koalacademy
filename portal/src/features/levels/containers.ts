@@ -11,7 +11,7 @@
  *   a point is in at most one container.
  */
 import type { IntervalChallenge } from "../notehead/modules/tonation";
-import type { ContainerZone, LevelFile, PitchName, Pt } from "./types";
+import type { ContainerZone, LevelFile, PitchName, Pt, StoryZone } from "./types";
 
 /** Seconds after a failed attempt before a container's Borealis come back. */
 export const CONTAINER_REGEN_S = 19;
@@ -122,9 +122,72 @@ export function zoneAt(
   return null;
 }
 
+/** The story zone a logical point is in, or null. */
+export function storyZoneAt(
+  level: Pick<LevelFile, "zones">,
+  p: Pt,
+): StoryZone | null {
+  for (const zone of level.zones ?? []) {
+    if (pointInZone(p, zone.points)) return zone;
+  }
+  return null;
+}
+
+/** `storySeen` key for a story zone, so entering it plays once per run. */
+export function zoneStoryKey(zoneId: string): string {
+  return `zone:${zoneId}`;
+}
+
+/**
+ * When a story zone's enter stories open.
+ * `"enter"` is the moment the ship is inside the zone.
+ * `"seat"` waits until the ship sits down inside it.
+ */
+export type ZoneEnterWhen = "enter" | "seat";
+
+/**
+ * The `storySeen` key to mark when a ship inside a story zone should play its
+ * enter stories. Null when nothing should play. The default opens on entry.
+ * `"seat"` waits for the ship to sit down, except a must-catch arrival already
+ * inside the zone, which still opens in flight.
+ */
+export function pendingZoneEnter(opts: {
+  zoneId: string | null;
+  hasEvents: boolean;
+  seen: readonly string[];
+  /** Idle and resting on something. */
+  seated: boolean;
+  /** A must-catch arrival, still in flight, already inside the zone. */
+  mustCatchFlight: boolean;
+  /** Default `"enter"`. */
+  when?: ZoneEnterWhen;
+}): string | null {
+  if (!opts.zoneId || !opts.hasEvents) return null;
+  const waits = (opts.when ?? "enter") === "seat";
+  if (waits && !opts.seated && !opts.mustCatchFlight) return null;
+  const key = zoneStoryKey(opts.zoneId);
+  if (opts.seen.includes(key)) return null;
+  return key;
+}
+
 /** Keys of the zones in a level that share area with another zone. */
 export function overlappingZoneKeys(level: Pick<LevelFile, "containers">): Set<string> {
   const zones = level.containers ?? [];
+  const keys = new Set<string>();
+  for (let a = 0; a < zones.length; a++) {
+    for (let b = a + 1; b < zones.length; b++) {
+      if (zonesOverlap(zones[a]!.points, zones[b]!.points)) {
+        keys.add(zones[a]!.key);
+        keys.add(zones[b]!.key);
+      }
+    }
+  }
+  return keys;
+}
+
+/** Keys of the story zones in a level that share area with another story zone. */
+export function overlappingStoryKeys(level: Pick<LevelFile, "zones">): Set<string> {
+  const zones = level.zones ?? [];
   const keys = new Set<string>();
   for (let a = 0; a < zones.length; a++) {
     for (let b = a + 1; b < zones.length; b++) {

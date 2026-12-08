@@ -4,8 +4,7 @@
  */
 import {
   containAgainstOpenings,
-  leftFrameThroughOpening,
-  touchedOpening,
+  throughOpening,
   type FrameOpening,
 } from "./exit-zone";
 import {
@@ -419,7 +418,7 @@ export function chartShotSolid(
       let exited = false;
       for (let i = 0; i < openings.length; i++) {
         const op = openings[i]!;
-        if (leftFrameThroughOpening(op, current, world) || touchedOpening(op, current)) {
+        if (throughOpening(op, current, world)) {
           exited = true;
           break;
         }

@@ -1,6 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Info } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -38,11 +49,14 @@ import {
   placeNote,
   placeRest,
   removeEvent,
+  removeUnlockedEvents,
   replaceEvent,
   replaceWithNote,
+  retuneNote,
   setClef,
   setTime,
 } from "@/lib/notation/score";
+import { lockedEventKeys } from "@/lib/notation/solveLock";
 import {
   emptyScoreForSpellingLetters,
   pickRandomLetters,
@@ -63,6 +77,14 @@ import { NotationStaff } from "./NotationStaff";
 import { NoteSpelling, spellLetters } from "./NoteSpelling";
 
 const PLAYBACK_BPM = 90;
+const CHALLENGE_MINUTES = [1, 5, 10] as const;
+
+function formatChallengeClock(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
 
 function sleep(ms: number) {
   return new Promise<void>((resolve) => {
@@ -101,6 +123,77 @@ function keyDisplayName(key: string): string {
     : `${parsed.tonic} minor`;
 }
 
+function StaffFrame({ hint, children }: { hint: string; children: ReactNode }) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const popRef = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<{ top: number; right: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function update() {
+      const frame = frameRef.current;
+      if (!frame) return;
+      const rect = frame.getBoundingClientRect();
+      setPlace({
+        top: rect.bottom + 8,
+        right: Math.max(12, window.innerWidth - rect.right),
+      });
+    }
+    update();
+    const scroller = document.getElementById("main");
+    scroller?.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (frameRef.current?.contains(target) || popRef.current?.contains(target)) return;
+      setOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      scroller?.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="notation-staff-frame" ref={frameRef}>
+      {children}
+      <button
+        type="button"
+        className="notation-staff-info"
+        aria-label="Staff notes"
+        aria-expanded={open}
+        aria-controls="notation-staff-notes"
+        onClick={() => setOpen((current) => !current)}
+      >
+        <Info size={16} strokeWidth={2.4} aria-hidden="true" />
+      </button>
+      {open && place
+        ? createPortal(
+            <p
+              ref={popRef}
+              id="notation-staff-notes"
+              className="notation-staff-info-pop"
+              role="note"
+              style={{ top: place.top, right: place.right }}
+            >
+              {hint}
+            </p>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
+
 function Control({
   eyebrow,
   children,
@@ -132,8 +225,21 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
   const [colorizeOn, setColorizeOn] = useState(false);
   const [paletteId, setPaletteId] = useState<PaletteId>("roygbiv");
   const [solveTarget, setSolveTarget] = useState<string | null>(null);
+  const [autoGenerate, setAutoGenerate] = useState(true);
+  const [challengeOpen, setChallengeOpen] = useState(false);
+  const [challengeEndsAt, setChallengeEndsAt] = useState<number | null>(null);
+  const [challengeLeftMs, setChallengeLeftMs] = useState<number | null>(null);
+  const [challengeScore, setChallengeScore] = useState(0);
   const lastGeneratedWordRef = useRef<string | null>(null);
+  const generateKindRef = useRef<"word" | "random">("word");
+  const autoGenerateRef = useRef(true);
+  const challengeActiveRef = useRef(false);
+  const challengeEndsAtRef = useRef<number | null>(null);
+  const activityRef = useRef(activity);
+  const generateSpellingRef = useRef<(kind: "word" | "random") => void>(() => {});
   const solveCelebratedRef = useRef(false);
+  autoGenerateRef.current = autoGenerate;
+  activityRef.current = activity;
   const lastSystemsRef = useRef<{ wrap: boolean; count: number } | null>(null);
 
   /**
@@ -163,8 +269,6 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
   }
 
   const parsed = useMemo(() => parseKeyName(score.key), [score.key]);
-  const durationLabel =
-    DURATIONS.find((item) => item.id === duration)?.label ?? "Quarter";
   const cursorLabel =
     CURSORS.find((item) => item.id === cursor)?.label ?? "Note";
   const activityLabel =
@@ -172,6 +276,13 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
   const durationDisabled = cursor === "erase" || cursor === "key";
   const spellingOn = activity === "spelling";
   const solveOn = activity === "solve";
+  const durationChoices = solveOn
+    ? DURATIONS.filter((item) => item.id !== "q")
+    : DURATIONS;
+  const durationLabel =
+    durationChoices.find((item) => item.id === duration)?.label ??
+    DURATIONS.find((item) => item.id === duration)?.label ??
+    "Eighth";
   const wordActivity = spellingOn || solveOn;
   const wordTonic = useMemo(() => {
     if (spellingOn) return spellLetters(score)[0] ?? "C";
@@ -190,6 +301,18 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
     if (target.length === 0) return false;
     return spellLetters(score).join("") === target;
   }, [solveOn, solveTarget, score]);
+  const lockedKeys = useMemo(
+    () => (solveOn && solveTarget ? lockedEventKeys(score, solveTarget) : new Set<string>()),
+    [solveOn, solveTarget, score],
+  );
+
+  function eventIsLocked(measureIndex: number, eventIndex: number) {
+    return lockedKeys.has(`${measureIndex}:${eventIndex}`);
+  }
+
+  useEffect(() => {
+    if (solveOn && duration === "q") setDuration("8");
+  }, [solveOn, duration]);
 
   useEffect(() => {
     if (!wordActivity) return;
@@ -235,6 +358,7 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
   }
 
   function handleEventClick(measureIndex: number, eventIndex: number, naturalPitch: string) {
+    if (eventIsLocked(measureIndex, eventIndex)) return;
     if (cursor === "erase") {
       setScore((current) => removeEvent(current, measureIndex, eventIndex));
       return;
@@ -264,10 +388,20 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
     return letters;
   }
 
+  function clearChallenge() {
+    challengeActiveRef.current = false;
+    challengeEndsAtRef.current = null;
+    setChallengeEndsAt(null);
+    setChallengeLeftMs(null);
+    setChallengeScore(0);
+  }
+
   function generateSpelling(kind: "word" | "random") {
+    generateKindRef.current = kind;
+    if (!challengeActiveRef.current && challengeLeftMs != null) clearChallenge();
     stopPlayback();
     const letters = pickGeneratedLetters(kind);
-    setDuration("q");
+    setDuration(solveOn ? "8" : "q");
     if (solveOn) {
       solveCelebratedRef.current = false;
       setSolveTarget(letters.toUpperCase());
@@ -277,6 +411,26 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
       return;
     }
     const next = scoreFromSpellingLetters(score, letters, parsed.mode, "q");
+    setScore(next);
+    setFamily(familyFromKey(next.key));
+  }
+
+  function beginChallenge(minutes: number) {
+    setChallengeOpen(false);
+    setActivity("solve");
+    setDuration("8");
+    challengeActiveRef.current = true;
+    setChallengeScore(0);
+    const ends = Date.now() + minutes * 60_000;
+    challengeEndsAtRef.current = ends;
+    setChallengeEndsAt(ends);
+    setChallengeLeftMs(minutes * 60_000);
+    const letters = pickGeneratedLetters("word");
+    generateKindRef.current = "word";
+    stopPlayback();
+    solveCelebratedRef.current = false;
+    setSolveTarget(letters.toUpperCase());
+    const next = emptyScoreForSpellingLetters(score, letters, parsed.mode);
     setScore(next);
     setFamily(familyFromKey(next.key));
   }
@@ -295,11 +449,11 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
     setPlayHighlight(null);
   }
 
-  async function startPlayback(excerpt: ScoreExcerpt) {
+  async function startPlayback(excerpt: ScoreExcerpt): Promise<boolean> {
     const playable = excerpt.measures.some((measure) =>
       measure.events.some((event) => event.kind === "note"),
     );
-    if (!playable) return;
+    if (!playable) return false;
     resumePiano();
     const gen = ++playGenRef.current;
     setPlaying(true);
@@ -307,7 +461,7 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
     for (let measureIndex = 0; measureIndex < excerpt.measures.length; measureIndex += 1) {
       const measure = excerpt.measures[measureIndex];
       for (let eventIndex = 0; eventIndex < measure.events.length; eventIndex += 1) {
-        if (gen !== playGenRef.current) return;
+        if (gen !== playGenRef.current) return false;
         const event = measure.events[eventIndex];
         const holdMs = Math.max(eventBeats(event) * beatMs, 80);
         if (event.kind === "note") {
@@ -319,10 +473,10 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
         await sleep(holdMs);
       }
     }
-    if (gen === playGenRef.current) {
-      setPlayHighlight(null);
-      setPlaying(false);
-    }
+    if (gen !== playGenRef.current) return false;
+    setPlayHighlight(null);
+    setPlaying(false);
+    return true;
   }
 
   async function playStaff() {
@@ -340,8 +494,50 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
     }
     if (solveCelebratedRef.current) return;
     solveCelebratedRef.current = true;
-    void startPlayback(score);
+    if (
+      challengeActiveRef.current &&
+      (challengeEndsAtRef.current == null || Date.now() < challengeEndsAtRef.current)
+    ) {
+      setChallengeScore((count) => count + 1);
+    }
+    const excerpt = score;
+    void (async () => {
+      const finished = await startPlayback(excerpt);
+      if (!finished || activityRef.current !== "solve") return;
+      const ends = challengeEndsAtRef.current;
+      if (challengeActiveRef.current && ends != null && Date.now() < ends) {
+        generateSpellingRef.current("word");
+        return;
+      }
+      if (!autoGenerateRef.current || challengeActiveRef.current) return;
+      generateSpellingRef.current(generateKindRef.current);
+    })();
   }, [solveOn, solveSolved, score]);
+
+  useEffect(() => {
+    if (challengeEndsAt == null) return;
+    function tick() {
+      const ends = challengeEndsAtRef.current;
+      if (ends == null) return;
+      const left = ends - Date.now();
+      if (left <= 0) {
+        challengeActiveRef.current = false;
+        challengeEndsAtRef.current = null;
+        playGenRef.current += 1;
+        setPlaying(false);
+        setPlayHighlight(null);
+        setChallengeLeftMs(0);
+        setChallengeEndsAt(null);
+        return;
+      }
+      setChallengeLeftMs(left);
+    }
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [challengeEndsAt]);
+
+  generateSpellingRef.current = generateSpelling;
 
   return (
     <div
@@ -353,6 +549,13 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
         <span className="lcd">
           {score.clef} · {score.key} · {score.time} · {cursor}
         </span>
+        {challengeLeftMs != null ? (
+          <span className="lcd notation-lcd-time" aria-live="polite">
+            {challengeLeftMs > 0
+              ? formatChallengeClock(challengeLeftMs)
+              : `${challengeScore} ${challengeScore === 1 ? "word" : "words"}`}
+          </span>
+        ) : null}
       </div>
 
       <div className="notation-controls tools-buttons" role="toolbar" aria-label="Staff settings">
@@ -368,7 +571,11 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
                   onValueChange={(value) => {
                     const next = value as ActivityMode;
                     setActivity(next);
-                    if (next !== "solve") setSolveTarget(null);
+                    if (next === "solve") setDuration("8");
+                    else {
+                      setSolveTarget(null);
+                      clearChallenge();
+                    }
                   }}
                 >
                   <DropdownMenuRadioItem value="spelling">Spelling</DropdownMenuRadioItem>
@@ -566,7 +773,7 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
                   value={duration}
                   onValueChange={(value) => setDuration(value as Duration)}
                 >
-                  {DURATIONS.map((item) => (
+                  {durationChoices.map((item) => (
                     <DropdownMenuRadioItem key={item.id} value={item.id}>
                       {item.label}
                     </DropdownMenuRadioItem>
@@ -587,6 +794,21 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
                   <DropdownMenuItem onSelect={() => generateSpelling("random")}>
                     Random
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setChallengeOpen(true)}>
+                    Challenge
+                  </DropdownMenuItem>
+                  {solveOn ? (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuCheckboxItem
+                        checked={autoGenerate}
+                        onCheckedChange={(checked) => setAutoGenerate(checked === true)}
+                        onSelect={(event) => event.preventDefault()}
+                      >
+                        Auto
+                      </DropdownMenuCheckboxItem>
+                    </>
+                  ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
             </Control>
@@ -615,7 +837,9 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
                 className="tools-button"
                 onClick={() => {
                   stopPlayback();
-                  setScore((current) => emptyScore(current));
+                  setScore((current) =>
+                    solveOn ? removeUnlockedEvents(current, lockedKeys) : emptyScore(current),
+                  );
                 }}
               >
                 Erase
@@ -669,16 +893,17 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
         </div>
       </div>
 
-      <p className="notation-hint">
-        {solveOn
-          ? "Generate a word, then place matching notes on the staff. The first letter sets the tonic for Mode. Double-click a note to erase it."
-          : spellingOn
-            ? "Place notes to spell a word (F–E–E–D → FEED). The first letter sets the tonic for Mode; key accidentals apply automatically. Double-click a note to erase it."
-            : "Click the right of the key signature to add an accidental, the left to remove one. Double-click a note or rest to erase it."}
-      </p>
-
       <div className={`notation-stage${wordActivity ? " has-spelling" : ""}`}>
         <div className="notation-stage-main">
+          <StaffFrame
+            hint={
+              solveOn
+                ? "Generate a word, then place matching notes on the staff. Drag an unlocked note to the right line or space. A correct note locks and stays put. Double-click a wrong note to erase it. Auto plays the tones, then brings another Word or Random — pick that before you finish. Turn Auto off to stay on the solved staff. Challenge times how many words you can solve in 1, 5, or 10 minutes. The first letter sets the tonic for Mode."
+                : spellingOn
+                  ? "Place notes to spell a word (F–E–E–D → FEED). The first letter sets the tonic for Mode; key accidentals apply automatically. Double-click a note to erase it."
+                  : "Click the right of the key signature to add an accidental, the left to remove one. Double-click a note or rest to erase it."
+            }
+          >
           <NotationStaff
             score={score}
             interactive
@@ -691,10 +916,24 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
             label="Editable staff"
             onRender={handleStaffRender}
             onStaffClick={(click) => handleStaffClick(click.pitch)}
+            pitchDrag={solveOn && cursor === "note"}
+            immediateErase={solveOn && cursor === "erase"}
+            isEventLocked={
+              solveOn
+                ? (hit) => eventIsLocked(hit.measureIndex, hit.eventIndex)
+                : undefined
+            }
+            onEventPitchDrop={(hit, pitch) => {
+              if (eventIsLocked(hit.measureIndex, hit.eventIndex)) return;
+              setScore((current) =>
+                retuneNote(current, hit.measureIndex, hit.eventIndex, pitch),
+              );
+            }}
             onEventClick={(hit, pitch) =>
               handleEventClick(hit.measureIndex, hit.eventIndex, pitch)
             }
             onEventDoubleClick={(hit) => {
+              if (eventIsLocked(hit.measureIndex, hit.eventIndex)) return;
               setScore((current) =>
                 removeEvent(current, hit.measureIndex, hit.eventIndex),
               );
@@ -706,12 +945,39 @@ export function NotationSandbox({ initial }: { initial?: ScoreExcerpt }) {
               }
             }}
           />
+          </StaffFrame>
         </div>
         {spellingOn ? <NoteSpelling score={score} variant="spelling" /> : null}
         {solveOn ? (
           <NoteSpelling score={score} variant="solve" target={solveTarget ?? undefined} />
         ) : null}
       </div>
+
+      <AlertDialog open={challengeOpen} onOpenChange={setChallengeOpen}>
+        <AlertDialogContent className="notation-challenge">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Challenge</AlertDialogTitle>
+            <AlertDialogDescription>
+              How many words can you solve before the clock runs out?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="notation-challenge-times">
+            {CHALLENGE_MINUTES.map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                className="tools-button"
+                onClick={() => beginChallenge(minutes)}
+              >
+                {minutes}m
+              </button>
+            ))}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

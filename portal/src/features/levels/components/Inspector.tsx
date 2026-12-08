@@ -20,10 +20,12 @@ import {
   patchContainer,
   patchEnter,
   patchExit,
+  patchStoryZone,
   patchTerrain,
   reorderBorealis,
   round2,
   setOriginEnter,
+  storyZoneByKey,
   terrainById,
   validateLevel,
   validateRoute,
@@ -444,6 +446,44 @@ export function Inspector({
           </Section>
         );
       }
+      case "zone": {
+        const zone = storyZoneByKey(level, selection.id);
+        if (!zone) return null;
+        const v = selection.vertex !== undefined ? zone.points[selection.vertex] : undefined;
+        const movePoint = (patch: { x?: number; y?: number }) =>
+          edit(
+            patchStoryZone(level, zone.key, {
+              points: zone.points.map((p, i) => (i === selection.vertex ? { ...p, ...patch } : p)),
+            }),
+          );
+        return (
+          <Section title={`Zone ${zone.key}`}>
+            <TextField
+              label="Name"
+              value={zone.name}
+              testId="zone-name"
+              onCommit={(name) => edit(patchStoryZone(level, zone.key, { name }))}
+            />
+            <TextField
+              label="Id"
+              value={zone.id}
+              testId="zone-id"
+              onCommit={(id) => id !== "" && edit(patchStoryZone(level, zone.key, { id }))}
+            />
+            <p className="text-[10px] leading-snug text-zinc-500">
+              Enter stories for this zone are keyed by this id in the route&apos;s zoneEnter table.
+              They play once, when the ship sits down inside the outline.
+            </p>
+            {v && selection.vertex !== undefined && (
+              <>
+                <p className="text-xs text-zinc-400">Corner {selection.vertex + 1} of {zone.points.length}</p>
+                <NumberField label="x" value={v.x} onCommit={(n) => movePoint({ x: n })} />
+                <NumberField label="y" value={v.y} onCommit={(n) => movePoint({ y: n })} />
+              </>
+            )}
+          </Section>
+        );
+      }
     }
   })();
 
@@ -490,7 +530,8 @@ export function Inspector({
         </p>
         <p className="text-xs text-zinc-400">
           {level.terrain.length} terrain, {level.bands.length} bands, {level.borealis.length} Borealis,{" "}
-          {level.containers?.length ?? 0} containers, {level.exits.length} exits,{" "}
+          {level.containers?.length ?? 0} containers, {level.zones?.length ?? 0}{" "}
+          {(level.zones?.length ?? 0) === 1 ? "zone" : "zones"}, {level.exits.length} exits,{" "}
           {level.enters.length === 0
             ? "enter missing"
             : level.enters.length === 1

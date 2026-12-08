@@ -20,15 +20,16 @@ The editor only authors geometry and links. What *happens* in a level beyond fly
 
 There is no separate launch site. The run begins on the route's **origin** level, and the opening slingshot lesson is an event of that level (`LevelEvents.slingshot`, on `landing` in the tutorial route).
 
-### The tutorial route (`tutorial-world.route.json`, id `tutorial-world`, origin `landing`)
+### The tutorial route (`keno-tutorial.route.json`, id `keno-tutorial`, origin `landing`)
+
+Arrival stories are `zoneEnter`, keyed by the story zone's id. They open once, when the ship enters that zone. `notch-z` is the exception: it waits until the ship sits down. The slingshot, the Anachrometer grant, the rise-gate, hull GIs, the Ascending 4th, and the Note-Tail stay on the level.
 
 | Level | Frame | Role |
 | --- | --- | --- |
-| `landing` | wide | The start. Rise-in Enter pose onto the band; the slingshot lesson (vertical pull, guide at G4, band breaks); up → `stairs`, down → `notch` |
-| `notch` | wide | The crash. Entered at its authored Enter pose when the band breaks; Anachrometer grant, optional Ascending 4th (E4→A4); up → `landing` |
-| `stairs` | wide | Optional arpeggio (C4→E4→G4); up → `8thTail`, down → `landing`, and a second down exit back into `stairs` at its second entrance |
-| `zig` | wide | Optional contour (C4→E4→A4). The Enter pose must be caught. Down → `stairs`, two more down exits loop back into `zig`, up → `8thTail`. Reached from `8thTail`, not from `stairs` |
-| `8thTail` | wide | Collect the eighth Note-Tail when Tonation/hull gates pass; down → `zig` |
+| `landing` | wide | The start. Enter pose `enter-3` launches onto the band in zone `landing-z` (plays `launch-enter` on entry). Slingshot lesson (vertical pull, guide at G4, band breaks). Up → `stairs-zig`, down → `notch` (`enter`) |
+| `notch` | wide | Enter drops from open sky onto the low band inside `notch-z`, which plays the repair enter after the ship seats. Anachrometer grant, rise-gate, Ascending 4th (E4→A4, container `notch-b`). Up → `landing` |
+| `stairs-zig` | wide | Stairs and zig in one level. Zone `zone-1` (stairs-z) holds the arpeggio gems in container `stairs-b` and plays the interval-direction GI. Zone `zig-z` holds the contour gems in container `zig-b` and plays the perspective enter. Up → `8thTail`, down → `landing`, a down exit loops to `enter-2`, and `exit-5` has no target |
+| `8thTail` | wide | Zone `eighthTail-z` plays the tail enter on entry. Collect the eighth Note-Tail when Tonation/hull gates pass. Down → `stairs-zig` (`enter-3`) |
 
 ### Travel
 
@@ -40,6 +41,7 @@ There is no separate launch site. The run begins on the route's **origin** level
 - An exit that leads to the **same level** is a **soft re-entry**: Borealis and the Tonation attempt are kept and the ship re-enters at the Enter pose.
 - A level may have **several entrances** (`enters`; the first is the origin, the Enter pose above). An exit that names one (`exit.enter`) puts the ship at that entrance's position and velocity in the target level, whichever way the exit faces, with no fall-in slow motion. Into the same level it is still a soft re-entry, so a loop exit can land where its own stretch begins instead of at the level's start. An exit that names none behaves as described above. An entrance's `mustCatch` applies to arrivals at that entrance. A route whose exit names an entrance the target level does not have is refused at load.
 - Leaving a level through an exit after completing its Borealis interval heals the hull once (see Hull).
+- A change of level fades the picture out, holds, then fades the next level in (`RegionFade`: 240 ms out, 90 ms hold, 320 ms in). The sim waits while the veil is up, and the swap itself happens during the hold. Same-level restarts and soft re-entries stay immediate. Reduced motion skips the fade.
 
 Rule: forward arrivals rise or fly in from the Enter pose; reverse arrivals come back through the door they left by.
 
@@ -66,13 +68,14 @@ While falling faster than `BREAK_SPEED`, the ship does not land on `kind: "band"
 
 | Level | Interval | Pitches (order) | Payout |
 | --- | --- | --- | --- |
-| `notch` | Ascending 4th | E4 → A4 | +5 |
-| `stairs` | Arpeggio | C4 → E4 → G4 | +9 |
-| `zig` | Contour | C4 → E4 → A4 | +10 |
+| `notch` container `notch-b` | Ascending 4th | E4 → A4 | +5 |
+| `stairs-zig` container `stairs-b` | Arpeggio | C4 → E4 → G4 | +9 |
+| `stairs-zig` container `zig-b` | Contour | C4 → E4 → A4 | +10 |
 
 - Wrong-order collect **consumes** the gem and **fails** the attempt (0 Tonation this visit). Remaining gems stay collectable — nothing locks. All orbs regen when the Captain leaves the level and returns (a soft re-entry keeps them), so the interval can be retried then.
 - The first Tonation banked in a run opens the `tonation-first` GI (four cards: energy source / correct interval order calibrates Tonation / this route's interval group / other routes may differ). It replaces the old Notch exit GI; leaving Notch never interrupts.
 - Successful full sequence plants an `exit-band` under the last gem (soft pad) and banks the payout (idempotent per level).
+- In `keno-tutorial` every interval gem sits in a Borealis container: `notch-b` pays 5, `stairs-b` pays 9, `zig-b` pays 10. The notch events-table interval matches those pitches but does not see the gems, because a gem inside a container advances only that container.
 - Magnetism / collect run in **real time** — Anachrometer slows the ship, not Borealis.
 - **Exit** on Borealis levels is always available (skip freely). Frame edges seal except the level's exits. The exit band after a successful interval is planted by casting down from the last gem onto the level's rock or ledges; over open sky none is planted.
 - The Tonation interval's pitches must match the level's Borealis pitches (checked by `tests/routes.test.ts`).
@@ -88,7 +91,14 @@ A level file may draw **containers**: zones that group the Borealis inside them 
 - **Carrying.** Gems collected in a live attempt stay collected when the Captain changes level, so a cross-level quest survives the trip. A completed container stays collected.
 - **Payout.** Completing the sequence banks the container's payout once (keyed `container:<id>`, so it never collides with a level id), opens `tonation-first` if it is the run's first Tonation, and plants the exit band under the last gem like a level interval.
 - **Wipe.** Anything that wipes Tonation (Hard breach, void) also clears every container quest.
-- **Not containers.** Stories still fire from the events table by level id, and the hull heal on leaving a level is still tied to the events-table interval.
+- **Not containers.** The hull heal on leaving a level is still tied to the events-table interval. Level-arrival stories stay on `levels[id].enter`.
+
+### Story zones
+
+A level file may also draw **story zones** (`level.zones`, the editor's Zones tool). They carry no label or payout. A story zone may overlap a Borealis container; two story zones may not overlap each other. Neither outline is drawn in the game or the playtest.
+
+- **Enter.** `zoneEnter` on the route events table maps a zone **id** to `{ events, when? }`. They open once per run (`storySeen` key `zone:<id>`). The default `when` is `"enter"`: the moment the ship is inside the zone, including in flight. `"seat"` waits until the ship sits down inside it; a `mustCatch` arrival already inside that zone still opens in flight. Entering the same zone again does not replay it.
+- **Exit.** No `zoneExit` table yet. It can sit beside `zoneEnter` when leaving a zone needs a story.
 
 ## Bottom-edge exits
 
@@ -125,6 +135,8 @@ While airborne, a press with Anachrometer on:
 3. Opens a pull on that same press — the ship keeps its velocity so the Captain can aim the next shot in real time.
 
 Releasing the pull with power clears the warp band, restores `timeScale = 1`, and applies a new launch from the current pose. Releasing with no power cancels the warp and resumes normal flight. Without Anachrometer, the mid-air press is a no-op.
+
+**Easy void rescue.** Once the Anachrometer is granted, Easy opens that same warp on its own when the hull comes within `VOID_RESCUE_RANGE` (320 logical) of a void boundary, so there is time to pull clear. The warp band does not catch the ship. Drifting back out of range before a pull restores full-speed flight and ordinary press-to-warp. A launch made from the rescue stays at full speed until the ship leaves the range, then the assist can arm again. Medium and Hard never auto-engage.
 
 If the ship touches a real surface (tread, band, block) while still holding an air-warp pull: the warp band and slow-mo clear, but the pull/aim stays active. Sloped treads still seat → slide → fall under that same pull.
 

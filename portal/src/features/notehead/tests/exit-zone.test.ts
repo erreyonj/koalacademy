@@ -123,9 +123,21 @@ describe("exit openings", () => {
     expect(touchedOpening(gap, { x: 200, y: SHIP_R + 5, vy: -100 })).toBe(false);
     // Outside the span.
     expect(touchedOpening(gap, { x: 450, y: 0, vy: -100 })).toBe(false);
-    // Top / right exits never fire on touch.
-    expect(touchedOpening(up, { x: 450, y: 0, vy: -100 })).toBe(false);
-    expect(touchedOpening(right, { x: 450, y: 0, vy: -100 })).toBe(false);
+  });
+
+  it("fires an upward gap when a rising hull touches the top inside it", () => {
+    expect(touchedOpening(up, { x: 450, y: WORLD_H - SHIP_R, vy: 100 })).toBe(true);
+    expect(touchedOpening(up, { x: 450, y: WORLD_H - SHIP_R + 4, vy: 100 })).toBe(true);
+    expect(touchedOpening(up, { x: 450, y: WORLD_H - SHIP_R - 5, vy: 100 })).toBe(false);
+    expect(touchedOpening(up, { x: 40, y: WORLD_H - SHIP_R, vy: 100 })).toBe(false);
+    expect(touchedOpening(up, { x: 450, y: WORLD_H - SHIP_R, vy: -100 })).toBe(false);
+  });
+
+  it("fires a rightward gap when a hull traveling right touches the wall inside it", () => {
+    expect(touchedOpening(right, { x: WORLD_W - SHIP_R, y: 1100, vx: 100 })).toBe(true);
+    expect(touchedOpening(right, { x: WORLD_W - SHIP_R - 5, y: 1100, vx: 100 })).toBe(false);
+    expect(touchedOpening(right, { x: WORLD_W - SHIP_R, y: 80, vx: 100 })).toBe(false);
+    expect(touchedOpening(right, { x: WORLD_W - SHIP_R, y: 1100, vx: -100 })).toBe(false);
   });
 });
 

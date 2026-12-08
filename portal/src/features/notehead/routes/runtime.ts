@@ -14,10 +14,7 @@
  *   keeps its Borealis and Tonation attempt and the ship just re-enters;
  * - an exit with no target ends the route.
  */
-import {
-  leftFrameThroughOpening,
-  touchedOpening,
-} from "../modules/exit-zone";
+import { throughOpening } from "../modules/exit-zone";
 import { entranceOf } from "../../levels/playtest/runtime";
 import { SHIP_R, worldOfView, type Body } from "../modules/sim";
 import type { GameRoute } from "./registry";
@@ -62,17 +59,15 @@ function within(n: number, lo: number, hi: number): number {
 }
 
 /**
- * The exit the ship is leaving through this frame, if any: out the top or
- * right, or a falling hull touching the floor inside a bottom gap.
+ * The exit the ship is leaving through this frame, if any: hull touching
+ * the opening, or a skipped frame past the edge.
  */
 export function matchDeparture(
   scene: LevelScene,
-  body: { x: number; y: number; vy: number },
+  body: { x: number; y: number; vx?: number; vy: number },
 ): Departure | null {
-  const index = scene.openings.findIndex(
-    (opening) =>
-      leftFrameThroughOpening(opening, body, worldOfView(scene.view)) ||
-      touchedOpening(opening, body),
+  const index = scene.openings.findIndex((opening) =>
+    throughOpening(opening, body, worldOfView(scene.view)),
   );
   if (index < 0) return null;
   return { exit: index, to: scene.doors[index]?.to ?? null };

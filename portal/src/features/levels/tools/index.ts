@@ -18,6 +18,7 @@ import { borealisTool } from "./borealis";
 import { enterExitTool } from "./enter-exit";
 import { selectTool } from "./select";
 import { terrainTool } from "./terrain";
+import { zonesTool } from "./zones";
 import type { EditorTool, KeyInput, Mods, ToolCtx } from "./types";
 
 export type { EditorTool, KeyInput, Mods, ToolCtx } from "./types";
@@ -27,6 +28,7 @@ export const TOOLS: Record<ToolId, EditorTool> = {
   terrain: terrainTool,
   band: bandTool,
   borealis: borealisTool,
+  zones: zonesTool,
   "enter-exit": enterExitTool,
 };
 
@@ -36,6 +38,7 @@ export const TOOL_ORDER: readonly ToolId[] = [
   "terrain",
   "band",
   "borealis",
+  "zones",
   "enter-exit",
 ];
 

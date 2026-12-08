@@ -12,6 +12,7 @@ import { regionData } from "../modules/regions";
 import { Sky } from "./Sky";
 import { VideoSky } from "./VideoSky";
 import { Terrain } from "./Terrain";
+import { LevelVoids } from "./LevelVoids";
 
 /**
  * Static backdrop SVG (sky + rock) isolated on its own layer so per-frame
@@ -50,10 +51,14 @@ const SceneBackdrop = memo(function SceneBackdrop({
           <Sky regionId={regionId} />
           {camera ? (
             <g transform={`translate(${camera.ox} ${camera.oy})`}>
+              <LevelVoids regionId={regionId} />
               <Terrain regionId={regionId} />
             </g>
           ) : (
-            <Terrain regionId={regionId} />
+            <>
+              <LevelVoids regionId={regionId} />
+              <Terrain regionId={regionId} />
+            </>
           )}
         </g>
       </svg>

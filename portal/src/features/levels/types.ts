@@ -62,6 +62,23 @@ export interface ContainerZone {
 }
 
 /**
+ * A story zone: a drawn area whose `id` names the enter stories in the route's
+ * events table (`zoneEnter`). No label or payout — those belong to Borealis
+ * containers. Zones of this kind never overlap each other. They may overlap a
+ * Borealis container, which answers a different question.
+ */
+export interface StoryZone {
+  /** Unique within the level. What the editor selects. */
+  key: string;
+  /** The id the events table keys `zoneEnter` by. */
+  id: string;
+  /** Editor name, shown on the canvas. */
+  name: string;
+  /** Closed outline in logical space, at least three points. */
+  points: Pt[];
+}
+
+/**
  * Ship entry: position plus launch velocity (logical px / s). A level can
  * hold several; the first in `LevelFile.enters` is the origin.
  */
@@ -136,10 +153,12 @@ export interface LevelFile {
   exits: ExitOpening[];
   /** Borealis containers. Absent when the level has none. */
   containers?: ContainerZone[];
+  /** Story zones. Absent when the level has none. */
+  zones?: StoryZone[];
 }
 
 /** Item kinds a selection can point at. */
-export type ItemKind = "terrain" | "band" | "borealis" | "enter" | "exit" | "container";
+export type ItemKind = "terrain" | "band" | "borealis" | "enter" | "exit" | "container" | "zone";
 
 export interface Selection {
   kind: ItemKind;
@@ -150,7 +169,7 @@ export interface Selection {
 }
 
 /** Layers map one-to-one onto tools (Enter/Exit share one layer). */
-export type LayerId = "terrain" | "band" | "borealis" | "enterExit";
+export type LayerId = "terrain" | "band" | "borealis" | "zones" | "enterExit";
 
 export interface LayerState {
   visible: boolean;

@@ -811,6 +811,32 @@ export function hitsVoid(
   return false;
 }
 
+/**
+ * Easy void rescue: auto-engage the Anachrometer when the hull is this close
+ * to a void boundary (logical units). Farther out, flight is unchanged.
+ */
+export const VOID_RESCUE_RANGE = 340;
+
+/**
+ * Distance from the ship hull to the nearest void segment.
+ * Null when the level has no voids. Negative once the hull has crossed the line.
+ */
+export function voidHullGap(
+  body: Pick<Body, "x" | "y">,
+  ledges: readonly Ledge[],
+): number | null {
+  let best: number | null = null;
+  for (const ledge of ledges) {
+    if (ledge.kind !== "void") continue;
+    const [a, b] = ledgeEnds(ledge);
+    const gap =
+      segmentDistance(body.x, body.y, body.x, body.y, a.x, a.y, b.x, b.y) -
+      SHIP_R;
+    best = best === null ? gap : Math.min(best, gap);
+  }
+  return best;
+}
+
 function outOfBounds(body: Body, world: WorldSize = FRAME_WORLD): boolean {
   return body.y < -240 || body.y > world.h + 240 || body.x < -120 || body.x > world.w + 120;
 }

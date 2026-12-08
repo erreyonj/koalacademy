@@ -42,6 +42,26 @@ export function removeEvent(
       ? measure
       : { events: measure.events.filter((_, j) => j !== eventIndex) },
   );
+  return compactMeasures(score, measures);
+}
+
+/** Drop every event whose `measureIndex:eventIndex` key is not in `locked`. */
+export function removeUnlockedEvents(
+  score: ScoreExcerpt,
+  locked: ReadonlySet<string>,
+): ScoreExcerpt {
+  const measures = score.measures.map((measure, measureIndex) => ({
+    events: measure.events.filter((_, eventIndex) =>
+      locked.has(`${measureIndex}:${eventIndex}`),
+    ),
+  }));
+  return compactMeasures(score, measures);
+}
+
+function compactMeasures(
+  score: ScoreExcerpt,
+  measures: ScoreExcerpt["measures"],
+): ScoreExcerpt {
   const kept = measures.filter((measure, i) => measure.events.length > 0 || i === 0);
   return { ...score, measures: kept.length > 0 ? kept : [{ events: [] }] };
 }
@@ -85,6 +105,20 @@ export function replaceWithNote(
     pitch: applyKeyToPitch(naturalPitch, score.key),
     duration,
   });
+}
+
+/** Move a note to a new staff pitch. Duration and other fields stay put. */
+export function retuneNote(
+  score: ScoreExcerpt,
+  measureIndex: number,
+  eventIndex: number,
+  naturalPitch: string,
+): ScoreExcerpt {
+  const event = score.measures[measureIndex]?.events[eventIndex];
+  if (!event || event.kind !== "note") return score;
+  const pitch = applyKeyToPitch(naturalPitch, score.key);
+  if (event.pitch === pitch) return score;
+  return replaceEvent(score, measureIndex, eventIndex, { ...event, pitch });
 }
 
 export { emptyScore };

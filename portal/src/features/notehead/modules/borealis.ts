@@ -28,9 +28,9 @@ export interface Borealis {
 }
 
 /** Logical range where an active Borealis drifts toward the ship. */
-export const MAGNET_RANGE = SHIP_R * 6;
+export const MAGNET_RANGE = SHIP_R * 3;
 /** Gather distance. */
-export const COLLECT_RADIUS = SHIP_R * 2.4;
+export const COLLECT_RADIUS = SHIP_R * 1.3;
 /** How fast Borealis closes on the ship once magnetized (logical / s). */
 export const MAGNET_SPEED = 720;
 

@@ -10,13 +10,16 @@ import {
 } from "react";
 import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
+import { RegionFade, useRegionFade } from "../../notehead/components/RegionFade";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
 import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { Ship, type ShipLook } from "../../notehead/components/Ship";
-import { ShipBreach } from "../../notehead/components/ShipBreach";
+import { ShipDissolve } from "../../notehead/components/ShipDissolve";
 import { Trajectory } from "../../notehead/components/Trajectory";
+import { VoidRibbon } from "../../notehead/components/VoidRibbon";
+import { WarpBand } from "../../notehead/components/WarpBand";
 import {
   WARP_BAND_ID,
   WARP_TIME_SCALE,
@@ -40,11 +43,22 @@ import {
   svgViewFor,
   toSvg,
 } from "../../notehead/modules/sim";
+import type { Borealis } from "../../notehead/modules/borealis";
+import { questIdsByGem, regenSecondsLeft, tickQuests } from "../../notehead/modules/quests";
+import { emptyAttempt, intervalHudPitches } from "../../notehead/modules/tonation";
 import { eventsFor } from "../../notehead/routes/events";
-import { intervalHudPitches } from "../../notehead/modules/tonation";
 import { previewLevel } from "../adapter";
-import { questsOf, zoneAt } from "../containers";
-import { bandEndsView, exitSegmentView, outerRect, scaleOf, toView, viewSizeOf } from "../geometry";
+import { gemKey, questsOf, zoneAt } from "../containers";
+import {
+  adoptTonation,
+  collectedSince,
+  creditGems,
+  emptyPlayBank,
+  restoreRegenerated,
+  withQuestHeld,
+  type PlayBank,
+} from "./bank";
+import { bandEndsView, outerRect, scaleOf, toView, viewSizeOf } from "../geometry";
 import { originOf } from "../model";
 import type { Action, PlaySession } from "../store";
 import type { LevelFile, Pt } from "../types";
@@ -69,6 +83,14 @@ import {
 
 /** Longest frame the loop will catch up on (seconds), so a hidden tab does not fast-forward. */
 const MAX_FRAME = 0.1;
+
+/** Notices `advance` sets when it respawns the level's Borealis in place. */
+const LEVEL_RETRY_NOTICE = new Set([
+  "Out of bounds.",
+  "Void.",
+  "Stuck on rock.",
+  "Left early. Collect every Borealis first.",
+]);
 
 interface Pull {
   /** Pointer-down point, view space. */
@@ -185,6 +207,9 @@ function lookFor(state: PlaytestState, whole: number): ShipLook {
  *
  * The interval line of the HUD follows the Borealis container the ship is in,
  * and falls back to the level's entry in the route's events table (`routeId`).
+ * Collecting banks Tonation the way the game does: a gem inside a container
+ * advances that container and pays its payout (0 when the container has none);
+ * a gem outside every container feeds the level interval. Each pays once.
  */
 export function PlaytestView({
   levels,
@@ -204,7 +229,22 @@ export function PlaytestView({
 }) {
   const routeScenes = useMemo(() => buildRouteScenes(levels), [levels]);
   const quests = useMemo(() => questsOf(levels), [levels]);
+  const questByGem = useMemo(() => questIdsByGem(quests), [quests]);
+  const questsRef = useRef(quests);
+  const questByGemRef = useRef(questByGem);
+  const routeIdRef = useRef(routeId);
+  questsRef.current = quests;
+  questByGemRef.current = questByGem;
+  routeIdRef.current = routeId;
+  const bankRef = useRef<PlayBank>(emptyPlayBank());
+  const noteRef = useRef<string | null>(null);
+  const hudKeyRef = useRef("");
+  const [bankHud, setBankHud] = useState<{ note: string | null; regen: Record<string, number> }>({
+    note: null,
+    regen: {},
+  });
   const [index, setIndex] = useState(startIndex);
+  const regionFade = useRegionFade();
   const level = levels[index] ?? levels[startIndex]!;
   const base = routeScenes.get(level.id) ?? null;
   const scene = useMemo(
@@ -319,22 +359,37 @@ export function PlaytestView({
   function switchLevel(
     target: number,
     make: (scene: PlaytestScene) => PlaytestState,
-  ): boolean {
+  ): "fade" | "now" | "miss" {
     const next = levels[target];
     const scene = next ? routeScenes.get(next.id) : null;
-    if (!next || !scene) return false;
+    if (!next || !scene) return "miss";
     const changed = target !== indexRef.current;
-    if (changed) {
-      dispatch({ type: "gem", op: "clear" });
-      sceneRef.current = scene;
-      pendingRef.current = { id: next.id };
-      indexRef.current = target;
-      setIndex(target);
+    const commit = () => {
+      if (changed) {
+        dispatch({ type: "gem", op: "clear" });
+        sceneRef.current = scene;
+        pendingRef.current = { id: next.id };
+        indexRef.current = target;
+        setIndex(target);
+      }
+      let nextState = make(changed ? scene : (sceneRef.current ?? scene));
+      if (changed) {
+        // A new level starts its interval over. Container quests carry across.
+        bankRef.current = { ...bankRef.current, attempt: emptyAttempt() };
+        nextState = withQuestHeld(nextState, bankRef.current.quests, next.id);
+      }
+      stateRef.current = nextState;
+      pullRef.current = null;
+      accRef.current = 0;
+    };
+    // Same level: no picture change. A different level fades first, and the
+    // caller keeps painting the exit until `commit` lands under the veil.
+    if (!changed) {
+      commit();
+      return "now";
     }
-    stateRef.current = make(changed ? scene : (sceneRef.current ?? scene));
-    pullRef.current = null;
-    accRef.current = 0;
-    return true;
+    regionFade.play(commit);
+    return "fade";
   }
 
   // Added Borealis join, move or leave the running flight without a reset.
@@ -342,6 +397,50 @@ export function PlaytestView({
     if (!stateRef.current) return;
     stateRef.current = syncExtras(stateRef.current, session.extraBorealis);
   }, [session.extraBorealis]);
+
+  /** Newly collected gems bank Tonation with the game's container and level rules. */
+  function creditCollects(before: readonly Borealis[], after: readonly Borealis[]) {
+    const level = levels[indexRef.current];
+    if (!level) return;
+    const authored = new Set(level.borealis.map((gem) => gem.id));
+    const fresh = collectedSince(before, after).filter(
+      (gem) => questByGemRef.current.has(gemKey(level.id, gem.id)) || authored.has(gem.id),
+    );
+    if (fresh.length === 0) return;
+    // A typed toolbar value wins until the next collect adds to it.
+    bankRef.current = adoptTonation(bankRef.current, sessionRef.current.tonation);
+    const route = routeIdRef.current;
+    const credited = creditGems({
+      bank: bankRef.current,
+      levelId: level.id,
+      gems: fresh,
+      defs: questsRef.current,
+      questByGem: questByGemRef.current,
+      levelChallenge: route ? (eventsFor(route, level.id).tonation ?? null) : null,
+    });
+    bankRef.current = credited.bank;
+    if (credited.notice) noteRef.current = credited.notice;
+    const value = bankRef.current.tonation.value;
+    if (sessionRef.current.tonation !== value) {
+      sessionRef.current = { ...sessionRef.current, tonation: value };
+      dispatch({ type: "session", patch: { tonation: value } });
+    }
+  }
+
+  function publishBankHud() {
+    const regen: Record<string, number> = {};
+    for (const id of questsRef.current.keys()) {
+      const left = regenSecondsLeft(bankRef.current.quests, id);
+      if (left !== null) regen[id] = left;
+    }
+    const note = noteRef.current;
+    const key = `${note ?? ""}|${Object.entries(regen)
+      .map(([id, left]) => `${id}:${left}`)
+      .join(",")}`;
+    if (key === hudKeyRef.current) return;
+    hudKeyRef.current = key;
+    setBankHud({ note, regen });
+  }
 
   // Fixed-step loop on refs, one React render per frame. While a warp is held
   // the ship runs at WARP_TIME_SCALE and the Borealis keep real time.
@@ -351,6 +450,12 @@ export function PlaytestView({
     let last = performance.now();
     accRef.current = 0;
     const loop = (now: number) => {
+      // The picture is fading. Leave the ship where the exit put it.
+      if (regionFade.holding()) {
+        last = now;
+        raf = window.requestAnimationFrame(loop);
+        return;
+      }
       const real = Math.min(MAX_FRAME, (now - last) / 1000);
       last = now;
       const live = sceneRef.current;
@@ -360,7 +465,17 @@ export function PlaytestView({
         accRef.current += real * (warping ? WARP_TIME_SCALE : 1);
         while (accRef.current >= FIXED_DT) {
           accRef.current -= FIXED_DT;
+          const prevGems = current.borealis;
+          const prevCollected = current.collected;
           current = advance(live, current, { gems: current.warp === null });
+          creditCollects(prevGems, current.borealis);
+          if (
+            current.collected < prevCollected &&
+            LEVEL_RETRY_NOTICE.has(current.notice ?? "")
+          ) {
+            // The flight put the gems back. The level interval starts over with them.
+            bankRef.current = { ...bankRef.current, attempt: emptyAttempt() };
+          }
           if (current.departed) break;
         }
         if (current.departed) {
@@ -368,17 +483,28 @@ export function PlaytestView({
           const arrival = arrive(levels, routeScenes, here, current.departed, current.body);
           const before = current;
           if ("error" in arrival) {
-            current = resetState(live, { ...before, departed: null }, arrival.error);
+            bankRef.current = { ...bankRef.current, attempt: emptyAttempt() };
+            current = withQuestHeld(
+              resetState(live, { ...before, departed: null }, arrival.error),
+              bankRef.current.quests,
+              here.id,
+            );
           } else if (arrival.index === indexRef.current) {
             // Back into the same level: a soft re-entry keeps the run and its Borealis.
             current = reenterLevel(before, arrival.body, "Looped back in");
             stateRef.current = current;
           } else {
             const prev = before;
-            const ok = switchLevel(arrival.index, (scene) =>
+            const switched = switchLevel(arrival.index, (scene) =>
               enterLevel(scene, prev, arrival.body, `Entered ${levels[arrival.index]!.id}`),
             );
-            current = ok ? stateRef.current! : resetState(live, { ...before, departed: null });
+            // "fade" keeps this exit frame on screen until the veil is opaque.
+            current =
+              switched === "now"
+                ? stateRef.current!
+                : switched === "fade"
+                  ? prev
+                  : resetState(live, { ...before, departed: null });
           }
           // An entrance that must be caught is unplayable without the warp.
           if (!("error" in arrival) && arrival.mustCatch && !sessionRef.current.anachrometer) {
@@ -387,12 +513,31 @@ export function PlaytestView({
           accRef.current = 0;
         }
         if (current.warp) {
+          const prevGems = current.borealis;
           current = tickBorealis(current, real);
+          creditCollects(prevGems, current.borealis);
           if (warpStartRef.current === 0) warpStartRef.current = now;
         } else {
           warpStartRef.current = 0;
         }
+        const ticked = tickQuests(bankRef.current.quests, questsRef.current, real);
+        if (ticked.quests !== bankRef.current.quests) {
+          bankRef.current = { ...bankRef.current, quests: ticked.quests };
+        }
+        if (ticked.regenerated.length > 0) {
+          const levelId = levels[indexRef.current]!.id;
+          current = restoreRegenerated(
+            current,
+            live.borealis,
+            questByGemRef.current,
+            levelId,
+            ticked.regenerated,
+          );
+          const label = questsRef.current.get(ticked.regenerated[0]!)?.label;
+          if (label) noteRef.current = `${label} is back. Try the order again.`;
+        }
         stateRef.current = current;
+        publishBankHud();
         const renderState = previewPlaytestSubstep(live, current, accRef.current);
         const whole = renderState.warp
           ? wholePulseAmount((now - warpStartRef.current) / 1000)
@@ -444,15 +589,24 @@ export function PlaytestView({
       const run = stateRef.current;
       if (e.key.toLowerCase() !== "r" || !live || !run) return;
       e.preventDefault();
-      if (e.shiftKey && indexRef.current !== startIndex) {
+      if (e.shiftKey) {
         const prev = run;
-        switchLevel(startIndex, (scene) => ({
-          ...enterLevel(scene, prev, scene.start),
-          resets: prev.resets + 1,
-        }));
-        return;
+        bankRef.current = emptyPlayBank();
+        noteRef.current = null;
+        sessionRef.current = { ...sessionRef.current, tonation: 0 };
+        dispatch({ type: "session", patch: { tonation: 0 } });
+        publishBankHud();
+        if (indexRef.current !== startIndex) {
+          switchLevel(startIndex, (scene) => ({
+            ...enterLevel(scene, prev, scene.start),
+            resets: prev.resets + 1,
+          }));
+          return;
+        }
       }
-      stateRef.current = resetState(live, run);
+      const levelId = levels[indexRef.current]!.id;
+      bankRef.current = { ...bankRef.current, attempt: emptyAttempt() };
+      stateRef.current = withQuestHeld(resetState(live, run), bankRef.current.quests, levelId);
       pullRef.current = null;
       accRef.current = 0;
     };
@@ -477,6 +631,7 @@ export function PlaytestView({
   }
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
+    if (regionFade.holding()) return;
     if (e.button !== 0 || !scene || session.borealisTool) return;
     let current = stateRef.current;
     if (!current || current.cleared || current.departed || current.shatter > 0) return;
@@ -570,10 +725,24 @@ export function PlaytestView({
   const quest = zone ? (quests.get(zone.id) ?? null) : null;
   const levelInterval = routeId ? (eventsFor(routeId, level.id).tonation ?? null) : null;
   const interval: PlayInterval | null = quest
-    ? { source: "container", id: quest.id, label: quest.label, pitches: quest.pitches }
+    ? {
+        source: "container",
+        id: quest.id,
+        label: quest.label,
+        pitches: quest.pitches,
+        payout: quest.payout,
+      }
     : levelInterval && intervalHudPitches(levelInterval)
-      ? { source: "level", id: level.id, label: levelInterval.label, pitches: levelInterval.pitches }
+      ? {
+          source: "level",
+          id: level.id,
+          label: levelInterval.label,
+          pitches: levelInterval.pitches,
+          payout: levelInterval.payout,
+        }
       : null;
+  const regenSeconds =
+    interval?.source === "container" ? (bankHud.regen[interval.id] ?? null) : null;
 
   return (
     <div
@@ -583,6 +752,7 @@ export function PlaytestView({
       data-cleared={state.cleared}
       data-level-id={level.id}
     >
+      <div className="notehead-region-stage">
       {htmlSky && (
         <div
           ref={skyHostRef}
@@ -653,6 +823,23 @@ export function PlaytestView({
         )}
 
         <g pointerEvents="none">
+          {preview.ledges.map((ledge) => {
+            if (ledge.kind !== "void") return null;
+            const [a, b] = bandEndsView(view, ledge);
+            return (
+              <VoidRibbon
+                key={ledge.id}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                inwardX={size.w / 2}
+                inwardY={size.h / 2}
+                testId={`play-void-${ledge.id}`}
+              />
+            );
+          })}
+
           {preview.masses.map((mass) => (
             <TerrainMass
               key={mass.id}
@@ -677,44 +864,16 @@ export function PlaytestView({
                 hot={hot}
                 testId={`play-band-${ledge.id}`}
               />
-            ) : (
+            ) : ledge.kind === "void" ? null : (
               <line
                 key={ledge.id}
-                className={
-                  ledge.kind === "void"
-                    ? "notehead-void"
-                    : ledge.kind === "band"
-                      ? "notehead-band"
-                      : "notehead-tread"
-                }
+                className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
                 x1={a.x}
                 y1={a.y}
                 x2={b.x}
                 y2={b.y}
                 strokeWidth={ledge.kind === "block" ? 3.4 : undefined}
               />
-            );
-          })}
-
-          {(level.containers ?? []).map((c) => {
-            const on = zone?.key === c.key;
-            const pts = c.points.map((pt) => toView(view, pt));
-            const top = pts.reduce((best, pt) => (pt.y < best.y ? pt : best), pts[0]!);
-            return (
-              <g key={c.key} data-testid={`play-container-${c.key}`} data-active={on}>
-                <path
-                  d={`${pts.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(2)} ${pt.y.toFixed(2)}`).join(" ")} Z`}
-                  fill="#8fe3c0"
-                  fillOpacity={on ? 0.08 : 0.02}
-                  stroke="#8fe3c0"
-                  strokeWidth={on ? 0.9 : 0.5}
-                  strokeDasharray="3 2.5"
-                  opacity={on ? 0.9 : 0.45}
-                />
-                <text x={top.x} y={top.y - 3} fontSize={4.2} textAnchor="middle" fill="#8fe3c0" opacity={on ? 0.95 : 0.55} fontFamily="ui-monospace, monospace">
-                  {c.name || c.id}
-                </text>
-              </g>
             );
           })}
 
@@ -731,31 +890,23 @@ export function PlaytestView({
           ))}
 
           {level.exits.map((exit) => {
-            const [a, b] = exitSegmentView(view, exit);
             const zone = preview.exitZones.find((z) => z.id === exit.id)?.zone ?? null;
             // A door to another level is never locked by Borealis.
             const lit = exitLit || exit.to !== undefined;
-            return (
-              <g key={exit.id}>
-                <line
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                  stroke="#c4a0f5"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  opacity={lit ? 0.8 : 0.2}
-                />
-                {zone && <ExitMark zone={zone} lit={lit} />}
-              </g>
-            );
+            return zone ? <ExitMark key={exit.id} zone={zone} lit={lit} /> : null;
           })}
 
-          {state.warp && (() => {
-            const [a, b] = bandEndsView(view, state.warp);
-            return <Band x0={a.x} x1={b.x} y={a.y} sag={{ x: 0, y: 0 }} hot testId="play-warp-band" />;
-          })()}
+          {state.warp && (
+            <WarpBand
+              cx={ship.x}
+              cy={ship.y}
+              rx={8}
+              ry={6}
+              regionId={scene.regionId}
+              glow={lookFor(state, frame?.whole ?? 0).glow}
+              testId="play-warp-band"
+            />
+          )}
 
           {session.selectedGem &&
             (() => {
@@ -791,13 +942,13 @@ export function PlaytestView({
           )}
 
           {state.shatter > 0 ? (
-            <ShipBreach
+            <ShipDissolve
               cx={ship.x}
               cy={ship.y}
               rx={8}
               ry={6}
               regionId={scene.regionId}
-              testId="playtest-ship-breach"
+              testId="playtest-ship-dissolve"
             />
           ) : (
             <Ship
@@ -812,16 +963,20 @@ export function PlaytestView({
           )}
         </g>
       </svg>
+      <RegionFade phase={regionFade.phase} />
+      </div>
 
       <PlayHud
         state={state}
         session={session}
         inRoute={levels.length > 1}
         interval={interval}
+        bankNote={bankHud.note}
+        regenSeconds={regenSeconds}
       />
 
       {state.cleared && (
-        <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/70">
+        <div className="absolute inset-0 z-[3] flex items-center justify-center bg-zinc-950/70">
           <div className="rounded border border-emerald-400/60 bg-zinc-900 px-6 py-5 text-center text-zinc-100" data-testid="playtest-cleared">
             <div className="text-lg font-semibold text-emerald-200">Level cleared</div>
             <div className="mt-1 font-mono text-xs text-zinc-400">

@@ -298,6 +298,8 @@ export function layerOf(kind: Selection["kind"]): LayerId {
     case "borealis":
     case "container":
       return "borealis";
+    case "zone":
+      return "zones";
     case "enter":
     case "exit":
       return "enterExit";
@@ -309,6 +311,7 @@ export function defaultLayers(): Layers {
     terrain: { visible: true, locked: false },
     band: { visible: true, locked: false },
     borealis: { visible: true, locked: false },
+    zones: { visible: true, locked: false },
     enterExit: { visible: true, locked: false },
   };
 }
@@ -332,7 +335,11 @@ export type Hit =
   /** Container hits carry the zone `key` as `id`. */
   | { kind: "container-vertex"; id: string; index: number }
   | { kind: "container-segment"; id: string; index: number; at: Pt }
-  | { kind: "container-body"; id: string };
+  | { kind: "container-body"; id: string }
+  /** Story-zone hits carry the zone `key` as `id`. */
+  | { kind: "story-vertex"; id: string; index: number }
+  | { kind: "story-segment"; id: string; index: number; at: Pt }
+  | { kind: "story-body"; id: string };
 
 /** Minimum pick radius for point-like markers, in view units. */
 const MARKER = 5;
@@ -404,6 +411,52 @@ export function findContainerBody(level: LevelFile, p: Pt): Hit | null {
   const zones = level.containers ?? [];
   for (let i = zones.length - 1; i >= 0; i--) {
     if (pointInZone(p, zones[i]!.points)) return { kind: "container-body", id: zones[i]!.key };
+  }
+  return null;
+}
+
+export function findStoryVertex(level: LevelFile, p: Pt, tol: number): Hit | null {
+  const v = toView(level.view, p);
+  let best: { id: string; index: number; d: number } | null = null;
+  for (const zone of level.zones ?? []) {
+    zone.points.forEach((pt, index) => {
+      const d = distance(v, toView(level.view, pt));
+      if (d <= Math.max(tol, MARKER * 0.7) && (!best || d < best.d)) {
+        best = { id: zone.key, index, d };
+      }
+    });
+  }
+  const hit = best as { id: string; index: number } | null;
+  return hit ? { kind: "story-vertex", id: hit.id, index: hit.index } : null;
+}
+
+export function findStorySegment(level: LevelFile, p: Pt, tol: number): Hit | null {
+  const v = toView(level.view, p);
+  let best: { id: string; index: number; at: Pt; d: number } | null = null;
+  for (const zone of level.zones ?? []) {
+    const pts = zone.points.map((pt) => toView(level.view, pt));
+    for (let i = 0; i < pts.length; i++) {
+      const hit = distToSegment(v, pts[i]!, pts[(i + 1) % pts.length]!);
+      if (hit.dist <= tol + 1.5 && (!best || hit.dist < best.d)) {
+        best = { id: zone.key, index: i, at: hit.at, d: hit.dist };
+      }
+    }
+  }
+  const hit = best as { id: string; index: number; at: Pt } | null;
+  return hit
+    ? {
+        kind: "story-segment",
+        id: hit.id,
+        index: hit.index,
+        at: fromView(level.view, hit.at),
+      }
+    : null;
+}
+
+export function findStoryBody(level: LevelFile, p: Pt): Hit | null {
+  const zones = level.zones ?? [];
+  for (let i = zones.length - 1; i >= 0; i--) {
+    if (pointInZone(p, zones[i]!.points)) return { kind: "story-body", id: zones[i]!.key };
   }
   return null;
 }
@@ -539,6 +592,7 @@ export function hitTest(
 ): Hit | null {
   const ee = editable(layers, "enterExit");
   const gems = editable(layers, "borealis");
+  const zones = editable(layers, "zones");
   const bands = editable(layers, "band");
   const rock = editable(layers, "terrain");
   return (
@@ -547,11 +601,14 @@ export function hitTest(
     (bands ? findBandEnd(level, p, tol) : null) ??
     (rock ? findTerrainVertex(level, p, tol) : null) ??
     (gems ? findContainerVertex(level, p, tol) : null) ??
+    (zones ? findStoryVertex(level, p, tol) : null) ??
     (bands ? findBandBody(level, p, tol) : null) ??
     (ee ? findExit(level, p, tol) : null) ??
     (rock ? findTerrainSegment(level, p, tol) : null) ??
     (gems ? findContainerSegment(level, p, tol) : null) ??
+    (zones ? findStorySegment(level, p, tol) : null) ??
     (rock ? findTerrainBody(level, p) : null) ??
-    (gems ? findContainerBody(level, p) : null)
+    (gems ? findContainerBody(level, p) : null) ??
+    (zones ? findStoryBody(level, p) : null)
   );
 }

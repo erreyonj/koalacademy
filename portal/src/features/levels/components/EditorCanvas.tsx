@@ -12,10 +12,11 @@ import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
 import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
+import { VoidRibbon } from "../../notehead/components/VoidRibbon";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { previewLevel } from "../adapter";
-import { overlappingZoneKeys } from "../containers";
+import { overlappingStoryKeys, overlappingZoneKeys } from "../containers";
 import { enterLabel } from "../model";
 import {
   bandEndsView,
@@ -38,6 +39,7 @@ const ACCENT = "#ffe27a";
 const DRAWN = "#9fd4ff";
 
 const ZONE = "#8fe3c0";
+const STORY = "#c9b6ff";
 const CLASH = "#ff7a7a";
 
 type Box = ViewBox;
@@ -67,6 +69,8 @@ const HINTS: Record<string, string> = {
     "Click to place the next gem. Drag to move. Shift-drag onto another gem to reorder. Press R to draw containers.",
   "borealis-draw":
     "Click to add corners of a container. Click the first corner or press Enter to close it. Drag a corner to move it, click an edge to add one, drag inside to move the zone. Containers must not overlap. Press R to place gems.",
+  zones:
+    "Click to add corners of a story zone. Click the first corner or press Enter to close it. Drag a corner, click an edge to add one, or drag inside to move the zone. Zones must not overlap each other. The id is the key for zone enter stories.",
   "enter-exit-enter":
     "Click empty space to add an entrance, drag out to aim its launch velocity. Drag an entrance to move it. The origin is where Play starts; an exit can arrive at any of them. Press E for exits.",
   "enter-exit-exit": "Click near the top, right, or bottom edge, drag along it to set the span. Press E for enter.",
@@ -396,9 +400,11 @@ export function EditorCanvas({
         ? `borealis-${state.options.borealis.mode === "draw" ? "draw" : "place"}`
         : state.tool;
   const clashing = useMemo(() => overlappingZoneKeys(level), [level]);
+  const storyClashing = useMemo(() => overlappingStoryKeys(level), [level]);
   const zoneHandles =
     state.tool === "select" ||
     (state.tool === "borealis" && state.options.borealis.mode === "draw");
+  const storyHandles = state.tool === "select" || state.tool === "zones";
   const hover = state.hover;
 
   const grid = state.options.grid;
@@ -498,6 +504,28 @@ export function EditorCanvas({
         )}
         {gridPath && <path d={gridPath} stroke="#7f93ad" strokeWidth={0.12} opacity={0.35} fill="none" />}
 
+        {/* Voids paint under the rock. Handles and labels stay with the other bands. */}
+        {layers.band.visible && (
+          <g opacity={dim("band")} pointerEvents="none">
+            {preview.ledges.map((ledge) => {
+              if (ledge.kind !== "void") return null;
+              const [a, b] = bandEndsView(view, ledge);
+              return (
+                <VoidRibbon
+                  key={ledge.id}
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  inwardX={size.w / 2}
+                  inwardY={size.h / 2}
+                  testId={`void-${ledge.id}`}
+                />
+              );
+            })}
+          </g>
+        )}
+
         {/* Rock */}
         {layers.terrain.visible && (
           <g opacity={dim("terrain")} pointerEvents="none">
@@ -546,15 +574,9 @@ export function EditorCanvas({
                 <g key={ledge.id} data-testid={ledge.id}>
                   {flat ? (
                     <Band x0={a.x} x1={b.x} y={a.y} sag={{ x: 0, y: 0 }} testId={`band-${ledge.id}`} />
-                  ) : (
+                  ) : ledge.kind === "void" ? null : (
                     <line
-                      className={
-                        ledge.kind === "void"
-                          ? "notehead-void"
-                          : ledge.kind === "band"
-                            ? "notehead-band"
-                            : "notehead-tread"
-                      }
+                      className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
                       x1={a.x}
                       y1={a.y}
                       x2={b.x}
@@ -654,6 +676,49 @@ export function EditorCanvas({
           </g>
         )}
 
+        {/* Story zones */}
+        {layers.zones.visible && (
+          <g opacity={dim("zones")} pointerEvents="none">
+            {(level.zones ?? []).map((zone) => {
+              const pts = zone.points.map((p) => toView(view, p));
+              const on = selected("zone", zone.key);
+              const bad = storyClashing.has(zone.key);
+              const color = bad ? CLASH : on ? ACCENT : STORY;
+              const top = pts.reduce((best, p) => (p.y < best.y ? p : best), pts[0]!);
+              return (
+                <g key={zone.key} data-testid={`zone-${zone.key}`} data-overlap={bad}>
+                  <path
+                    d={pathOf(pts, true)}
+                    fill={color}
+                    fillOpacity={on ? 0.1 : 0.05}
+                    stroke={color}
+                    strokeWidth={on ? 1.1 : 0.8}
+                    strokeDasharray="2 2"
+                    strokeLinejoin="round"
+                  />
+                  {(on || storyHandles) &&
+                    pts.map((p, i) => (
+                      <circle
+                        key={i}
+                        cx={p.x}
+                        cy={p.y}
+                        r={on && selection?.vertex === i ? 2.4 : 1.5}
+                        fill={on && selection?.vertex === i ? ACCENT : "#0b111d"}
+                        stroke={color}
+                        strokeWidth={0.7}
+                      />
+                    ))}
+                  <text x={top.x} y={top.y - 3} fontSize={4.2} textAnchor="middle" fill={color} fontFamily="ui-monospace, monospace">
+                    {zone.name || zone.id}
+                    {zone.name && zone.name !== zone.id ? ` · ${zone.id}` : ""}
+                    {bad ? " (overlaps)" : ""}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        )}
+
         {/* Exits + enter */}
         {layers.enterExit.visible && (
           <g opacity={dim("enterExit")} pointerEvents="none">
@@ -664,16 +729,18 @@ export function EditorCanvas({
               const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
               return (
                 <g key={exit.id}>
-                  <line
-                    x1={a.x}
-                    y1={a.y}
-                    x2={b.x}
-                    y2={b.y}
-                    stroke={on ? ACCENT : "#c4a0f5"}
-                    strokeWidth={on ? 2.6 : 2}
-                    strokeLinecap="round"
-                    opacity={0.75}
-                  />
+                  {on && (
+                    <line
+                      x1={a.x}
+                      y1={a.y}
+                      x2={b.x}
+                      y2={b.y}
+                      stroke={ACCENT}
+                      strokeWidth={1.2}
+                      strokeLinecap="round"
+                      opacity={0.7}
+                    />
+                  )}
                   {zone ? (
                     <ExitMark zone={zone} lit />
                   ) : (

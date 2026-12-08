@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { OOB_Y } from "../modules/exit-zone";
-import { WORLD_H, WORLD_W, type Body } from "../modules/sim";
+import { storyZoneAt } from "../../levels/containers";
+import { SHIP_R, worldOfView, type Body } from "../modules/sim";
 import { getRoute } from "../routes/registry";
 import { arrive, matchDeparture } from "../routes/runtime";
 
@@ -24,12 +24,13 @@ function departVia(levelId: string, exitId: string, body: Body = ship()) {
 }
 
 describe("matchDeparture", () => {
-  it("fires through an upward exit only once the ship is past the frame", () => {
+  it("fires through an upward exit when the hull touches the top in the gap", () => {
     const s = scene("notch");
     const door = s.level.exits[0]!;
     const x = (door.x0 + door.x1) / 2;
-    expect(matchDeparture(s, { x, y: WORLD_H - 40, vy: 400 })).toBeNull();
-    const out = matchDeparture(s, { x, y: WORLD_H + OOB_Y + 1, vy: 400 });
+    const top = worldOfView(s.view).h;
+    expect(matchDeparture(s, { x, y: top - SHIP_R - 5, vy: 400 })).toBeNull();
+    const out = matchDeparture(s, { x, y: top - SHIP_R, vy: 400 });
     expect(out).toEqual({ exit: 0, to: "landing" });
   });
 
@@ -48,7 +49,8 @@ describe("matchDeparture", () => {
   it("leaves a ship that rests on its start alone", () => {
     for (const level of route.levels) {
       const s = scene(level.id);
-      if (s.start.y > 0 && s.start.y < WORLD_H) {
+      const world = worldOfView(s.view);
+      if (s.start.y > 0 && s.start.y < world.h) {
         const departure = matchDeparture(s, { x: s.start.x, y: s.start.y, vy: 0 });
         expect(departure, level.id).toBeNull();
       }
@@ -70,48 +72,60 @@ describe("arrive", () => {
     expect(result.body).toEqual(scene("landing").start);
   });
 
-  it("goes forward through a right exit", () => {
-    const result = departVia("stairs", "exit-1");
-    expect(result).toMatchObject({ kind: "enter", levelId: "zig", forward: true, fallIn: false });
+  it("comes back down to notch at the entrance that door names", () => {
+    const result = departVia("landing", "exit-2", ship({ x: 300, vx: 900, vy: -700 }));
+    expect(result).toMatchObject({
+      kind: "enter",
+      levelId: "notch",
+      fallIn: false,
+      soft: false,
+      forward: false,
+      entrance: "enter",
+    });
+    if (result.kind !== "enter") return;
+    expect(result.body).toEqual(scene("notch").start);
   });
 
   it("goes back through a down exit, falling in through the target's up door", () => {
-    const result = departVia("landing", "exit-2", ship({ x: 300, vx: 900, vy: -700 }));
+    const landing = scene("landing");
+    const door = landing.level.exits.find((exit) => exit.facing === "up")!;
+    const x = (door.x0 + door.x1) / 2;
+    const result = departVia("stairs-zig", "exit-2", ship({ x, vx: 0, vy: -400 }));
     expect(result.kind).toBe("enter");
     if (result.kind !== "enter") return;
-    const door = scene("notch").level.exits[0]!;
-    expect(result).toMatchObject({ levelId: "notch", fallIn: true, soft: false, forward: false });
-    expect(result.body.y).toBeGreaterThan(WORLD_H);
+    expect(result).toMatchObject({ levelId: "landing", fallIn: true, soft: false, forward: false });
+    expect(result.body.y).toBeGreaterThan(worldOfView(landing.view).h);
     expect(result.body.vy).toBeLessThan(0);
     expect(Math.abs(result.body.vx)).toBeLessThanOrEqual(400);
     expect(result.body.x).toBeGreaterThanOrEqual(door.x0);
     expect(result.body.x).toBeLessThanOrEqual(door.x1);
   });
 
-  it("goes back into a level that was left through a right exit, from the right edge", () => {
-    const result = departVia("zig", "exit-1");
-    expect(result.kind).toBe("enter");
-    if (result.kind !== "enter") return;
-    const door = scene("stairs").level.exits.find((exit) => exit.id === "exit-1")!;
-    expect(result.levelId).toBe("stairs");
-    expect(result.fallIn).toBe(true);
-    expect(result.body.x).toBeGreaterThan(WORLD_W);
-    expect(result.body.vx).toBeLessThan(0);
-    expect(result.body.y).toBeGreaterThanOrEqual(door.y0);
-    expect(result.body.y).toBeLessThanOrEqual(door.y1);
-  });
-
   it("re-enters the same level softly through a self-loop", () => {
-    const result = departVia("zig", "exit-2");
-    expect(result).toMatchObject({ kind: "enter", levelId: "zig", soft: true });
+    const result = departVia("stairs-zig", "exit-4");
+    expect(result).toMatchObject({
+      kind: "enter",
+      levelId: "stairs-zig",
+      soft: true,
+      fallIn: false,
+      entrance: "enter-2",
+    });
     if (result.kind !== "enter") return;
-    expect(result.body).toEqual(scene("zig").start);
-    expect(result.fallIn).toBe(false);
+    const level = scene("stairs-zig").level;
+    expect(storyZoneAt(level, result.body)?.id).toBe("zig-z");
+    expect(result.body).not.toEqual(scene("stairs-zig").start);
   });
 
-  it("returns to the level above after coming back down to it", () => {
+  it("returns to stairs-zig at the entrance the tail door names", () => {
     const result = departVia("8thTail", "exit-1");
-    expect(result).toMatchObject({ kind: "enter", levelId: "zig", fallIn: true });
+    expect(result).toMatchObject({
+      kind: "enter",
+      levelId: "stairs-zig",
+      fallIn: false,
+      entrance: "enter-3",
+    });
+    if (result.kind !== "enter") return;
+    expect(storyZoneAt(scene("stairs-zig").level, result.body)?.id).toBe("zig-z");
   });
 
   it("ends the route when an exit has no target", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { storyZoneAt } from "../../levels/containers";
 import { enterStoryReady, interruptsForEvent } from "../modules/story";
-import { eventsFor } from "../routes/events";
+import { zoneEnterFor } from "../routes/events";
 import { DEFAULT_ROUTE_ID, getRoute } from "../routes/registry";
 
 describe("enter stories", () => {
@@ -19,23 +20,31 @@ describe("enter stories", () => {
     expect(enterStoryReady({ ...flying, phase: "pulling" })).toBe(false);
   });
 
-  it("warns the player on zig", () => {
-    const events = eventsFor(DEFAULT_ROUTE_ID, "zig");
-    expect(events.enter).toEqual(["zig-perspective-enter"]);
+  it("warns the player in the zig zone", () => {
+    const events = zoneEnterFor(DEFAULT_ROUTE_ID, "zig-z");
+    expect(events).toEqual(["zig-perspective-enter"]);
     const [cm] = interruptsForEvent("zig-perspective-enter");
     expect(cm?.kind).toBe("cm");
     expect(cm?.lines.join(" ")).toContain("gravitational readings");
-    const level = getRoute().scenes.get("zig")!.level;
-    expect(level.enters[0]?.mustCatch).toBe(true);
+    const level = getRoute().levels.find((item) => item.id === "stairs-zig")!;
+    const pitches = level.borealis
+      .filter((gem) => storyZoneAt(level, gem)?.id === "zig-z")
+      .map((gem) => gem.pitch);
+    expect(pitches).toEqual(["C4", "E4", "A4"]);
   });
 
-  it("teaches interval direction as a GI on arrival at stairs", () => {
-    const events = eventsFor(DEFAULT_ROUTE_ID, "stairs");
-    expect(events.enter).toEqual(["stairs-interval-direction"]);
+  it("teaches interval direction as a GI on arrival in the stairs zone", () => {
+    const events = zoneEnterFor(DEFAULT_ROUTE_ID, "zone-1");
+    expect(events).toEqual(["stairs-interval-direction"]);
     const [gi] = interruptsForEvent("stairs-interval-direction");
     expect(gi?.kind).toBe("gi");
     expect(gi?.accent).toBe("interval");
     expect(gi?.lines.join(" ")).toContain("intervals have a direction");
     expect(gi?.lines.join(" ")).toContain("Tap Borealis");
+    const level = getRoute().levels.find((item) => item.id === "stairs-zig")!;
+    const pitches = level.borealis
+      .filter((gem) => storyZoneAt(level, gem)?.id === "zone-1")
+      .map((gem) => gem.pitch);
+    expect(pitches).toEqual(["C4", "E4", "G4"]);
   });
 });

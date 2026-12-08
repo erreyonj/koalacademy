@@ -75,12 +75,28 @@ function Artwork({ level, options }: { level: LevelFile; options: ImageOptions }
         <rect x={0} y={0} width={size.w} height={size.h} fill={`url(#${GRADIENT_ID})`} />
       )}
       <g clipPath={`url(#${CLIP_ID})`}>
+        {layers.band.visible &&
+          preview.ledges.map((ledge) => {
+            if (ledge.kind !== "void") return null;
+            const [a, b] = bandEndsView(view, ledge);
+            return (
+              <line
+                key={ledge.id}
+                className="notehead-void"
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+              />
+            );
+          })}
         {layers.terrain.visible &&
           preview.masses.map((mass) => (
             <TerrainMass key={mass.id} mass={mass} style={level.terrainStyle} scope="export" />
           ))}
         {layers.band.visible &&
           preview.ledges.map((ledge) => {
+            if (ledge.kind === "void") return null;
             const [a, b] = bandEndsView(view, ledge);
             const flat = ledge.kind === "band" && !ledge.slope;
             return flat ? (
@@ -88,13 +104,7 @@ function Artwork({ level, options }: { level: LevelFile; options: ImageOptions }
             ) : (
               <line
                 key={ledge.id}
-                className={
-                  ledge.kind === "void"
-                    ? "notehead-void"
-                    : ledge.kind === "band"
-                      ? "notehead-band"
-                      : "notehead-tread"
-                }
+                className={ledge.kind === "band" ? "notehead-band" : "notehead-tread"}
                 x1={a.x}
                 y1={a.y}
                 x2={b.x}

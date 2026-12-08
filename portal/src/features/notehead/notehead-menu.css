@@ -683,13 +683,13 @@
   outline-offset: 2px;
 }
 
-/* The gear that opens the menu. */
+/* The gear that opens the menu, and the info mark opposite it. */
 
-.nh-menu-gear {
+.nh-menu-gear,
+.nh-gi-replay {
   appearance: none;
   position: absolute;
-  top: 0.6rem;
-  right: 0.6rem;
+  bottom: 0.6rem;
   z-index: 8;
   display: grid;
   place-items: center;
@@ -707,12 +707,22 @@
     border-color 120ms ease;
 }
 
-.nh-menu-gear:hover {
+.nh-menu-gear {
+  right: 0.6rem;
+}
+
+.nh-gi-replay {
+  left: 0.6rem;
+}
+
+.nh-menu-gear:hover,
+.nh-gi-replay:hover {
   color: var(--nh-ink);
   border-color: var(--nh-band);
 }
 
-.nh-menu-gear:focus-visible {
+.nh-menu-gear:focus-visible,
+.nh-gi-replay:focus-visible {
   outline: 2px solid var(--nh-ink);
   outline-offset: 2px;
 }

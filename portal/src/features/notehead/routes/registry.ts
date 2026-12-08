@@ -13,7 +13,8 @@ import taurus from "./taurus.route.json";
 import modulo from "./modulo.route.json";
 import modulo3 from "./modulo3.route.json";
 import tutorial from "./tutorial.route.json";
-import tutorialWorld from "./tutorial-world.route.json";
+import tutorialWorld3 from "./tutorial-world-3.route.json";
+import kenoTutorial from "./keno-tutorial.route.json";
 import { buildLevelScene, registerScene, type LevelScene } from "./scene";
 
 export interface GameRoute {
@@ -24,7 +25,7 @@ export interface GameRoute {
   scenes: ReadonlyMap<string, LevelScene>;
 }
 
-export const DEFAULT_ROUTE_ID = "tutorial-world";
+export const DEFAULT_ROUTE_ID = "keno-tutorial";
 
 const SOURCES: Record<string, unknown> = {
   notch1,
@@ -34,7 +35,8 @@ const SOURCES: Record<string, unknown> = {
   modulo,
   modulo3,
   tutorial,
-  "tutorial-world": tutorialWorld,
+  "tutorial-world-3": tutorialWorld3,
+  "keno-tutorial": kenoTutorial,
 };
 
 /** Route ids the game ships. */

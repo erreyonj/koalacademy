@@ -8,7 +8,9 @@ export type GesturePhase =
   | "flight"
   | "sparkle"
   /** Hull at 0 HP — ship shatter, then GI / level restart. */
-  | "breach";
+  | "breach"
+  /** Touched a void boundary — the notehead unravels, then the level retries. */
+  | "dissolve";
 
 /** Aim and phase sit beside the sample. They are gesture state, not sim state. */
 export interface FrameGesture {

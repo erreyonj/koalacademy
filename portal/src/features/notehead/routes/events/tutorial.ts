@@ -15,6 +15,9 @@
  *   container `stairs-b` (pays 9).
  * - `zig-z` — perspective enter. The C–E–A gems sit in container `zig-b`
  *   (pays 10).
+ * - The white void on `stairs-zig` is not a zone. The first time the ship
+ *   comes within rescue range, the captain names it. That also adds the
+ *   Void GI to this level's info replay.
  * - `eighthTail-z` — eighth-tail enter. The Note-Tail spot stays on the level.
  */
 import type { RouteEvents } from "./types";
@@ -24,6 +27,9 @@ import type { RouteEvents } from "./types";
  * the Anachrometer. Not drawn.
  */
 export const NOTCH_TEACH_Y = 906;
+
+/** Once per run, when the ship first draws near the void on stairs-zig. */
+export const STAIRS_VOID_STORY = "stairs-void";
 
 export const TUTORIAL_EVENTS: RouteEvents = {
   routeId: "keno-tutorial",

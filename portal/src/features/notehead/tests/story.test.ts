@@ -33,6 +33,19 @@ describe("enter stories", () => {
     expect(pitches).toEqual(["C4", "E4", "A4"]);
   });
 
+  it("names the void when the ship draws near it, and keeps a GI for info replay", () => {
+    const [cm] = interruptsForEvent("stairs-void-enter");
+    expect(cm?.kind).toBe("cm");
+    expect(cm?.lines).toEqual([
+      "... ... What is that white space there?",
+      "Wait... that's why this planet has no Tonation. It's the void!! Better not run into it.",
+    ]);
+    const [tip] = interruptsForEvent("stairs-void-tip");
+    expect(tip?.kind).toBe("gi");
+    expect(tip?.lines.join(" ")).toContain("Watch out for the Void");
+    expect(tip?.lines.join(" ")).toContain("destroys your ship automatically");
+  });
+
   it("teaches interval direction as a GI on arrival in the stairs zone", () => {
     const events = zoneEnterFor(DEFAULT_ROUTE_ID, "zone-1");
     expect(events).toEqual(["stairs-interval-direction"]);

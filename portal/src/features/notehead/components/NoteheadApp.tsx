@@ -163,6 +163,7 @@ import {
 } from "../modules/quests";
 import { getRoute } from "../routes/registry";
 import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../routes/events";
+import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
 import { arrive, matchDeparture, type Departure } from "../routes/runtime";
 import { IntervalHud } from "./IntervalHud";
 import { NoteTailSpec } from "./NoteTailSpec";
@@ -1660,6 +1661,27 @@ export function NoteheadApp() {
         timeScaleRef.current = 1;
         stopAnachWarp();
         voidRescueRef.current = false;
+      }
+      // The first time the ship draws near the white void, the captain names it.
+      // The matching GI is kept for this level's info replay, not played here.
+      if (
+        placeRef.current === "stairs-zig" &&
+        !memoryRef.current.storySeen.includes(STAIRS_VOID_STORY)
+      ) {
+        const gap = voidHullGap(
+          bodyRef.current,
+          gameRoute.scenes.get(placeRef.current)?.ledges ?? [],
+        );
+        if (gap !== null && gap <= VOID_RESCUE_RANGE) {
+          memoryRef.current = markStorySeen(memoryRef.current, STAIRS_VOID_STORY);
+          openInterruptRef.current("stairs-void-enter");
+          rememberGi(placeRef.current, interruptsForEvent("stairs-void-tip"));
+          if (cutsceneOpenRef.current) {
+            paint();
+            raf = window.requestAnimationFrame(loop);
+            return;
+          }
+        }
       }
       // Easy: a void within range opens the Anachrometer on its own.
       // Leaving the range, before a pull, restores full-speed flight.

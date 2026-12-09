@@ -1,4 +1,13 @@
-import type { Duration, Measure, ScoreEvent, ScoreExcerpt, TimeSignature, TupletRatio } from "./types";
+import { eventBeats, measureBeats, measureCapacity } from "./parse";
+import type {
+  Duration,
+  Measure,
+  NoteHand,
+  ScoreEvent,
+  ScoreExcerpt,
+  TimeSignature,
+  TupletRatio,
+} from "./types";
 
 const RHYTHM_PITCH = "G4";
 const REST_WEIGHT = 0.2;
@@ -201,5 +210,170 @@ export function randomRhythm(options: {
     key: "C",
     time,
     measures: Array.from({ length: bars }, () => randomMeasure(time, pitch, extras)),
+  };
+}
+
+/** Hand-drum sounds. Side and Click use an X notehead. */
+export const DRUM_HITS: readonly { pitch: string; notehead?: "x" }[] = [
+  { pitch: "F4" },
+  { pitch: "C4" },
+  { pitch: "G5", notehead: "x" },
+  { pitch: "A4", notehead: "x" },
+];
+
+/**
+ * Keep the generated rhythm, but place each note on a drum sound and stamp
+ * the selected hand under it. Rests stay rests.
+ */
+export function withDrumHits(
+  score: ScoreExcerpt,
+  hand: NoteHand,
+  roll: () => number = Math.random,
+): ScoreExcerpt {
+  return {
+    ...score,
+    measures: score.measures.map((measure) => ({
+      events: measure.events.map((event) => {
+        if (event.kind !== "note") return event;
+        const index = Math.min(DRUM_HITS.length - 1, Math.floor(roll() * DRUM_HITS.length));
+        const hit = DRUM_HITS[index];
+        return {
+          kind: "note" as const,
+          pitch: hit.pitch,
+          duration: event.duration,
+          ...(event.dots ? { dots: event.dots as 1 } : {}),
+          ...(event.tuplet ? { tuplet: event.tuplet } : {}),
+          hand,
+          ...(hit.notehead ? { notehead: hit.notehead } : {}),
+        };
+      }),
+    })),
+  };
+}
+
+const DIATONIC = "CDEFGAB";
+
+function diatonic(pitch: string): number {
+  const letter = DIATONIC.indexOf(pitch[0] ?? "");
+  const octave = Number(pitch.replace(/[^0-9-]/g, ""));
+  if (letter < 0 || Number.isNaN(octave)) return 0;
+  return octave * 7 + letter;
+}
+
+/** Closest drum sound to a staff pitch. Ties stay with the lower sound. */
+export function nearestDrumHit(pitch: string): (typeof DRUM_HITS)[number] {
+  const target = diatonic(pitch);
+  let best = DRUM_HITS[0];
+  let bestDist = Infinity;
+  for (const hit of DRUM_HITS) {
+    const dist = Math.abs(diatonic(hit.pitch) - target);
+    if (dist < bestDist) {
+      best = hit;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+function withBarCount(measures: Measure[], barCount: number): Measure[] {
+  const next = measures.map((measure) => ({ events: [...measure.events] }));
+  while (next.length < barCount) next.push({ events: [] });
+  return next;
+}
+
+/** Empty every bar, keeping the meter and the selected bar count. */
+export function clearRhythm(score: ScoreExcerpt, barCount: number): ScoreExcerpt {
+  return {
+    ...score,
+    measures: Array.from({ length: Math.max(1, barCount) }, () => ({ events: [] })),
+  };
+}
+
+/** Add a note or rest into the first bar that has room, up to `barCount` bars. */
+export function appendRhythmEvent(
+  score: ScoreExcerpt,
+  event: ScoreEvent,
+  barCount: number,
+): ScoreExcerpt {
+  const measures = withBarCount(score.measures, barCount);
+  const cap = measureCapacity(score.time);
+  const beats = eventBeats(event);
+  for (const measure of measures) {
+    if (measureBeats(measure) + beats <= cap + 1e-6) {
+      measure.events.push(event);
+      return { ...score, measures };
+    }
+  }
+  return score;
+}
+
+export function removeRhythmEvent(
+  score: ScoreExcerpt,
+  measureIndex: number,
+  eventIndex: number,
+  barCount: number,
+): ScoreExcerpt {
+  const measures = withBarCount(
+    score.measures.map((measure, index) =>
+      index === measureIndex
+        ? { events: measure.events.filter((_, event) => event !== eventIndex) }
+        : measure,
+    ),
+    barCount,
+  );
+  return { ...score, measures };
+}
+
+/** Move a drum note to the nearest mapped sound. Hand and duration stay put. */
+export function retuneDrumNote(
+  score: ScoreExcerpt,
+  measureIndex: number,
+  eventIndex: number,
+  pitch: string,
+): ScoreExcerpt {
+  const event = score.measures[measureIndex]?.events[eventIndex];
+  if (!event || event.kind !== "note") return score;
+  const hit = nearestDrumHit(pitch);
+  if (event.pitch === hit.pitch && event.notehead === hit.notehead) return score;
+  const { notehead: _notehead, ...rest } = event;
+  return {
+    ...score,
+    measures: score.measures.map((measure, index) =>
+      index === measureIndex
+        ? {
+            events: measure.events.map((item, event) =>
+              event === eventIndex
+                ? {
+                    ...rest,
+                    pitch: hit.pitch,
+                    ...(hit.notehead ? { notehead: hit.notehead } : {}),
+                  }
+                : item,
+            ),
+          }
+        : measure,
+    ),
+  };
+}
+
+/** Paint one note with the selected hand. Rests and matching hands stay put. */
+export function setEventHand(
+  score: ScoreExcerpt,
+  measureIndex: number,
+  eventIndex: number,
+  hand: NoteHand,
+): ScoreExcerpt {
+  const event = score.measures[measureIndex]?.events[eventIndex];
+  if (!event || event.kind !== "note" || event.hand === hand) return score;
+  return {
+    ...score,
+    measures: score.measures.map((measure, mi) => {
+      if (mi !== measureIndex) return measure;
+      return {
+        events: measure.events.map((item, ei) =>
+          ei === eventIndex && item.kind === "note" ? { ...item, hand } : item,
+        ),
+      };
+    }),
   };
 }

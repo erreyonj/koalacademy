@@ -42,6 +42,12 @@ interface NotationStaffProps {
   onKeyAreaClick?: (click: KeyAreaClick) => void;
   /** Solve + Note cursor: drag an unlocked note to a new line or space. */
   pitchDrag?: boolean;
+  /** Draw the green target line while dragging. */
+  showDragGuide?: boolean;
+  /** A tap that does not drag still fires onEventClick. */
+  tapClick?: boolean;
+  /** Rests stay clickable while note dragging is on. */
+  restClicks?: boolean;
   /** Solve + Erase cursor: delete on tap, without the double-click wait. */
   immediateErase?: boolean;
   /** Solve notes that already match their letter. They ignore drag and delete. */
@@ -85,6 +91,9 @@ export function NotationStaff({
   onKeyAreaClick,
   onEventPitchDrop,
   pitchDrag = false,
+  showDragGuide = true,
+  tapClick = false,
+  restClicks = false,
   immediateErase = false,
   isEventLocked,
   onRender,
@@ -127,18 +136,26 @@ export function NotationStaff({
         host.style.minHeight = `${host.offsetHeight}px`;
         let result: RenderResult;
         try {
+          const handed = score.measures.some((measure) =>
+            measure.events.some((event) => event.kind === "note" && event.hand),
+          );
           result = await renderScore(host, score, width, {
             wrapSystems,
             highlight,
             colorize,
             paletteId,
-            ...(compact
+            ...(handed
               ? {
-                  systemTop: 20,
-                  // Wrapped systems need room for stems/beams so rows don't overlap.
-                  systemHeight: wrapSystems ? 155 : 112,
+                  systemTop: 24,
+                  systemHeight: wrapSystems ? 196 : 176,
                 }
-              : {}),
+              : compact
+                ? {
+                    systemTop: 20,
+                    // Wrapped systems need room for stems/beams so rows don't overlap.
+                    systemHeight: wrapSystems ? 155 : 112,
+                  }
+                : {}),
           });
         } finally {
           host.style.minHeight = "";
@@ -248,7 +265,9 @@ export function NotationStaff({
     gestureRef.current = null;
     setDragGuide(null);
     setDragging(false);
-    if (commit && dragging) onEventPitchDrop?.(hit, pitch);
+    if (!commit) return;
+    if (dragging) onEventPitchDrop?.(hit, pitch);
+    else if (tapClick) onEventClick?.(hit, pitch);
   }
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -281,7 +300,7 @@ export function NotationStaff({
         onEventDoubleClick?.(hit);
         return;
       }
-      if (pitchDrag) {
+      if (pitchDrag && (eventKind(hit) === "note" || !restClicks)) {
         if (tap.isDouble) {
           clearPendingEventClick();
           lastEventTapRef.current = null;
@@ -301,7 +320,11 @@ export function NotationStaff({
             dragging: false,
             pitch: located.pitch,
           };
-          event.currentTarget.setPointerCapture(event.pointerId);
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            // A pointer that is already released cannot be captured.
+          }
         }
         return;
       }
@@ -338,7 +361,7 @@ export function NotationStaff({
     }
     gesture.dragging = true;
     gesture.pitch = next.pitch;
-    setDragGuide(next.guide);
+    if (showDragGuide) setDragGuide(next.guide);
   }
 
   function handlePointerUp(event: ReactPointerEvent<HTMLDivElement>) {

@@ -2035,56 +2035,15 @@ button.lesson-toolbar-item {
   cursor: pointer;
 }
 
-.notation-download,
-.notation-sidebar-actions {
+.notation-download {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
   margin-top: 0.75rem;
 }
 
-.rhythm-randomizer .notation-sidebar {
-  padding: 0.75rem 0.65rem 0.9rem;
-}
-
-.rhythm-randomizer .notation-label select,
-.rhythm-randomizer .notation-sidebar-actions,
-.rhythm-randomizer .notation-sidebar-actions .notation-btn {
-  width: 100%;
-}
-
-.rhythm-randomizer .notation-sidebar-actions {
-  margin-top: 0.35rem;
-}
-
-.rhythm-randomizer .notation-staff {
+.rhythm-sandbox .notation-staff {
   min-height: 9rem;
-}
-
-.rhythm-extras {
-  display: grid;
-  gap: 0.15rem;
-  margin-top: 0.55rem;
-}
-
-.rhythm-extras label {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: var(--tap-min);
-  font-size: 0.78rem;
-  color: var(--ka-charcoal);
-}
-
-.rhythm-extras input {
-  width: 1.05rem;
-  height: 1.05rem;
-  accent-color: var(--hw-green);
-  flex-shrink: 0;
-}
-
-.rhythm-extras label:has(input:disabled) {
-  opacity: 0.45;
 }
 
 .notation-btn {
@@ -2432,17 +2391,6 @@ button.lesson-toolbar-item {
   border-radius: 2px;
 }
 
-.notation-sidebar {
-  padding: 1rem 1.05rem 1.15rem;
-  background: var(--ka-snow);
-  border: 3px solid var(--ka-edge);
-  border-radius: 10px;
-}
-
-.notation-sidebar > .eyebrow {
-  margin-bottom: 0.65rem;
-}
-
 .notation-fieldset {
   margin: 0 0 0.95rem;
   padding: 0;
@@ -2649,19 +2597,6 @@ button.lesson-toolbar-item {
   }
 }
 
-@media (min-width: 48rem) {
-  .rhythm-randomizer.notation-sandbox {
-    grid-template-columns: 7.5rem minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .rhythm-randomizer .notation-stage {
-    position: sticky;
-    top: 1rem;
-    align-self: start;
-    z-index: 1;
-  }
-}
 
 /* ---------- Circle of Fifths ---------- */
 

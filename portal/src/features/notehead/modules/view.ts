@@ -41,6 +41,11 @@ export interface FrameGesture {
   clearance: number;
   /** 0..1 red flash after HP loss (not Frequency Band landings). */
   sting: number;
+  /**
+   * One-shot success aura on the hull. Separate from phase, so a Note-Tail
+   * pickup can celebrate while flight keeps integrating.
+   */
+  celebrate: boolean;
 }
 
 /** SVG offset for the band and ship while the player is dragging. */

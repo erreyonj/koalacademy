@@ -165,6 +165,7 @@ import { getRoute } from "../routes/registry";
 import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../routes/events";
 import { arrive, matchDeparture, type Departure } from "../routes/runtime";
 import { IntervalHud } from "./IntervalHud";
+import { NoteTailSpec } from "./NoteTailSpec";
 import { HullCueMark } from "./ExitZone";
 import { RegionFade, useRegionFade } from "./RegionFade";
 import { StartScreen } from "./StartScreen";
@@ -229,7 +230,7 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec";
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -277,6 +278,8 @@ export function NoteheadApp() {
   const crossedGoalRef = useRef(false);
   const brokeBandRef = useRef(false);
   const bandBreakRef = useRef<{ x: number; y: number } | null>(null);
+  /** Wall-clock end of the success aura. Flight keeps running while it plays. */
+  const celebrateUntilRef = useRef(0);
   const shotPowerRef = useRef(0);
   const regionFade = useRegionFade();
   const regionFadeRef = useRef(regionFade);
@@ -340,6 +343,10 @@ export function NoteheadApp() {
   const shell = useGameShell();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuOpenRef = useRef(false);
+  const [tailSpecOpen, setTailSpecOpen] = useState(false);
+  const tailSpecOpenRef = useRef(false);
+  const [tutorialNotice, setTutorialNotice] = useState(false);
+  const closeTailSpecRef = useRef(() => {});
   /** A track the player loaded from their device. Lasts until they leave. */
   const [track, setTrack] = useState<{ src: string; title: string } | null>(
     null,
@@ -389,7 +396,13 @@ export function NoteheadApp() {
 
   const openMenu = () => {
     // A pull in progress is not interrupted.
-    if (menuOpenRef.current || phaseRef.current === "pulling") return;
+    if (
+      menuOpenRef.current ||
+      tailSpecOpenRef.current ||
+      phaseRef.current === "pulling"
+    ) {
+      return;
+    }
     menuOpenRef.current = true;
     setMenuOpen(true);
     setClimb(null);
@@ -399,6 +412,22 @@ export function NoteheadApp() {
     menuOpenRef.current = false;
     setMenuOpen(false);
   };
+  const openTailSpec = () => {
+    if (tailSpecOpenRef.current) return;
+    tailSpecOpenRef.current = true;
+    cutsceneOpenRef.current = true;
+    setTailSpecOpen(true);
+  };
+  const openTailSpecRef = useRef(openTailSpec);
+  openTailSpecRef.current = openTailSpec;
+  const closeTailSpec = () => {
+    if (!tailSpecOpenRef.current) return;
+    tailSpecOpenRef.current = false;
+    cutsceneOpenRef.current = false;
+    setTailSpecOpen(false);
+    setTutorialNotice(true);
+  };
+  closeTailSpecRef.current = closeTailSpec;
   const toggleMenuRef = useRef(() => {});
   toggleMenuRef.current = () =>
     menuOpenRef.current ? closeMenu() : openMenu();
@@ -408,11 +437,18 @@ export function NoteheadApp() {
       if (event.key !== "Escape" || event.repeat) return;
       // Esc belongs to a dialog that is already open (Leave game?).
       if (document.querySelector("[role='alertdialog']")) return;
+      if (tailSpecOpenRef.current) return;
       toggleMenuRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!tutorialNotice) return;
+    const timer = window.setTimeout(() => setTutorialNotice(false), 4200);
+    return () => window.clearTimeout(timer);
+  }, [tutorialNotice]);
 
   const loadTrack = (file: File) => {
     if (file.type && !file.type.startsWith("audio/")) return;
@@ -688,6 +724,7 @@ export function NoteheadApp() {
       crossedGoalRef.current = false;
       brokeBandRef.current = false;
       bandBreakRef.current = null;
+      celebrateUntilRef.current = 0;
       lessonShotRef.current = false;
       shotPowerRef.current = 0;
       tRef.current = 0;
@@ -711,6 +748,10 @@ export function NoteheadApp() {
         pendingAfterDismissRef.current = null;
         pendingEnterRef.current = null;
         setActiveInterrupt(null);
+        if (tailSpecOpenRef.current) {
+          tailSpecOpenRef.current = false;
+          setTailSpecOpen(false);
+        }
         const skip =
           opts?.skipStory || memoryRef.current.storySeen.includes(id);
         if (!skip) {
@@ -771,7 +812,7 @@ export function NoteheadApp() {
       );
     };
 
-    /** The last Note-Tail is back: the tutorial route is done. */
+    /** No further level: hold, then rest. */
     const finishRoute = (hint: string) => {
       phaseRef.current = "sparkle";
       setPhase("sparkle");
@@ -784,7 +825,7 @@ export function NoteheadApp() {
     };
 
     /**
-     * The ship left through an exit. Forward exits celebrate, then carry the
+     * The ship left through an exit. Forward exits hold, then carry the
      * ship on; back exits drop it straight in; a same-level exit re-enters.
      */
     const takeDeparture = (departure: Departure): boolean => {
@@ -854,6 +895,7 @@ export function NoteheadApp() {
         setHull(applyRegionClearHeal(hpRef.current, difficultyRef.current));
       }
       setHint("Through the exit");
+      const departMs = events.departMs ?? 720;
       phaseRef.current = "sparkle";
       setPhase("sparkle");
       window.setTimeout(() => {
@@ -861,7 +903,7 @@ export function NoteheadApp() {
           enterBody: arrival.body,
           enterId: arrival.entrance,
         });
-      }, events.departMs ?? 720);
+      }, departMs);
       return true;
     };
 
@@ -1030,6 +1072,7 @@ export function NoteheadApp() {
         })(),
         clearance: clearanceBelow(renderBody, live),
         sting: stingRef.current,
+        celebrate: performance.now() < celebrateUntilRef.current,
       };
       view.frame(sample, regionById(regionId), gesture);
     };
@@ -1527,8 +1570,10 @@ export function NoteheadApp() {
       if (!repair.tails.includes("eighth")) {
         repairRef.current = { ...repair, tails: [...repair.tails, "eighth"] };
         setRepair(repairRef.current);
+        openTailSpecRef.current();
       }
-      finishRoute("Note-Tail recovered");
+      celebrateUntilRef.current = performance.now() + 900;
+      setHint("Note-Tail recovered");
     };
 
     let raf = 0;
@@ -2121,6 +2166,16 @@ export function NoteheadApp() {
           </p>
         ) : null}
       </div>
+      {tailSpecOpen ? <NoteTailSpec onClose={closeTailSpec} /> : null}
+      {tutorialNotice ? (
+        <p
+          className="notehead-tutorial-notice"
+          data-testid="tutorial-complete"
+          role="status"
+        >
+          Tutorial complete. Feel free to explore.
+        </p>
+      ) : null}
       {menuOpen ? (
         <GameMenu
           settings={settings}

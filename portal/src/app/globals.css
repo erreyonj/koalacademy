@@ -872,7 +872,6 @@ a.glass-rail-label-link:hover {
   flex: none;
 }
 
-.led-ghost,
 .led-lit {
   position: absolute;
   left: 0;
@@ -881,15 +880,6 @@ a.glass-rail-label-link:hover {
   font-family: inherit;
   font-weight: inherit;
   letter-spacing: 0;
-}
-
-.page-hero .led-ghost,
-.skills-hero .led-ghost {
-  color: color-mix(in srgb, white 16%, transparent);
-  text-shadow: none;
-}
-
-.led-lit {
   color: inherit;
 }
 

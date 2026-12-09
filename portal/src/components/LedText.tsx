@@ -33,7 +33,6 @@ export function LedText({
                 className={width ? "led-cell is-mark" : "led-cell"}
                 style={style}
               >
-                <span className="led-ghost">{width ? ch : "8"}</span>
                 <span className="led-lit">{ch}</span>
               </span>
             );

@@ -23,8 +23,11 @@ import {
   WARP_TIME_SCALE,
 } from "../modules/anachrometer";
 import {
+  playBandBreak,
   playBorealisCollect,
+  playHullBump,
   playHullHit,
+  playNoteTail,
   playPitch,
   playSoftLanding,
   resume,
@@ -178,6 +181,8 @@ const THEME_VOLUME = 0.6;
 const BREAK_FALL_TIME_SCALE = 0.22;
 /** Hull-breach shatter before GI / level restart. */
 const HULL_BREACH_MS = 880;
+/** Easy only: one scrape should not spend several hull points back to back. */
+const EASY_HULL_GRACE_MS = 700;
 /**
  * Dev chrome (level jump pills + under-stage helper text) — `next dev` only,
  * never in a production build. Set NEXT_PUBLIC_NOTEHEAD_LEVEL_SELECT=0 to
@@ -291,6 +296,8 @@ export function NoteheadApp() {
   const healedRef = useRef<string[]>([]);
   const memoryRef = useRef<RouteMemory>(emptyRouteMemory());
   const hpRef = useRef(maxHp("easy"));
+  /** Easy: wall-clock time before the next terrain hit can spend hull. */
+  const hullGraceUntilRef = useRef(0);
   const stingRef = useRef(0);
   const timeScaleRef = useRef(1);
   const accRef = useRef(0);
@@ -428,6 +435,7 @@ export function NoteheadApp() {
     const cap = maxHp(id);
     hpRef.current = cap;
     setHp(cap);
+    hullGraceUntilRef.current = 0;
     tonationRef.current = emptyRouteTonation();
     healedRef.current = [];
     memoryRef.current = emptyRouteMemory();
@@ -1146,6 +1154,7 @@ export function NoteheadApp() {
                 x: bodyRef.current.x,
                 y: ledge.y,
               };
+              playBandBreak();
               if (crossedGoalRef.current) {
                 // Slo-mo fall while the band break plays, out through the floor gap.
                 timeScaleRef.current = BREAK_FALL_TIME_SCALE;
@@ -1191,7 +1200,7 @@ export function NoteheadApp() {
                 teachHullDamage(prev, next);
               }
             } else {
-              playSoftLanding();
+              playHullBump();
             }
           }
           return;
@@ -1213,6 +1222,9 @@ export function NoteheadApp() {
         isHardLanding(result.impactSpeed);
       const terrainHit = hardLand || solid.hit;
       const softMassBump = isSoftMassBump(solid.into);
+      const easyHullGrace =
+        difficultyRef.current === "easy" &&
+        performance.now() < hullGraceUntilRef.current;
       let hullDamaged = false;
       if (exitBarrierHit) {
         const prev = hpRef.current;
@@ -1228,12 +1240,15 @@ export function NoteheadApp() {
           }
           teachHullDamage(prev, next);
         }
-      } else if (terrainHit && hullEnabled(difficultyRef.current)) {
+      } else if (terrainHit && hullEnabled(difficultyRef.current) && !easyHullGrace) {
         const prev = hpRef.current;
         const next = applyLandingHit(prev, difficultyRef.current);
         stingRef.current = 1;
         if (next !== prev) {
           hullDamaged = true;
+          if (difficultyRef.current === "easy") {
+            hullGraceUntilRef.current = performance.now() + EASY_HULL_GRACE_MS;
+          }
           playHullHit();
         }
         setHull(next);
@@ -1242,20 +1257,23 @@ export function NoteheadApp() {
           return;
         }
         if (next !== prev) teachHullDamage(prev, next);
-      } else if (terrainHit) {
+      } else if (terrainHit && !easyHullGrace) {
         stingRef.current = 1;
       }
 
-      // Soft Frequency Band seats, gentle ledge landings, and non-damaging
-      // wall bumps — not the HP caution sting.
-      if (
+      // Frequency Band seats use the band landing. Rock, steps, and barriers
+      // that do not cost hull use the bump.
+      if (!hullDamaged && bandLand) {
+        playSoftLanding();
+      } else if (
         !hullDamaged &&
+        !easyHullGrace &&
         (Boolean(result.landedId) ||
           softMassBump ||
           solid.hit ||
           exitBarrierHit)
       ) {
-        playSoftLanding();
+        playHullBump();
       }
 
       if (!result.landedId) {
@@ -1501,7 +1519,7 @@ export function NoteheadApp() {
       const stepped = stepNoteTail(noteTailRef.current, bodyRef.current, dt);
       noteTailRef.current = stepped.tail;
       if (!stepped.collected) return;
-      playPitch("A4");
+      playNoteTail();
       if (!visitedRef.current.includes(TAIL_EIGHTH_ID)) {
         visitedRef.current = [...visitedRef.current, TAIL_EIGHTH_ID];
       }

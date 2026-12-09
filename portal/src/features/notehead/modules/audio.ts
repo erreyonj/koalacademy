@@ -1,7 +1,7 @@
 /**
  * Notehead voices. Discrete pitches for landings and the goal tap.
  * One oscillator glides to each scale degree while the ship is rising.
- * Aim pull ticks rotate short plucks only while the trajectory extends.
+ * Aim pull ticks are one high click while the trajectory extends.
  */
 
 import { resolveAsset } from "../../games/asset-preload";
@@ -154,26 +154,50 @@ function playClip(src: string, volume: number): void {
   });
 }
 
-const HULL_HIT_SRC = new URL(
-  "../assets/audio/sfx/generated/hull/hull-hit-v2.wav",
+const HULL_HIT_SRCS = [
+  new URL("../assets/audio/sfx/generated/menu/ui-carousel-v1.wav", import.meta.url).href,
+  new URL("../assets/audio/sfx/generated/menu/ui-carousel-v2.wav", import.meta.url).href,
+] as const;
+/** Both carousel takes, played together when the hull loses HP. */
+const HULL_HIT_VOLUME = 0.65;
+
+const HULL_BUMP_SRC = new URL(
+  "../assets/audio/sfx/generated/hull/hull-bump-v2.wav",
   import.meta.url,
 ).href;
-/** Gain for terrain / HP-loss hull hit. */
-const HULL_HIT_VOLUME = 0.36;
+/** Terrain, step, and barrier contact that does not cost hull. */
+const HULL_BUMP_VOLUME = 0.57375;
 
-/** Sting when the ship strikes terrain hard enough to lose HP. */
+const BAND_BREAK_SRC = new URL(
+  "../assets/audio/sfx/generated/flight/band-break-v2.wav",
+  import.meta.url,
+).href;
+/** Gain for the slingshot lesson's first Frequency Band snap. */
+const BAND_BREAK_VOLUME = 0.33;
+
+/** The glassy snap when the slingshot lesson first breaks its band. */
+export function playBandBreak(): void {
+  playClip(BAND_BREAK_SRC, BAND_BREAK_VOLUME);
+}
+
+/** Sting when the ship strikes hard enough to lose HP. */
 export function playHullHit(): void {
-  playClip(HULL_HIT_SRC, HULL_HIT_VOLUME);
+  for (const src of HULL_HIT_SRCS) playClip(src, HULL_HIT_VOLUME);
+}
+
+/** Soft contact that does not cost hull: rock, steps, exit barriers. */
+export function playHullBump(): void {
+  playClip(HULL_BUMP_SRC, HULL_BUMP_VOLUME);
 }
 
 const SOFT_LANDING_SRC = new URL(
-  "../assets/audio/sfx/generated/flight/land-band-v2.wav",
+  "../assets/audio/sfx/generated/flight/land-band-v1.wav",
   import.meta.url,
 ).href;
-/** Soft Frequency Band, step contact, and non-damage bumps. */
-const SOFT_LANDING_VOLUME = 0.22;
+/** Seat on a Frequency Band. */
+const SOFT_LANDING_VOLUME = 0.8;
 
-/** Thud for landings and bumps that do not cost hull. */
+/** Soft seat when the ship lands on a Frequency Band. */
 export function playSoftLanding(): void {
   playClip(SOFT_LANDING_SRC, SOFT_LANDING_VOLUME);
 }
@@ -190,20 +214,29 @@ export function playBorealisCollect(): void {
   playClip(BOREALIS_COLLECT_SRC, BOREALIS_VOLUME);
 }
 
-const ANACH_REPAIR_SRC = new URL(
-  "../assets/audio/sfx/generated/items/anach-reboot-v1.wav",
+const ANACH_REBOOT_STOCK_SRC = new URL(
+  "../assets/audio/sfx/stock/RU_TF_fx_reboot.wav",
   import.meta.url,
 ).href;
-/** Gain for the Anachrometer repair reboot cue. */
-const ANACH_REPAIR_VOLUME = 0.1;
+const ANACH_REPAIR_SRCS = [
+  new URL("../assets/audio/sfx/generated/items/anach-reboot-v1.wav", import.meta.url).href,
+  ANACH_REBOOT_STOCK_SRC,
+] as const;
+/** Generated reboot and its stock counterpart, played together. */
+const ANACH_REPAIR_VOLUME = 0.65;
 
 /** Reboot sting when the Captain finishes repairing the Anachrometer. */
 export function playAnachRepair(): void {
-  playClip(ANACH_REPAIR_SRC, ANACH_REPAIR_VOLUME);
+  for (const src of ANACH_REPAIR_SRCS) playClip(src, ANACH_REPAIR_VOLUME);
+}
+
+/** Stock reboot sting when a Note-Tail is gathered. */
+export function playNoteTail(): void {
+  playClip(ANACH_REBOOT_STOCK_SRC, ANACH_REPAIR_VOLUME);
 }
 
 const ANACH_ENGAGE_SRC = new URL(
-  "../assets/audio/sfx/generated/flight/anach-engage-v2.wav",
+  "../assets/audio/sfx/stock/anach-warp-sound-loopable.wav",
   import.meta.url,
 ).href;
 const ANACH_ENGAGE_VOLUME = 0.25;
@@ -212,11 +245,14 @@ const ANACH_RELEASE_SRC = new URL(
   import.meta.url,
 ).href;
 const ANACH_RELEASE_VOLUME = 0.2;
-const ANACH_WARP_SRC = "/assets/notehead/sfx/anach-warp-sound-loopable.wav";
+const ANACH_WARP_SRC = new URL(
+  "../assets/audio/sfx/generated/flight/anach-hum-v2.wav",
+  import.meta.url,
+).href;
 /** Sustained warp hum while the Anachrometer is held. */
-const ANACH_WARP_VOLUME = 0.2;
-/** Loop the energy pulse at the sample tail. The head is the old attack. */
-const ANACH_WARP_LOOP_START = 0.419;
+const ANACH_WARP_VOLUME = 0.3;
+/** The hum file is already a seamless loop, so it plays from the start. */
+const ANACH_WARP_LOOP_START = 0;
 const ANACH_WARP_FADE_OUT = 0.09;
 
 let anachWarpBuffer: AudioBuffer | null = null;
@@ -521,32 +557,28 @@ function aimIntervalMs(power: number): number {
   return AIM_INTERVAL_SLOW + (AIM_INTERVAL_FAST - AIM_INTERVAL_SLOW) * shaped;
 }
 
-const AIM_TICK_SRCS = [
-  new URL("../assets/audio/sfx/generated/flight/aim-tick-a-v1.wav", import.meta.url).href,
-  new URL("../assets/audio/sfx/generated/flight/aim-tick-b-v1.wav", import.meta.url).href,
-  new URL("../assets/audio/sfx/generated/flight/aim-tick-c-v1.wav", import.meta.url).href,
-] as const;
+const AIM_TICK_SRC = new URL(
+  "../assets/audio/sfx/generated/flight/aim-tick-a-v1.wav",
+  import.meta.url,
+).href;
+/** A little faster than the raw take, so the high tick reads as a dry reel click. */
+const AIM_TICK_RATE = 1.28;
 /** Full-extension gain. Shorter pulls scale down from here. */
 const AIM_TICK_VOLUME = 0.25;
-let aimTickBuffers: AudioBuffer[] | null = null;
-let aimTickLoading: Promise<AudioBuffer[] | null> | null = null;
-let aimTickCursor = 0;
+let aimTickBuffer: AudioBuffer | null = null;
+let aimTickLoading: Promise<AudioBuffer | null> | null = null;
 
-async function loadAimTickBuffers(
+async function loadAimTickBuffer(
   ctx: AudioContext,
-): Promise<AudioBuffer[] | null> {
-  if (aimTickBuffers) return aimTickBuffers;
+): Promise<AudioBuffer | null> {
+  if (aimTickBuffer) return aimTickBuffer;
   if (!aimTickLoading) {
-    aimTickLoading = Promise.all(
-      AIM_TICK_SRCS.map(async (src) => {
-        const res = await fetch(resolveAsset(src));
-        const raw = await res.arrayBuffer();
-        return ctx.decodeAudioData(raw.slice(0));
-      }),
-    )
-      .then((buffers) => {
-        aimTickBuffers = buffers;
-        return buffers;
+    aimTickLoading = fetch(resolveAsset(AIM_TICK_SRC))
+      .then((res) => res.arrayBuffer())
+      .then((raw) => ctx.decodeAudioData(raw.slice(0)))
+      .then((buffer) => {
+        aimTickBuffer = buffer;
+        return buffer;
       })
       .catch(() => {
         aimTickLoading = null;
@@ -556,27 +588,25 @@ async function loadAimTickBuffers(
   return aimTickLoading;
 }
 
-/** Rotating short plucks. Louder as the chart extends. */
+/** The high aim tick, a little fast. Louder as the chart extends. */
 function playAimClick(ctx: AudioContext, power: number): void {
-  const play = (buffers: AudioBuffer[]) => {
-    if (buffers.length === 0) return;
-    const buffer = buffers[aimTickCursor % buffers.length]!;
-    aimTickCursor += 1;
+  const play = (buffer: AudioBuffer) => {
     const now = ctx.currentTime;
     const level = AIM_TICK_VOLUME * (0.4 + 0.6 * Math.min(1, power));
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
     src.buffer = buffer;
+    src.playbackRate.value = AIM_TICK_RATE;
     gain.gain.setValueAtTime(level, now);
     src.connect(gain).connect(sfxOut(ctx));
     src.start(now);
   };
-  if (aimTickBuffers) {
-    play(aimTickBuffers);
+  if (aimTickBuffer) {
+    play(aimTickBuffer);
     return;
   }
-  void loadAimTickBuffers(ctx).then((buffers) => {
-    if (buffers && aimPower >= AIM_MIN_POWER) play(buffers);
+  void loadAimTickBuffer(ctx).then((buffer) => {
+    if (buffer && aimPower >= AIM_MIN_POWER) play(buffer);
   });
 }
 
@@ -613,9 +643,10 @@ function aimLoop(stamp: number): void {
 }
 
 /**
- * Aim pull cue. Short descending plucks only while the trajectory is casting
+ * Aim pull cue. The high reel click only while the trajectory is casting
  * further; rate and level scale with extension. Holding still or retracting
- * stops. Pass null to stop.
+ * stops. Pass null to stop. The same high click is used in the air and
+ * from a Frequency Band.
  */
 export function setAimTone(power: number | null): void {
   if (power === null || power < AIM_MIN_POWER) {
@@ -704,14 +735,17 @@ export const AUDIO_PRELOAD: readonly {
   src: string;
 }[] = [
   { id: "ambience", label: "Space atmosphere", group: "Atmosphere", src: AMBIENCE_SRC },
-  { id: "hull-hit", label: "Hull hit", group: "Sound effects", src: HULL_HIT_SRC },
+  ...HULL_HIT_SRCS.map((src, i) => ({ id: `hull-hit-${i}`, label: "Hull hit", group: "Sound effects" as const, src })),
+  { id: "hull-bump", label: "Terrain bump", group: "Sound effects", src: HULL_BUMP_SRC },
   { id: "land", label: "Soft landing", group: "Sound effects", src: SOFT_LANDING_SRC },
+  { id: "band-break", label: "Frequency Band break", group: "Sound effects", src: BAND_BREAK_SRC },
   { id: "borealis", label: "Borealis collect", group: "Sound effects", src: BOREALIS_COLLECT_SRC },
-  { id: "anach-repair", label: "Anachrometer repair", group: "Sound effects", src: ANACH_REPAIR_SRC },
+  ...ANACH_REPAIR_SRCS.map((src, i) => ({ id: `anach-repair-${i}`, label: "Anachrometer repair", group: "Sound effects" as const, src })),
+  { id: "note-tail", label: "Note-Tail collect", group: "Sound effects", src: ANACH_REBOOT_STOCK_SRC },
   { id: "anach-engage", label: "Anachrometer engage", group: "Sound effects", src: ANACH_ENGAGE_SRC },
   { id: "anach-release", label: "Anachrometer release", group: "Sound effects", src: ANACH_RELEASE_SRC },
-  { id: "anach-warp", label: "Anachrometer warp", group: "Sound effects", src: ANACH_WARP_SRC },
+  { id: "anach-warp", label: "Anachrometer hum", group: "Sound effects", src: ANACH_WARP_SRC },
   ...TYPE_TICK_SRCS.map((src, i) => ({ id: `type-tick-${i}`, label: "Text tick", group: "Sound effects" as const, src })),
   ...TYPE_GLITCH_SRCS.map((src, i) => ({ id: `type-glitch-${i}`, label: "Text glitch", group: "Sound effects" as const, src })),
-  ...AIM_TICK_SRCS.map((src, i) => ({ id: `aim-tick-${i}`, label: "Aim tick", group: "Sound effects" as const, src })),
+  { id: "aim-tick", label: "Aim tick", group: "Sound effects", src: AIM_TICK_SRC },
 ];

@@ -968,9 +968,46 @@
   fill: var(--nh-chart);
 }
 
-.notehead-spark {
-  fill: var(--nh-spark);
+.notehead-aura-bloom,
+.notehead-aura-ring,
+.notehead-aura-shimmer {
+  transform-box: fill-box;
+  transform-origin: center;
   pointer-events: none;
+}
+
+.notehead-aura-bloom {
+  animation: notehead-aura-bloom 900ms ease-out both;
+}
+
+.notehead-aura-ring ellipse {
+  fill: none;
+  stroke: color-mix(in srgb, var(--nh-band) 72%, #ffffff);
+  stroke-width: 1.15;
+}
+
+.notehead-aura-ring {
+  animation: notehead-aura-ring 680ms ease-out both;
+}
+
+.notehead-aura-ring[data-i="1"] {
+  animation-delay: 110ms;
+}
+
+.notehead-aura-ring[data-i="2"] {
+  animation-delay: 220ms;
+}
+
+.notehead-aura-shimmer ellipse {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-dasharray: 8 40;
+}
+
+.notehead-aura-shimmer {
+  animation: notehead-aura-shimmer 520ms ease-out 80ms both;
 }
 
 /* Hull breach — ship shatter */
@@ -1267,6 +1304,57 @@
 @media (prefers-reduced-motion: reduce) {
   .notehead-note-tail-halo {
     opacity: 0.3;
+  }
+}
+
+/* Brief notice after the Note-Tail schematics close. */
+.notehead-tutorial-notice {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  z-index: 28;
+  translate: -50% 0;
+  max-width: min(22rem, calc(100% - 1.5rem));
+  padding: 0.55rem 0.9rem;
+  border-radius: 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--nh-band) 55%, transparent);
+  background: color-mix(in srgb, var(--nh-void) 78%, #122038);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--nh-void) 70%, #000),
+    0 0 1.4rem color-mix(in srgb, var(--nh-band) 22%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: var(--nh-ink);
+  pointer-events: none;
+  animation: notehead-tutorial-notice 4.2s ease-out both;
+}
+
+@keyframes notehead-tutorial-notice {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  12% {
+    opacity: 1;
+    transform: none;
+  }
+  72% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-tutorial-notice {
+    animation: none;
+    opacity: 1;
   }
 }
 
@@ -1586,31 +1674,56 @@
   }
 }
 
-@keyframes notehead-spark-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
+@keyframes notehead-aura-bloom {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.7);
   }
-  40% {
-    opacity: 1;
-    transform: scale(1.1);
+  35% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@keyframes notehead-aura-ring {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
   }
   to {
     opacity: 0;
-    transform: scale(1);
+    transform: scale(3.1);
   }
 }
 
-.notehead-spark-group {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: notehead-spark-pop 720ms ease-out both;
+@keyframes notehead-aura-shimmer {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) rotate(-18deg);
+  }
+  30% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55) rotate(48deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notehead-spark-group {
+  .notehead-aura-bloom,
+  .notehead-aura-shimmer,
+  .notehead-aura-ring[data-i="1"],
+  .notehead-aura-ring[data-i="2"] {
+    display: none;
+  }
+
+  .notehead-aura-ring[data-i="0"] {
     animation: none;
-    opacity: 1;
+    opacity: 0.38;
   }
 }
 

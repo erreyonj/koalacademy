@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { downloadLevelImage } from "../export-image";
-import { createLevel, routeProblems, serializeLevel, type ImageFormat } from "../model";
+import { createLevel, routeFileName, routeProblems, serializeLevel, serializeRoute, type ImageFormat } from "../model";
 import { downloadLevel, downloadRoute, loadDraft, readLevelFiles, saveDraft } from "../persist";
 import { createEditorStore, exitDestination, originIndexOf, type ExitDirection } from "../store";
 import { playBlocker } from "../playtest/runtime";
@@ -135,6 +135,26 @@ export function LevelEditor() {
     }
   }, [store]);
 
+  const onCopyRoute = useCallback(async () => {
+    const { library, originId, routeName } = store.getState();
+    const file = routeFileName(library, routeName);
+    try {
+      await navigator.clipboard.writeText(serializeRoute(library, originId, routeName ?? undefined));
+    } catch {
+      setNotice("Clipboard is not available here. Use Export route instead.");
+      return;
+    }
+    const problems = routeProblems(library, originId ?? undefined);
+    if (problems.length > 0) {
+      const more = problems.length > 2 ? ` (and ${problems.length - 2} more)` : "";
+      setNotice(
+        `Copied ${file}, but the game and Import will refuse it: ${problems.slice(0, 2).join("; ")}${more}.`,
+      );
+      return;
+    }
+    setNotice(`Copied route JSON for ${file}. Paste it over that file.`);
+  }, [store]);
+
   const onExportImage = useCallback(
     async (format: ImageFormat) => {
       const host = document.querySelector<HTMLElement>('[data-testid="level-editor"] .notehead-page');
@@ -191,6 +211,7 @@ export function LevelEditor() {
         }}
         onImport={onImport}
         onCopy={onCopy}
+        onCopyRoute={onCopyRoute}
         onExportRoute={() => {
           const file = downloadRoute(state.library, state.originId, state.routeName);
           const problems = routeProblems(state.library, state.originId ?? undefined);

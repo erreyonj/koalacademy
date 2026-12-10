@@ -89,7 +89,7 @@ function frameSignature(
   const brk = gesture.bandBreak
     ? `${gesture.bandBreak.x.toFixed(1)},${gesture.bandBreak.y.toFixed(1)}`
     : "";
-  return `${region.id}|${gesture.phase}|${sample.body.x.toFixed(2)},${sample.body.y.toFixed(2)},${sample.body.restingOn ?? ""}|${pull}|${warp}|${exit}|${gesture.guide ?? ""}|${brk}|${gems}|${tail}|${whole.toFixed(3)}|${glow.angle.toFixed(3)},${glow.lift.toFixed(3)},${glow.energy.toFixed(3)},${glow.warn.toFixed(3)},${glow.sting.toFixed(3)}`;
+  return `${region.id}|${gesture.phase}|${gesture.celebrate ? "c" : ""}|${sample.body.x.toFixed(2)},${sample.body.y.toFixed(2)},${sample.body.restingOn ?? ""}|${pull}|${warp}|${exit}|${gesture.guide ?? ""}|${brk}|${gems}|${tail}|${whole.toFixed(3)}|${glow.angle.toFixed(3)},${glow.lift.toFixed(3)},${glow.energy.toFixed(3)},${glow.warn.toFixed(3)},${glow.sting.toFixed(3)}`;
 }
 
 /** SVG adapter for NoteheadView. The sim never imports this module. */

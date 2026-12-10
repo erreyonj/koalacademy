@@ -6,8 +6,21 @@ export type TupletRatio = "3:2";
 
 export type TimeSignature = "4/4" | "3/4" | "6/8";
 
+/** Sticking mark drawn under a drum-mode note. */
+export type NoteHand = "L" | "R";
+
 export type ScoreEvent =
-  | { kind: "note"; pitch: string; duration: Duration; dots?: 1; tuplet?: TupletRatio }
+  | {
+      kind: "note";
+      pitch: string;
+      duration: Duration;
+      dots?: 1;
+      tuplet?: TupletRatio;
+      /** Drumming: which hand plays this note. */
+      hand?: NoteHand;
+      /** Drumming: X notehead for clicks and auxiliary hits. */
+      notehead?: "x";
+    }
   | { kind: "rest"; duration: Duration; dots?: 1; tuplet?: TupletRatio };
 
 export type Measure = {

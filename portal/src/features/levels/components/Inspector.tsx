@@ -51,6 +51,7 @@ export function Inspector({
   onImport,
   onExportRoute,
   onCopy,
+  onCopyRoute,
   onFit,
   onExportImage,
   transparent,
@@ -63,6 +64,7 @@ export function Inspector({
   onImport: (files: File[]) => void;
   onExportRoute: () => void;
   onCopy: () => void;
+  onCopyRoute: () => void;
   onFit: () => void;
   onExportImage: (format: ImageFormat) => void;
   transparent: boolean;
@@ -713,6 +715,15 @@ export function Inspector({
           <button type="button" className={button} onClick={onCopy}>
             Copy JSON
           </button>
+          <button
+            type="button"
+            className={button}
+            data-testid="copy-route"
+            title="Copy the whole route as JSON, the same text Export route writes, so you can paste over the existing .route.json"
+            onClick={onCopyRoute}
+          >
+            Copy route
+          </button>
           <button type="button" className={button} onClick={onFit}>
             Fit view
           </button>
@@ -758,7 +769,7 @@ export function Inspector({
           }}
         />
         <p className="text-[10px] leading-snug text-zinc-500">
-          Import takes level files or array files and replaces the route. Autosaves in this browser. Commit exported files to portal/src/features/notehead/levels/.
+          Import takes level files or array files and replaces the route. Autosaves in this browser. Copy JSON is the open level; Copy route is the whole route file, ready to paste over the existing one. Commit exported files to portal/src/features/notehead/levels/.
         </p>
         {notice && <p className="text-xs text-amber-300">{notice}</p>}
       </Section>

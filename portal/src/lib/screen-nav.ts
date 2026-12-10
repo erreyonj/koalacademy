@@ -83,7 +83,7 @@ export const TOOLKIT_LINKS: ScreenLink[] = [
     led: "red",
   },
   {
-    title: "Rhythm Randomizer",
+    title: "Rhythm Sandbox",
     href: "/tools/rhythm/",
     icon: Drum,
     match: "prefix",

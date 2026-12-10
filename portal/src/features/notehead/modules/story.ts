@@ -15,6 +15,8 @@ export type StoryEventId =
   | "tonation-first"
   | "stairs-interval-direction"
   | "zig-perspective-enter"
+  | "stairs-void-enter"
+  | "stairs-void-tip"
   | "8thTail1-enter";
 
 /** Optional one-shot SFX when a CM/GI line begins. */
@@ -127,6 +129,25 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       speaker: CAPTAIN,
       lines: [
         "Uh-oh... gravitational readings are completely out of whack. No telling what anomalies may occur here...",
+      ],
+    },
+  ],
+  "stairs-void-enter": [
+    {
+      kind: "cm",
+      speaker: CAPTAIN,
+      lines: [
+        "... ... What is that white space there?",
+        "Wait... that's why this planet has no Tonation. It's the void!! Better not run into it.",
+      ],
+    },
+  ],
+  "stairs-void-tip": [
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      lines: [
+        "Watch out for the Void. The planet's core is unstable and the Void is spilling out. It destroys your ship automatically.",
       ],
     },
   ],

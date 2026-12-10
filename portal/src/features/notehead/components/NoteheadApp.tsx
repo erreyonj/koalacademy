@@ -23,8 +23,11 @@ import {
   WARP_TIME_SCALE,
 } from "../modules/anachrometer";
 import {
+  playBandBreak,
   playBorealisCollect,
+  playHullBump,
   playHullHit,
+  playNoteTail,
   playPitch,
   playSoftLanding,
   resume,
@@ -160,8 +163,10 @@ import {
 } from "../modules/quests";
 import { getRoute } from "../routes/registry";
 import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../routes/events";
+import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
 import { arrive, matchDeparture, type Departure } from "../routes/runtime";
 import { IntervalHud } from "./IntervalHud";
+import { NoteTailSpec } from "./NoteTailSpec";
 import { HullCueMark } from "./ExitZone";
 import { RegionFade, useRegionFade } from "./RegionFade";
 import { StartScreen } from "./StartScreen";
@@ -178,6 +183,8 @@ const THEME_VOLUME = 0.6;
 const BREAK_FALL_TIME_SCALE = 0.22;
 /** Hull-breach shatter before GI / level restart. */
 const HULL_BREACH_MS = 880;
+/** Easy only: one scrape should not spend several hull points back to back. */
+const EASY_HULL_GRACE_MS = 700;
 /**
  * Dev chrome (level jump pills + under-stage helper text) — `next dev` only,
  * never in a production build. Set NEXT_PUBLIC_NOTEHEAD_LEVEL_SELECT=0 to
@@ -224,7 +231,7 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec";
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -272,6 +279,8 @@ export function NoteheadApp() {
   const crossedGoalRef = useRef(false);
   const brokeBandRef = useRef(false);
   const bandBreakRef = useRef<{ x: number; y: number } | null>(null);
+  /** Wall-clock end of the success aura. Flight keeps running while it plays. */
+  const celebrateUntilRef = useRef(0);
   const shotPowerRef = useRef(0);
   const regionFade = useRegionFade();
   const regionFadeRef = useRef(regionFade);
@@ -291,6 +300,8 @@ export function NoteheadApp() {
   const healedRef = useRef<string[]>([]);
   const memoryRef = useRef<RouteMemory>(emptyRouteMemory());
   const hpRef = useRef(maxHp("easy"));
+  /** Easy: wall-clock time before the next terrain hit can spend hull. */
+  const hullGraceUntilRef = useRef(0);
   const stingRef = useRef(0);
   const timeScaleRef = useRef(1);
   const accRef = useRef(0);
@@ -333,6 +344,10 @@ export function NoteheadApp() {
   const shell = useGameShell();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuOpenRef = useRef(false);
+  const [tailSpecOpen, setTailSpecOpen] = useState(false);
+  const tailSpecOpenRef = useRef(false);
+  const [tutorialNotice, setTutorialNotice] = useState(false);
+  const closeTailSpecRef = useRef(() => {});
   /** A track the player loaded from their device. Lasts until they leave. */
   const [track, setTrack] = useState<{ src: string; title: string } | null>(
     null,
@@ -382,7 +397,13 @@ export function NoteheadApp() {
 
   const openMenu = () => {
     // A pull in progress is not interrupted.
-    if (menuOpenRef.current || phaseRef.current === "pulling") return;
+    if (
+      menuOpenRef.current ||
+      tailSpecOpenRef.current ||
+      phaseRef.current === "pulling"
+    ) {
+      return;
+    }
     menuOpenRef.current = true;
     setMenuOpen(true);
     setClimb(null);
@@ -392,6 +413,22 @@ export function NoteheadApp() {
     menuOpenRef.current = false;
     setMenuOpen(false);
   };
+  const openTailSpec = () => {
+    if (tailSpecOpenRef.current) return;
+    tailSpecOpenRef.current = true;
+    cutsceneOpenRef.current = true;
+    setTailSpecOpen(true);
+  };
+  const openTailSpecRef = useRef(openTailSpec);
+  openTailSpecRef.current = openTailSpec;
+  const closeTailSpec = () => {
+    if (!tailSpecOpenRef.current) return;
+    tailSpecOpenRef.current = false;
+    cutsceneOpenRef.current = false;
+    setTailSpecOpen(false);
+    setTutorialNotice(true);
+  };
+  closeTailSpecRef.current = closeTailSpec;
   const toggleMenuRef = useRef(() => {});
   toggleMenuRef.current = () =>
     menuOpenRef.current ? closeMenu() : openMenu();
@@ -401,11 +438,18 @@ export function NoteheadApp() {
       if (event.key !== "Escape" || event.repeat) return;
       // Esc belongs to a dialog that is already open (Leave game?).
       if (document.querySelector("[role='alertdialog']")) return;
+      if (tailSpecOpenRef.current) return;
       toggleMenuRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!tutorialNotice) return;
+    const timer = window.setTimeout(() => setTutorialNotice(false), 4200);
+    return () => window.clearTimeout(timer);
+  }, [tutorialNotice]);
 
   const loadTrack = (file: File) => {
     if (file.type && !file.type.startsWith("audio/")) return;
@@ -428,6 +472,7 @@ export function NoteheadApp() {
     const cap = maxHp(id);
     hpRef.current = cap;
     setHp(cap);
+    hullGraceUntilRef.current = 0;
     tonationRef.current = emptyRouteTonation();
     healedRef.current = [];
     memoryRef.current = emptyRouteMemory();
@@ -680,6 +725,7 @@ export function NoteheadApp() {
       crossedGoalRef.current = false;
       brokeBandRef.current = false;
       bandBreakRef.current = null;
+      celebrateUntilRef.current = 0;
       lessonShotRef.current = false;
       shotPowerRef.current = 0;
       tRef.current = 0;
@@ -703,6 +749,10 @@ export function NoteheadApp() {
         pendingAfterDismissRef.current = null;
         pendingEnterRef.current = null;
         setActiveInterrupt(null);
+        if (tailSpecOpenRef.current) {
+          tailSpecOpenRef.current = false;
+          setTailSpecOpen(false);
+        }
         const skip =
           opts?.skipStory || memoryRef.current.storySeen.includes(id);
         if (!skip) {
@@ -763,7 +813,7 @@ export function NoteheadApp() {
       );
     };
 
-    /** The last Note-Tail is back: the tutorial route is done. */
+    /** No further level: hold, then rest. */
     const finishRoute = (hint: string) => {
       phaseRef.current = "sparkle";
       setPhase("sparkle");
@@ -776,7 +826,7 @@ export function NoteheadApp() {
     };
 
     /**
-     * The ship left through an exit. Forward exits celebrate, then carry the
+     * The ship left through an exit. Forward exits hold, then carry the
      * ship on; back exits drop it straight in; a same-level exit re-enters.
      */
     const takeDeparture = (departure: Departure): boolean => {
@@ -846,6 +896,7 @@ export function NoteheadApp() {
         setHull(applyRegionClearHeal(hpRef.current, difficultyRef.current));
       }
       setHint("Through the exit");
+      const departMs = events.departMs ?? 720;
       phaseRef.current = "sparkle";
       setPhase("sparkle");
       window.setTimeout(() => {
@@ -853,7 +904,7 @@ export function NoteheadApp() {
           enterBody: arrival.body,
           enterId: arrival.entrance,
         });
-      }, events.departMs ?? 720);
+      }, departMs);
       return true;
     };
 
@@ -1022,6 +1073,7 @@ export function NoteheadApp() {
         })(),
         clearance: clearanceBelow(renderBody, live),
         sting: stingRef.current,
+        celebrate: performance.now() < celebrateUntilRef.current,
       };
       view.frame(sample, regionById(regionId), gesture);
     };
@@ -1146,6 +1198,7 @@ export function NoteheadApp() {
                 x: bodyRef.current.x,
                 y: ledge.y,
               };
+              playBandBreak();
               if (crossedGoalRef.current) {
                 // Slo-mo fall while the band break plays, out through the floor gap.
                 timeScaleRef.current = BREAK_FALL_TIME_SCALE;
@@ -1191,7 +1244,7 @@ export function NoteheadApp() {
                 teachHullDamage(prev, next);
               }
             } else {
-              playSoftLanding();
+              playHullBump();
             }
           }
           return;
@@ -1213,6 +1266,9 @@ export function NoteheadApp() {
         isHardLanding(result.impactSpeed);
       const terrainHit = hardLand || solid.hit;
       const softMassBump = isSoftMassBump(solid.into);
+      const easyHullGrace =
+        difficultyRef.current === "easy" &&
+        performance.now() < hullGraceUntilRef.current;
       let hullDamaged = false;
       if (exitBarrierHit) {
         const prev = hpRef.current;
@@ -1228,12 +1284,15 @@ export function NoteheadApp() {
           }
           teachHullDamage(prev, next);
         }
-      } else if (terrainHit && hullEnabled(difficultyRef.current)) {
+      } else if (terrainHit && hullEnabled(difficultyRef.current) && !easyHullGrace) {
         const prev = hpRef.current;
         const next = applyLandingHit(prev, difficultyRef.current);
         stingRef.current = 1;
         if (next !== prev) {
           hullDamaged = true;
+          if (difficultyRef.current === "easy") {
+            hullGraceUntilRef.current = performance.now() + EASY_HULL_GRACE_MS;
+          }
           playHullHit();
         }
         setHull(next);
@@ -1242,20 +1301,23 @@ export function NoteheadApp() {
           return;
         }
         if (next !== prev) teachHullDamage(prev, next);
-      } else if (terrainHit) {
+      } else if (terrainHit && !easyHullGrace) {
         stingRef.current = 1;
       }
 
-      // Soft Frequency Band seats, gentle ledge landings, and non-damaging
-      // wall bumps — not the HP caution sting.
-      if (
+      // Frequency Band seats use the band landing. Rock, steps, and barriers
+      // that do not cost hull use the bump.
+      if (!hullDamaged && bandLand) {
+        playSoftLanding();
+      } else if (
         !hullDamaged &&
+        !easyHullGrace &&
         (Boolean(result.landedId) ||
           softMassBump ||
           solid.hit ||
           exitBarrierHit)
       ) {
-        playSoftLanding();
+        playHullBump();
       }
 
       if (!result.landedId) {
@@ -1501,7 +1563,7 @@ export function NoteheadApp() {
       const stepped = stepNoteTail(noteTailRef.current, bodyRef.current, dt);
       noteTailRef.current = stepped.tail;
       if (!stepped.collected) return;
-      playPitch("A4");
+      playNoteTail();
       if (!visitedRef.current.includes(TAIL_EIGHTH_ID)) {
         visitedRef.current = [...visitedRef.current, TAIL_EIGHTH_ID];
       }
@@ -1509,8 +1571,10 @@ export function NoteheadApp() {
       if (!repair.tails.includes("eighth")) {
         repairRef.current = { ...repair, tails: [...repair.tails, "eighth"] };
         setRepair(repairRef.current);
+        openTailSpecRef.current();
       }
-      finishRoute("Note-Tail recovered");
+      celebrateUntilRef.current = performance.now() + 900;
+      setHint("Note-Tail recovered");
     };
 
     let raf = 0;
@@ -1597,6 +1661,27 @@ export function NoteheadApp() {
         timeScaleRef.current = 1;
         stopAnachWarp();
         voidRescueRef.current = false;
+      }
+      // The first time the ship draws near the white void, the captain names it.
+      // The matching GI is kept for this level's info replay, not played here.
+      if (
+        placeRef.current === "stairs-zig" &&
+        !memoryRef.current.storySeen.includes(STAIRS_VOID_STORY)
+      ) {
+        const gap = voidHullGap(
+          bodyRef.current,
+          gameRoute.scenes.get(placeRef.current)?.ledges ?? [],
+        );
+        if (gap !== null && gap <= VOID_RESCUE_RANGE) {
+          memoryRef.current = markStorySeen(memoryRef.current, STAIRS_VOID_STORY);
+          openInterruptRef.current("stairs-void-enter");
+          rememberGi(placeRef.current, interruptsForEvent("stairs-void-tip"));
+          if (cutsceneOpenRef.current) {
+            paint();
+            raf = window.requestAnimationFrame(loop);
+            return;
+          }
+        }
       }
       // Easy: a void within range opens the Anachrometer on its own.
       // Leaving the range, before a pull, restores full-speed flight.
@@ -2103,6 +2188,16 @@ export function NoteheadApp() {
           </p>
         ) : null}
       </div>
+      {tailSpecOpen ? <NoteTailSpec onClose={closeTailSpec} /> : null}
+      {tutorialNotice ? (
+        <p
+          className="notehead-tutorial-notice"
+          data-testid="tutorial-complete"
+          role="status"
+        >
+          Tutorial complete. Feel free to explore.
+        </p>
+      ) : null}
       {menuOpen ? (
         <GameMenu
           settings={settings}

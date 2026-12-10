@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { GlassScreen } from "@/components/GlassScreen";
 import { LedText } from "@/components/LedText";
-import { RhythmRandomizer } from "@/components/notation/RhythmRandomizer";
+import { RhythmSandbox } from "@/components/notation/RhythmSandbox";
 
 export const metadata: Metadata = {
-  title: "Rhythm randomizer",
+  title: "Rhythm sandbox",
   description:
     "Pick a time signature and bar count, then generate a random 1–4 bar rhythm for drills and worksheets.",
 };
@@ -15,7 +15,7 @@ export default function RhythmToolPage() {
     <div className="notation-page">
       <GlassScreen>
           <LedText as="p" className="eyebrow" text="Skills · Rhythm" />
-          <LedText as="h1" className="page-title" text="Rhythm randomizer" />
+          <LedText as="h1" className="page-title" text="Rhythm sandbox" />
           <LedText
             as="p"
             className="page-lede"
@@ -25,7 +25,7 @@ export default function RhythmToolPage() {
 
       <div className="section">
         <div className="wrap">
-          <RhythmRandomizer />
+          <RhythmSandbox />
           <p>
             <Link className="back-link" href="/toolkit/">
               ← Toolkit

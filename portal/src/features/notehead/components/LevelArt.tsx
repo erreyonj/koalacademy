@@ -7,7 +7,7 @@ import { SceneFrame } from "./SceneFrame";
 import { Ship, type ShipLook } from "./Ship";
 import { ShipBreach } from "./ShipBreach";
 import { ShipDissolve } from "./ShipDissolve";
-import { Sparkles } from "./Sparkles";
+import { TonalAura } from "./TonalAura";
 import { Trajectory } from "./Trajectory";
 import { WarpBand } from "./WarpBand";
 import { regionData } from "../modules/regions";
@@ -192,8 +192,15 @@ export function LevelArt({
       {zones.map((zone, index) => (
         <ExitMark key={index} zone={zone} lit />
       ))}
-      {gesture.phase === "sparkle" && (
-        <Sparkles cx={ship.x} cy={ship.y} testId="level-sparkles" />
+      {gesture.celebrate && (
+        <TonalAura
+          cx={ship.x}
+          cy={ship.y}
+          rx={rx}
+          ry={ry}
+          regionId={regionId}
+          testId="level-aura"
+        />
       )}
       {gesture.phase === "dissolve" ? (
         <ShipDissolve

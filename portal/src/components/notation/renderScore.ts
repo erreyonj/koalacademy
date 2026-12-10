@@ -102,8 +102,9 @@ function toStaveNote(
     if (dots) Dot.buildAndAttach([rest], { all: true });
     return rest;
   }
+  const vexKey = event.notehead === "x" ? `${toVexKey(event.pitch)}/x` : toVexKey(event.pitch);
   const note = new StaveNote({
-    keys: [toVexKey(event.pitch)],
+    keys: [vexKey],
     duration: event.duration,
     dots,
     clef,
@@ -283,6 +284,19 @@ export async function renderScore(
           }
         }
         voice.draw(ctx, stave);
+        const handY = stave.getBottomLineY() + 42;
+        ctx.save();
+        ctx.setFont("Academico", 16, "bold");
+        ctx.setFillStyle("#111");
+        measureEvents.forEach((event, eventIndex) => {
+          if (event.kind !== "note" || !event.hand) return;
+          const note = tickables[eventIndex];
+          const label = event.hand;
+          const width = ctx.measureText(label).width;
+          const center = note.getAbsoluteX() + note.getGlyphWidth() / 2;
+          ctx.fillText(label, center - width / 2, handY);
+        });
+        ctx.restore();
         for (const beam of beams) {
           beam.setContext(ctx).drawWithStyle();
           const fill = beam.getStyle()?.fillStyle;
@@ -297,13 +311,18 @@ export async function renderScore(
 
         tickables.forEach((note, eventIndex) => {
           const box = note.getBoundingBox();
+          const source = measureEvents[eventIndex];
+          const bottom =
+            source?.kind === "note" && source.hand
+              ? Math.max(box.getY() + box.getH(), handY + 4)
+              : box.getY() + box.getH();
           events.push({
             measureIndex,
             eventIndex,
             x: box.getX(),
             y: box.getY(),
             w: Math.max(box.getW(), 12),
-            h: Math.max(box.getH(), 12),
+            h: Math.max(bottom - box.getY(), 12),
           });
         });
       }

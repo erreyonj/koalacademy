@@ -12,6 +12,7 @@ import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
 import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
+import { HULL_VIEW_R } from "../../notehead/modules/sim";
 import { VoidRibbon } from "../../notehead/components/VoidRibbon";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
@@ -25,6 +26,7 @@ import {
   exitSegmentView,
   fromView,
   outerRect,
+  shipGaugeRadii,
   toView,
   viewSizeOf,
   type ViewBox,
@@ -62,8 +64,12 @@ function pathOf(points: readonly Pt[], closed = false): string {
 const HINTS: Record<string, string> = {
   select:
     "Click to pick, drag to move, Delete removes, F flips a terrain line, Esc clears. Command-C copies a terrain shape, Command-V pastes it.",
-  terrain:
+  "terrain-points":
     "Click to add points. Click the first point or press Enter to finish. Backspace drops a point. Alt-click starts a new line over rock. Rock sits on the right of the line you draw.",
+  "terrain-pencil":
+    "Drag to draw rock. A loop drops its loose ends and closes. A stroke that meets an edge twice replaces the stretch between those points. Rock sits on the right. Short flicks are ignored.",
+  "terrain-erase":
+    "Drag to carve rock out with the brush. A press inside rock cuts a round hole. A press on an edge cuts a semicircular bite. The stroke is one undo step.",
   band: "Drag to draw a ledge. Drag a void up or down to stand it along an edge. Drag an end to resize (Shift tilts a horizontal band). Drag the body to move it. Kind 'void' is a boundary: touching it destroys the ship and retries the level.",
   "borealis-place":
     "Click to place the next gem. Drag to move. Shift-drag onto another gem to reorder. Press R to draw containers.",
@@ -98,6 +104,9 @@ export function EditorCanvas({
   const [zoomMode, setZoomMode] = useState(false);
   const zoomModeRef = useRef(false);
   zoomModeRef.current = zoomMode;
+  const [shipMode, setShipMode] = useState(false);
+  const shipModeRef = useRef(false);
+  shipModeRef.current = shipMode;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ dist: number; at: Pt; box: Box } | null>(null);
   const toolSeen = useRef(state.tool);
@@ -106,6 +115,7 @@ export function EditorCanvas({
     if (toolSeen.current === state.tool) return;
     toolSeen.current = state.tool;
     setZoomMode(false);
+    setShipMode(false);
   }, [state.tool]);
 
   useEffect(() => {
@@ -314,6 +324,11 @@ export function EditorCanvas({
   }
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
+    if (shipModeRef.current) {
+      e.preventDefault();
+      store.dispatch({ type: "hover", p: logical(e) });
+      return;
+    }
     if (navigatingTouch(e)) {
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       e.preventDefault();
@@ -338,6 +353,10 @@ export function EditorCanvas({
   }
 
   function onPointerMove(e: ReactPointerEvent<SVGSVGElement>) {
+    if (shipModeRef.current) {
+      store.dispatch({ type: "hover", p: logical(e) });
+      return;
+    }
     if (zoomModeRef.current && pointers.current.has(e.pointerId)) {
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinchRef.current && pointers.current.size >= 2) {
@@ -359,6 +378,7 @@ export function EditorCanvas({
   }
 
   function onPointerUp(e: ReactPointerEvent<SVGSVGElement>) {
+    if (shipModeRef.current) return;
     if (pointers.current.has(e.pointerId)) {
       pointers.current.delete(e.pointerId);
       if (pointers.current.size >= 2) beginPinch();
@@ -388,9 +408,10 @@ export function EditorCanvas({
     pointerUp(store, envFor(e), logical(e));
   }
 
-  const ghost = zoomMode
-    ? null
-    : TOOLS[state.tool].ghost?.(makeCtx(store, { tolerance: PICK_PX / scaleOf() }));
+  const ghost =
+    zoomMode || shipMode
+      ? null
+      : TOOLS[state.tool].ghost?.(makeCtx(store, { tolerance: PICK_PX / scaleOf() }));
   const view = level.view;
   const { layers, selection } = state;
   const hintKey =
@@ -398,7 +419,9 @@ export function EditorCanvas({
       ? `enter-exit-${state.options.enterExit.mode}`
       : state.tool === "borealis"
         ? `borealis-${state.options.borealis.mode === "draw" ? "draw" : "place"}`
-        : state.tool;
+        : state.tool === "terrain"
+          ? `terrain-${state.options.terrain?.mode ?? "points"}`
+          : state.tool;
   const clashing = useMemo(() => overlappingZoneKeys(level), [level]);
   const storyClashing = useMemo(() => overlappingStoryKeys(level), [level]);
   const zoneHandles =
@@ -417,8 +440,16 @@ export function EditorCanvas({
   }, [grid, size.w, size.h]);
 
   const dim = (id: keyof typeof layers) => (layers[id].locked ? 0.55 : 1);
-  const cursor = zoomMode || space ? (panning ? "grabbing" : "grab") : TOOLS[state.tool].cursor;
+  const cursor = shipMode
+    ? "none"
+    : zoomMode || space
+      ? panning
+        ? "grabbing"
+        : "grab"
+      : TOOLS[state.tool].cursor;
   const showHandles = state.tool === "terrain" || state.tool === "select";
+  const gauge = shipMode && hover ? shipGaugeRadii(level.view) : null;
+  const gaugeAt = gauge && hover ? toView(level.view, hover) : null;
 
   const selected = (kind: string, id: string) => selection?.kind === kind && selection.id === id;
 
@@ -785,7 +816,7 @@ export function EditorCanvas({
                   <circle
                     cx={at.x}
                     cy={at.y}
-                    r={3.4}
+                    r={HULL_VIEW_R}
                     fill="#0b111d"
                     stroke={on ? ACCENT : "#8fb4c4"}
                     strokeWidth={1}
@@ -806,30 +837,85 @@ export function EditorCanvas({
         {/* Draft + tool ghost */}
         {ghost}
 
+        {/* True-scale hull gauge: logical SHIP_R mapped to the view. */}
+        {gauge && gaugeAt && (
+          <g pointerEvents="none" data-testid="editor-ship-gauge">
+            <ellipse
+              cx={gaugeAt.x}
+              cy={gaugeAt.y}
+              rx={gauge.rx}
+              ry={gauge.ry}
+              fill="#0b111d"
+              stroke="#eaf2fb"
+              strokeWidth={0.9}
+              opacity={0.92}
+            />
+            <ellipse
+              cx={gaugeAt.x}
+              cy={gaugeAt.y}
+              rx={gauge.rx * 0.42}
+              ry={gauge.ry * 0.36}
+              fill="none"
+              stroke="#9fd4ff"
+              strokeWidth={0.5}
+              opacity={0.7}
+            />
+          </g>
+        )}
+
         {/* Playable frame outline on top so rock bleed never hides it. */}
         <rect x={0} y={0} width={size.w} height={size.h} fill="none" stroke="#5f7aa0" strokeWidth={0.5} pointerEvents="none" />
       </svg>
 
       <div className="pointer-events-none absolute left-2 top-2 max-w-[28rem] rounded bg-black/60 px-2 py-1 text-[11px] leading-snug text-zinc-200">
-        {zoomMode
-          ? "Pinch to zoom. Drag with one finger to pan. Tap Zoom again to use the tool."
-          : HINTS[hintKey]}
+        {shipMode
+          ? "Hull size at the pointer. Drag to check clearances. Tap Ship again to use the tool."
+          : zoomMode
+            ? "Pinch to zoom. Drag with one finger to pan. Tap Zoom again to use the tool."
+            : HINTS[hintKey]}
       </div>
-      <button
-        type="button"
-        data-testid="editor-zoom"
-        aria-pressed={zoomMode}
-        title="Turn on pinch zoom. The current tool ignores touches until you turn this off."
-        className={clsx(
-          "absolute bottom-2 right-2 z-20 rounded border px-2.5 py-1.5 text-xs shadow",
-          zoomMode
-            ? "border-sky-400 bg-sky-500/30 text-sky-100"
-            : "border-zinc-600 bg-zinc-900/90 text-zinc-100",
-        )}
-        onClick={() => setZoomMode((on) => !on)}
-      >
-        Zoom
-      </button>
+      <div className="absolute bottom-2 right-2 z-20 flex gap-1">
+        <button
+          type="button"
+          data-testid="editor-ship"
+          aria-pressed={shipMode}
+          title="Show the ship's collision size under the pointer. The current tool ignores touches until you turn this off."
+          className={clsx(
+            "rounded border px-2.5 py-1.5 text-xs shadow",
+            shipMode
+              ? "border-sky-400 bg-sky-500/30 text-sky-100"
+              : "border-zinc-600 bg-zinc-900/90 text-zinc-100",
+          )}
+          onClick={() => {
+            setShipMode((on) => {
+              if (!on) setZoomMode(false);
+              return !on;
+            });
+          }}
+        >
+          Ship
+        </button>
+        <button
+          type="button"
+          data-testid="editor-zoom"
+          aria-pressed={zoomMode}
+          title="Turn on pinch zoom. The current tool ignores touches until you turn this off."
+          className={clsx(
+            "rounded border px-2.5 py-1.5 text-xs shadow",
+            zoomMode
+              ? "border-sky-400 bg-sky-500/30 text-sky-100"
+              : "border-zinc-600 bg-zinc-900/90 text-zinc-100",
+          )}
+          onClick={() => {
+            setZoomMode((on) => {
+              if (!on) setShipMode(false);
+              return !on;
+            });
+          }}
+        >
+          Zoom
+        </button>
+      </div>
       <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 font-mono text-[11px] text-zinc-300">
         {hover
           ? `x ${Math.round(hover.x)}  y ${Math.round(hover.y)}`

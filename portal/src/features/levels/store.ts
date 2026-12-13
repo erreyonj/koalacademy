@@ -35,6 +35,7 @@ import type {
   PitchName,
   Pt,
   Selection,
+  TerrainShape,
 } from "./types";
 
 export type ToolId = "select" | "terrain" | "band" | "borealis" | "zones" | "enter-exit";
@@ -53,6 +54,8 @@ export interface TerrainDraft {
 export type Gesture =
   | { kind: "terrain-vertex"; id: string; index: number }
   | { kind: "terrain-move"; id: string; grab: Pt; origin: Pt[] }
+  | { kind: "terrain-pencil"; points: Pt[] }
+  | { kind: "terrain-erase"; samples: Pt[]; origin: TerrainShape[] }
   | { kind: "band-create"; id: string; anchor: Pt }
   | { kind: "band-end"; id: string; end: 0 | 1; slope: boolean; origin: BandSpot }
   | { kind: "band-move"; id: string; grab: Pt; origin: BandSpot }
@@ -66,6 +69,8 @@ export type Gesture =
   | { kind: "exit-create"; id: string; facing: ExitFacing; anchor: number }
   | { kind: "exit-move"; id: string; grab: number; origin: ExitOpening };
 
+export type TerrainMode = "points" | "pencil" | "erase";
+
 export interface EditorOptions {
   /** Grid in view units. 0 is off. */
   grid: number;
@@ -73,6 +78,8 @@ export interface EditorOptions {
   /** Pitch the next placed Borealis gets, and whether the tool places gems or draws containers. */
   borealis: { pitch: PitchName; mode: "place" | "draw" };
   enterExit: { mode: "enter" | "exit" };
+  /** How the Terrain tool draws: click vertices, freehand stroke, or erase. */
+  terrain: { mode: TerrainMode };
 }
 
 export function defaultOptions(): EditorOptions {
@@ -81,6 +88,7 @@ export function defaultOptions(): EditorOptions {
     band: { kind: "band" },
     borealis: { pitch: DEFAULT_BOREALIS_PITCH, mode: "place" },
     enterExit: { mode: "enter" },
+    terrain: { mode: "points" },
   };
 }
 

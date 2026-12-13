@@ -46,6 +46,7 @@ import {
   type WorldSize,
 } from "../../notehead/modules/sim";
 import type { BandSpot, ExitFacing, ExitOpening, LevelFile, Pt } from "../types";
+import { applyPencilStroke, eraseTerrainShapes, farEnough } from "./terrain-stroke";
 import type { ToolCtx } from "./types";
 
 /** Smallest band or exit span, in view units. */
@@ -392,6 +393,28 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
       live(ctx, patchTerrain(level, g.id, { points: movedPoints(ctx, g.origin, g.grab, p) }));
       return;
     }
+    case "terrain-pencil": {
+      const at = ctx.snap(p);
+      const last = g.points[g.points.length - 1];
+      if (last && !farEnough(view, last, at)) return;
+      ctx.dispatch({
+        type: "gesture",
+        gesture: { kind: "terrain-pencil", points: [...g.points, at] },
+      });
+      return;
+    }
+    case "terrain-erase": {
+      const at = ctx.snap(p);
+      const last = g.samples[g.samples.length - 1];
+      if (last && !farEnough(view, last, at)) return;
+      const samples = [...g.samples, at];
+      live(ctx, { ...level, terrain: eraseTerrainShapes(view, g.origin, samples) });
+      ctx.dispatch({
+        type: "gesture",
+        gesture: { kind: "terrain-erase", samples, origin: g.origin },
+      });
+      return;
+    }
     case "band-create": {
       const band = bandById(level, g.id);
       if (!band) return;
@@ -618,6 +641,33 @@ function verticalVoid(band: BandSpot, x: number, y0: number, y1: number): BandSp
 export function finishDrag(ctx: ToolCtx, p: Pt): void {
   const g = ctx.state.gesture;
   if (!g) return;
+  if (g.kind === "terrain-pencil") {
+    const at = ctx.snap(p);
+    const last = g.points[g.points.length - 1];
+    const points =
+      last && farEnough(ctx.level.view, last, at) ? [...g.points, at] : [...g.points];
+    const applied =
+      points.length >= 2 ? applyPencilStroke(ctx.level.view, ctx.level.terrain, points) : null;
+    if (applied) {
+      ctx.dispatch({ type: "edit", level: { ...ctx.level, terrain: applied.terrain } });
+      ctx.dispatch({ type: "select", selection: { kind: "terrain", id: applied.selectId } });
+    }
+    ctx.dispatch({ type: "gesture", gesture: null });
+    return;
+  }
+  if (g.kind === "terrain-erase") {
+    const at = ctx.snap(p);
+    const last = g.samples[g.samples.length - 1];
+    const samples =
+      last && farEnough(ctx.level.view, last, at) ? [...g.samples, at] : g.samples;
+    live(ctx, {
+      ...ctx.level,
+      terrain: eraseTerrainShapes(ctx.level.view, g.origin, samples),
+    });
+    ctx.dispatch({ type: "endEdit" });
+    ctx.dispatch({ type: "gesture", gesture: null });
+    return;
+  }
   if (g.kind === "borealis-move" && g.reorder) {
     const target = findBorealis(ctx.level, p, ctx.tolerance, g.id);
     if (target && target.kind === "borealis") {

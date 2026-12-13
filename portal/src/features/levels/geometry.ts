@@ -9,6 +9,9 @@
 import {
   LANDSCAPE_REGION,
   LAUNCH_REGION,
+  SHIP_R,
+  WIDE_HULL_H,
+  WIDE_HULL_W,
   WIDE_REGION,
   worldOfView,
   fromSvgPoint,
@@ -59,6 +62,17 @@ export function scaleOf(view: LevelView): { sx: number; sy: number } {
   const size = viewSizeOf(view);
   const world = worldOfView(view);
   return { sx: world.w / size.w, sy: world.h / size.h };
+}
+
+/**
+ * View-space radii of the drawn hull. The collision shape is a logical circle
+ * of `SHIP_R`. Landscape maps that circle to an ellipse. Wide draws a pill
+ * {@link WIDE_HULL_W} across and {@link WIDE_HULL_H} tall.
+ */
+export function shipGaugeRadii(view: LevelView): { rx: number; ry: number } {
+  if (view === "wide") return { rx: WIDE_HULL_W / 2, ry: WIDE_HULL_H / 2 };
+  const { sx, sy } = scaleOf(view);
+  return { rx: SHIP_R / sx, ry: SHIP_R / sy };
 }
 
 export interface Rect {

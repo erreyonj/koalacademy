@@ -592,6 +592,41 @@ export function Inspector({
         <RouteConfig store={store} state={state} />
       </Section>
 
+      {state.tool === "terrain" && (
+        <Section title="Terrain tool options">
+          <div className="flex gap-1">
+            {(
+              [
+                ["points", "Points"],
+                ["pencil", "Pencil"],
+                ["erase", "Erase"],
+              ] as const
+            ).map(([mode, text]) => (
+              <button
+                key={mode}
+                type="button"
+                data-testid={`terrain-mode-${mode}`}
+                aria-pressed={(options.terrain?.mode ?? "points") === mode}
+                className={clsx(
+                  button,
+                  (options.terrain?.mode ?? "points") === mode && "border-sky-400 bg-sky-500/20",
+                )}
+                onClick={() => {
+                  if (state.draft && state.draft.kind !== "container" && state.draft.kind !== "zone") {
+                    store.dispatch({ type: "draft", draft: null });
+                  }
+                  setOptions({ ...options, terrain: { mode } });
+                }}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] leading-snug text-zinc-500">
+            Points click vertices. Pencil draws rock: a loop closes without its loose ends, and a stroke that crosses an edge replaces the stretch between the crossings. Erase cuts the brush out of the rock: a circle inside, a semicircle on an edge.
+          </p>
+        </Section>
+      )}
       {state.tool === "band" && (
         <Section title="Band tool options">
           <Row label="Kind">

@@ -27,12 +27,12 @@ export interface Borealis {
   homeX: number;
 }
 
-/** Logical range where an active Borealis drifts toward the ship. */
-export const MAGNET_RANGE = SHIP_R * 3;
+/** Logical range where an active Borealis drifts toward the ship. Twelve percent past three hull radii. */
+export const MAGNET_RANGE = SHIP_R * 3 * 1.12;
 /** Gather distance. */
 export const COLLECT_RADIUS = SHIP_R * 1.3;
-/** How fast Borealis closes on the ship once magnetized (logical / s). */
-export const MAGNET_SPEED = 720;
+/** How fast Borealis closes on the ship once magnetized (logical / s). Twelve percent past 720. */
+export const MAGNET_SPEED = 720 * 1.12;
 
 /** A level's authored Borealis spot as a live, uncollected orb. */
 export function borealisFromSpot(spot: {

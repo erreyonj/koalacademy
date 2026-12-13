@@ -28,7 +28,7 @@ import {
 import { resolveMasses, resolveMassesAgainst } from "../../notehead/modules/collide";
 import { massesFor } from "../../notehead/modules/terrain";
 import { getRoute } from "../../notehead/routes/registry";
-import { fromSvgPoint, type Body, type RegionId } from "../../notehead/modules/sim";
+import { fromSvgPoint, motionOf, WIDE_REMAP, worldOfView, type Body, type RegionId } from "../../notehead/modules/sim";
 import { createEditorStore } from "../store";
 import { handleKey } from "../tools";
 import type { LevelFile } from "../types";
@@ -160,6 +160,7 @@ describe("playBlocker / buildScene", () => {
 
 describe("a wide world", () => {
   function wide(): LevelFile {
+    const edge = worldOfView("wide").w;
     let lv = createLevel("wide-play", "wide");
     lv = addTerrain(lv, {
       id: "floor",
@@ -167,12 +168,12 @@ describe("a wide world", () => {
       tickSeed: hashSeed("floor"),
       points: [
         { x: 0, y: 150 },
-        { x: 1800, y: 150 },
+        { x: edge, y: 150 },
       ],
     });
     lv = addBand(lv, { id: "band-1", x0: 1500, x1: 1700, y: 600, kind: "band" });
     lv = setEnter(lv, { x: 1600, y: 1100, vx: 0, vy: 0 });
-    return addExit(lv, { id: "exit-1", facing: "right", x0: 1800, x1: 1800, y0: 600, y1: 1200 });
+    return addExit(lv, { id: "exit-1", facing: "right", x0: edge, x1: edge, y0: 600, y1: 1200 });
   }
 
   it("plays past the plain frame without going out of bounds", () => {
@@ -190,7 +191,13 @@ describe("a wide world", () => {
     const state = createState(scene);
     const out = advance(scene, {
       ...state,
-      body: { x: 1800 + 200, y: 800, vx: 300, vy: 0, restingOn: null },
+      body: {
+        x: worldOfView("wide").w + 120 * WIDE_REMAP.x + 50,
+        y: 800,
+        vx: 0,
+        vy: 0,
+        restingOn: null,
+      },
     });
     expect(out.cleared || out.notice !== null).toBe(true);
   });
@@ -364,7 +371,7 @@ describe("resolveMassesAgainst", () => {
       for (let x = 0; x <= 900; x += 60) {
         for (let y = 0; y <= 1600; y += 80) {
           const body: Body = { x, y, vx: 120, vy: -400, restingOn: null };
-          expect(resolveMassesAgainst(body, masses)).toEqual(resolveMasses(body, id));
+          expect(resolveMassesAgainst(body, masses, motionOf(id))).toEqual(resolveMasses(body, id));
           checked++;
         }
       }

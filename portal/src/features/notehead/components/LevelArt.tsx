@@ -12,6 +12,7 @@ import { Trajectory } from "./Trajectory";
 import { WarpBand } from "./WarpBand";
 import { regionData } from "../modules/regions";
 import {
+  hullRadii,
   ledgeEnds,
   ledgesFor,
   toSvg,
@@ -40,10 +41,8 @@ export function LevelArt({
   look: ShipLook;
   warp: Ledge | null;
 }) {
-  // Same drawn size in both orientations: the landscape view is sized so a
-  // view unit is the same pixels as in portrait.
-  const rx = 8;
-  const ry = 6;
+  // Portrait and landscape keep the notehead art. Wide draws an 11.5 by 9 pill.
+  const { rx, ry } = hullRadii(regionId);
   const ledges = ledgesFor(regionId);
   const zones = regionData(regionId)?.exitZones ?? [];
   const pulling = gesture.phase === "pulling";

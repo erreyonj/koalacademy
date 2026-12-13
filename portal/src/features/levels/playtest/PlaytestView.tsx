@@ -36,6 +36,7 @@ import {
 } from "../../notehead/modules/camera";
 import {
   FIXED_DT,
+  hullRadii,
   isDockableBand,
   isSlopedStep,
   ledgeById,
@@ -705,6 +706,7 @@ export function PlaytestView({
     h: outer.y1 - outer.y0 + pad * 2,
   };
   const ship = toSvg(state.body.x, state.body.y, scene.regionId);
+  const hull = hullRadii(scene.regionId);
   const chartHome = state.warp ? WARP_BAND_ID : null;
   let chart: ReturnType<typeof chartShot> | null = null;
   if (pull && (state.body.restingOn || state.warp)) {
@@ -900,8 +902,8 @@ export function PlaytestView({
             <WarpBand
               cx={ship.x}
               cy={ship.y}
-              rx={8}
-              ry={6}
+              rx={hull.rx}
+              ry={hull.ry}
               regionId={scene.regionId}
               glow={lookFor(state, frame?.whole ?? 0).glow}
               testId="play-warp-band"
@@ -945,8 +947,8 @@ export function PlaytestView({
             <ShipDissolve
               cx={ship.x}
               cy={ship.y}
-              rx={8}
-              ry={6}
+              rx={hull.rx}
+              ry={hull.ry}
               regionId={scene.regionId}
               testId="playtest-ship-dissolve"
             />
@@ -954,8 +956,8 @@ export function PlaytestView({
             <Ship
               cx={ship.x}
               cy={ship.y}
-              rx={8}
-              ry={6}
+              rx={hull.rx}
+              ry={hull.ry}
               look={lookFor(state, frame?.whole ?? 0)}
               testId="playtest-ship"
               regionId={scene.regionId}

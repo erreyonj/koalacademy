@@ -16,7 +16,9 @@ import {
   MASS_HIT_SPEED,
   SHIP_R,
   TRACTION_MIN_NY,
+  motionOf,
   worldFor,
+  type MotionScale,
   fromSvgPoint,
   isSlopedStep,
   launchVelocity,
@@ -168,6 +170,7 @@ function logicalMasses(regionId: RegionId): readonly LogicalMass[] {
 function resolveOne(
   body: Body,
   prep: PreparedMass,
+  motion: MotionScale,
 ): { body: Body; hit: boolean; into: number; resolved: boolean } {
   const cx = body.x;
   const cy = body.y;
@@ -246,10 +249,14 @@ function resolveOne(
     }
   }
   // Clear resting if the rock shoved us; impact HP only on hard contact speed.
+  // `into` is reported in portrait-logical units so MASS_HIT_SPEED still applies
+  // after a wide level's velocities have been stretched.
+  const weight = Math.hypot(bestNx * motion.x, bestNy * motion.y) || 1;
+  const intoPortrait = into / weight;
   return {
     body: { x, y, vx, vy, restingOn: null },
-    hit: into >= MASS_HIT_SPEED,
-    into,
+    hit: intoPortrait >= MASS_HIT_SPEED,
+    into: intoPortrait,
     resolved: true,
   };
 }
@@ -263,7 +270,7 @@ export function resolveMasses(
   body: Body,
   regionId: RegionId,
 ): { body: Body; hit: boolean; massId: string | null; into: number } {
-  return resolvePreparedMasses(body, preparedList(logicalMasses(regionId)));
+  return resolvePreparedMasses(body, preparedList(logicalMasses(regionId)), motionOf(regionId));
 }
 
 /**
@@ -274,13 +281,15 @@ export function resolveMasses(
 export function resolveMassesAgainst(
   body: Body,
   masses: readonly LogicalMass[],
+  motion: MotionScale = { x: 1, y: 1 },
 ): { body: Body; hit: boolean; massId: string | null; into: number } {
-  return resolvePreparedMasses(body, preparedList(masses));
+  return resolvePreparedMasses(body, preparedList(masses), motion);
 }
 
 function resolvePreparedMasses(
   body: Body,
   prepared: readonly PreparedMass[],
+  motion: MotionScale,
 ): { body: Body; hit: boolean; massId: string | null; into: number } {
   let current = body;
   let hit = false;
@@ -291,7 +300,7 @@ function resolvePreparedMasses(
     let moved = false;
     for (let i = 0; i < prepared.length; i++) {
       const mass = prepared[i]!;
-      const result = resolveOne(current, mass);
+      const result = resolveOne(current, mass, motion);
       if (!result.resolved) continue;
       current = result.body;
       moved = true;
@@ -322,7 +331,7 @@ export function stepSolid(
   gravity = GRAVITY,
   policy: StepPolicy = { breakSpeed: BREAK_SPEED, catchBands: false },
 ): { body: Body; landedId: string | null; massHit: boolean } {
-  const result = step(body, ledges, dt, gravity, policy);
+  const result = step(body, ledges, dt, gravity, policy, motionOf(regionId));
   const seat = ledgeById(ledges, result.body.restingOn);
   if (result.body.restingOn && !isSlopedStep(seat)) {
     return { body: result.body, landedId: result.landedId, massHit: false };
@@ -349,7 +358,7 @@ export function previewSubstepSolid(
   policy: StepPolicy = { breakSpeed: BREAK_SPEED, catchBands: false },
 ): Body {
   if (dt <= 1e-6) return body;
-  const result = step(body, ledges, Math.min(dt, FIXED_DT), GRAVITY, policy);
+  const result = step(body, ledges, Math.min(dt, FIXED_DT), GRAVITY, policy, motionOf(regionId));
   let next = result.body;
   const seat = ledgeById(ledges, next.restingOn);
   if (!next.restingOn || isSlopedStep(seat)) {
@@ -381,6 +390,7 @@ export function chartShotSolid(
   const prepared = preparedList(logicalMasses(regionId));
   const hasOpenings = Boolean(openings && openings.length > 0);
   const world = worldFor(regionId);
+  const motion = motionOf(regionId);
   const policy: StepPolicy = { breakSpeed: BREAK_SPEED, catchBands: true };
   const points = [{ x: body.x, y: body.y }];
   let apex: { x: number; y: number } | null = { x: current.x, y: current.y };
@@ -392,11 +402,11 @@ export function chartShotSolid(
   for (let frame = 0; frame < CHART_SOLID_FRAMES && !landedOn; frame++) {
     const prevX = current.x;
     const prevY = current.y;
-    const result = step(current, ledges, FIXED_DT, GRAVITY, policy);
+    const result = step(current, ledges, FIXED_DT, GRAVITY, policy, motion);
     let next = result.body;
     const seat = ledgeById(ledges, next.restingOn);
     if (!next.restingOn || isSlopedStep(seat)) {
-      next = resolvePreparedMasses(next, prepared).body;
+      next = resolvePreparedMasses(next, prepared, motion).body;
       if (hasOpenings && openings) {
         next = containAgainstOpenings(next, openings, world).body;
       }
@@ -409,7 +419,7 @@ export function chartShotSolid(
       apex = { x: current.x, y: current.y };
       apexLength = length;
     }
-    if (chartFaded(current.vy, length, apexLength)) {
+    if (chartFaded(current.vy, length, apexLength, motion.y)) {
       points.push({ x: current.x, y: current.y });
       break;
     }

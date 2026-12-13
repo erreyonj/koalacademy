@@ -28,6 +28,7 @@ import {
   toView,
   viewSizeOf,
 } from "../geometry";
+import { WIDE_LOGICAL, worldOfView } from "../../notehead/modules/sim";
 import type { LevelFile } from "../types";
 
 function sample(): LevelFile {
@@ -267,10 +268,13 @@ describe("geometry", () => {
     }
   });
 
-  it("gives a wide level twice the logical extent with the same scale per view unit", () => {
-    expect(scaleOf("wide")).toEqual(scaleOf("landscape"));
+  it("gives a wide level one scale on both axes and a view past the landscape frame", () => {
+    const { sx, sy } = scaleOf("wide");
+    expect(sx).toBeCloseTo(sy, 8);
+    expect(sx).toBeCloseTo(WIDE_LOGICAL, 8);
     expect(viewSizeOf("wide")).toEqual({ w: 1108, h: 616 });
-    const far = toView("wide", { x: 1700, y: 3100 });
+    const world = worldOfView("wide");
+    const far = toView("wide", { x: world.w * 0.6, y: world.h * 0.6 });
     expect(far.x).toBeGreaterThan(viewSizeOf("landscape").w);
     expect(far.x).toBeLessThan(viewSizeOf("wide").w);
   });

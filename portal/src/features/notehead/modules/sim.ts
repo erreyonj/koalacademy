@@ -27,12 +27,11 @@ export const PORTRAIT_VIEW: SvgViewSize = { w: 200, h: 360 };
  */
 export const LANDSCAPE_VIEW: SvgViewSize = { w: 554, h: 308 };
 /**
- * A wide level is a landscape world {@link WIDE_SCALE} times the frame in each
- * direction (four times the area). The on-screen camera is still the landscape
- * frame: a viewfinder that follows the ship across the world. View units stay
- * the same pixels and the same logical distance, so the ship, bands, gems and
- * every physics constant read exactly as in a plain landscape level. Only the
- * world is bigger.
+ * A wide level is {@link WIDE_SCALE} times the landscape frame in each
+ * direction (four times the area). The on-screen camera is still one landscape
+ * frame. The logical world is isotropic and larger than that frame, sized so
+ * the collision hull is a circle the size of the enter marker
+ * ({@link HULL_VIEW_R}). Portrait and landscape keep their own scales.
  */
 export const WIDE_SCALE = 2;
 export const WIDE_VIEW: SvgViewSize = {
@@ -67,7 +66,7 @@ const SVG_H = PORTRAIT_VIEW.h;
 const SX = WORLD_W / SVG_W;
 const SY = WORLD_H / SVG_H;
 
-/** Logical points per view unit for a region. A wide world keeps the landscape ratio. */
+/** Logical points per view unit for a region. Wide uses one scale on both axes. */
 function scalesFor(regionId: RegionId): { sx: number; sy: number } {
   const view = svgViewFor(regionId);
   const world = worldFor(regionId);
@@ -75,6 +74,16 @@ function scalesFor(regionId: RegionId): { sx: number; sy: number } {
 }
 
 export const SHIP_R = 7 * SY;
+/**
+ * Enter-marker radius in view units. The wide collision hull is this circle.
+ * The drawn ship is the pill {@link WIDE_HULL_W} by {@link WIDE_HULL_H}.
+ */
+export const HULL_VIEW_R = 3.4;
+/** Drawn wide pill, in view units. */
+export const WIDE_HULL_W = 11.5;
+export const WIDE_HULL_H = 9;
+/** Logical points per view unit on a wide level. The same number on x and y. */
+export const WIDE_LOGICAL = SHIP_R / HULL_VIEW_R;
 export const GRAVITY = 700 * SY;
 /**
  * The aim guide always reaches the apex, then keeps going this far (path
@@ -89,8 +98,10 @@ export function chartFaded(
   vy: number,
   length: number,
   apexLength: number,
+  /** Wide stretches logical length; pass {@link WIDE_REMAP}.y so the fade stays the same on screen. */
+  lengthScale = 1,
 ): boolean {
-  return vy <= 0 && length - apexLength >= CHART_FADE_LENGTH;
+  return vy <= 0 && length - apexLength >= CHART_FADE_LENGTH * lengthScale;
 }
 const LAND_EPS = 0.75 * SY;
 /**
@@ -194,7 +205,7 @@ export function svgViewFor(regionId: RegionId): SvgViewSize {
   return isLandscapeRegion(regionId) ? LANDSCAPE_VIEW : PORTRAIT_VIEW;
 }
 
-/** The logical extent of a region: 900 x 1600, or twice that for a wide level. */
+/** The logical extent of a region. Wide is the view times {@link WIDE_LOGICAL}. */
 export interface WorldSize {
   w: number;
   h: number;
@@ -202,7 +213,43 @@ export interface WorldSize {
 
 export const FRAME_WORLD: WorldSize = { w: WORLD_W, h: WORLD_H };
 
-const WIDE_WORLD: WorldSize = { w: WORLD_W * WIDE_SCALE, h: WORLD_H * WIDE_SCALE };
+const WIDE_WORLD: WorldSize = {
+  w: WIDE_VIEW.w * WIDE_LOGICAL,
+  h: WIDE_VIEW.h * WIDE_LOGICAL,
+};
+
+/**
+ * The wide world used to share landscape's unequal scales. Multiply stored
+ * logical x by `x` and y by `y` to land on the same view point in the
+ * isotropic world. Velocities use the same factors, so on-screen speed holds.
+ */
+const OLD_WIDE_SX = (WORLD_W * WIDE_SCALE) / WIDE_VIEW.w;
+const OLD_WIDE_SY = (WORLD_H * WIDE_SCALE) / WIDE_VIEW.h;
+export const WIDE_REMAP = {
+  x: WIDE_LOGICAL / OLD_WIDE_SX,
+  y: WIDE_LOGICAL / OLD_WIDE_SY,
+};
+
+export interface MotionScale {
+  x: number;
+  y: number;
+}
+
+const UNIT_MOTION: MotionScale = { x: 1, y: 1 };
+
+/** Portrait and landscape stay at 1. Wide stretches motion so the picture moves as before. */
+export function motionOf(regionId: RegionId): MotionScale {
+  return isWideRegion(regionId) ? WIDE_REMAP : UNIT_MOTION;
+}
+
+/**
+ * Drawn hull. Portrait and landscape keep the notehead art. Wide is a pill
+ * {@link WIDE_HULL_W} across and {@link WIDE_HULL_H} tall.
+ */
+export function hullRadii(regionId: RegionId): { rx: number; ry: number } {
+  if (!isWideRegion(regionId)) return { rx: 8, ry: 6 };
+  return { rx: WIDE_HULL_W / 2, ry: WIDE_HULL_H / 2 };
+}
 
 /** The world of a level view kind, for code that holds a scene rather than a region id. */
 export function worldOfView(view: "portrait" | "landscape" | "wide"): WorldSize {
@@ -513,12 +560,17 @@ export function aimFromPull(
   inset = 0,
   mode: AimMode = regionId === "launch" ? "vertical" : "free",
 ): Aim {
+  // Pull arrives in the region's logical space. Wide's space is stretched, so
+  // measure the drag in the old units before turning it into power and angle.
+  const motion = motionOf(regionId);
+  const px = pullX / motion.x;
+  const py = pullY / motion.y;
   if (mode === "vertical") {
-    const down = Math.max(0, -pullY);
+    const down = Math.max(0, -py);
     return { power: Math.min(1, down / PULL_REACH), angle: 0 };
   }
-  const power = Math.min(1, Math.hypot(pullX, pullY) / PULL_REACH);
-  const angle = Math.atan2(-pullX, -pullY);
+  const power = Math.min(1, Math.hypot(px, py) / PULL_REACH);
+  const angle = Math.atan2(-px, -py);
   return clampAim({ power, angle }, regionId, restingId, inset, mode);
 }
 
@@ -530,16 +582,17 @@ export function launchVelocity(
   mode: AimMode = regionId === "launch" ? "vertical" : "free",
 ): { vx: number; vy: number } {
   const clamped = clampAim(aim, regionId, restingId, inset, mode);
+  const motion = motionOf(regionId);
   if (mode === "vertical") {
     return {
       vx: 0,
-      vy: Math.sqrt(2 * GRAVITY * LAUNCH_RISE_MAX) * clamped.power,
+      vy: Math.sqrt(2 * GRAVITY * LAUNCH_RISE_MAX) * clamped.power * motion.y,
     };
   }
   const speed = AIM_SPEED * clamped.power;
   return {
-    vx: Math.sin(clamped.angle) * speed,
-    vy: Math.cos(clamped.angle) * speed,
+    vx: Math.sin(clamped.angle) * speed * motion.x,
+    vy: Math.cos(clamped.angle) * speed * motion.y,
   };
 }
 
@@ -621,11 +674,14 @@ function slideOnStep(
   body: Body,
   ledge: Ledge,
   dt: number,
+  motion: MotionScale,
 ): { body: Body; landedId: string | null; impactSpeed: number } {
   const frame = Math.min(dt, FIXED_DT);
-  const vx = Math.min(body.vx, 0) - SLIDE_ACCEL * frame;
+  const slideAccel = SLIDE_ACCEL * motion.x;
+  const slideSpeed = SLIDE_SPEED * motion.x;
+  const vx = Math.min(body.vx, 0) - slideAccel * frame;
   const nextX = body.x + vx * frame;
-  if (nextX < ledge.x0 - 1 || nextX > ledge.x1 + 1) {
+  if (nextX < ledge.x0 - motion.x || nextX > ledge.x1 + motion.x) {
     const lipX = Math.max(ledge.x0, Math.min(ledge.x1, nextX));
     const surface = ledgeYAt(ledge, lipX);
     // Leave grounded: keep slide speed, fall under gravity — no upward hop.
@@ -633,7 +689,7 @@ function slideOnStep(
       body: {
         x: nextX,
         y: surface + SHIP_R,
-        vx: Math.min(vx, -SLIDE_SPEED),
+        vx: Math.min(vx, -slideSpeed),
         vy: 0,
         restingOn: null,
       },
@@ -665,13 +721,20 @@ export function step(
   dt: number,
   gravity = GRAVITY,
   policy: StepPolicy = DEFAULT_STEP_POLICY,
+  motion: MotionScale = UNIT_MOTION,
 ): { body: Body; landedId: string | null; impactSpeed: number } {
   if (dt <= 0) return { body, landedId: null, impactSpeed: 0 };
+
+  const scaled: StepPolicy =
+    motion.y === 1 ? policy : { ...policy, breakSpeed: policy.breakSpeed * motion.y };
+  const gy = gravity * motion.y;
+  const landEps = LAND_EPS * motion.y;
+  const slideSpeed = SLIDE_SPEED * motion.x;
 
   if (body.restingOn) {
     const seat = ledgeById(ledges, body.restingOn);
     if (!seat) return { body, landedId: null, impactSpeed: 0 };
-    if (isSlopedStep(seat)) return slideOnStep(body, seat, dt);
+    if (isSlopedStep(seat)) return slideOnStep(body, seat, dt, motion);
     if (isDockableBand(seat)) {
       return {
         body: dockOnBand(body, seat, dt),
@@ -683,7 +746,7 @@ export function step(
   }
 
   const frame = Math.min(dt, FIXED_DT);
-  const vy = body.vy - gravity * frame;
+  const vy = body.vy - gy * frame;
   const nextX = body.x + body.vx * frame;
   const nextY = body.y + vy * frame;
   const fallSpeed = Math.max(0, -vy);
@@ -693,11 +756,11 @@ export function step(
     const nextBottom = nextY - SHIP_R;
     let hit: Ledge | null = null;
     for (const ledge of ledges) {
-      if (!mayCatch(ledge, fallSpeed, policy)) continue;
+      if (!mayCatch(ledge, fallSpeed, scaled)) continue;
       const surface = ledgeYAt(ledge, nextX);
       const withinX = nextX >= ledge.x0 && nextX <= ledge.x1;
       const crossed =
-        prevBottom >= surface - LAND_EPS && nextBottom <= surface;
+        prevBottom >= surface - landEps && nextBottom <= surface;
       if (!withinX || !crossed) continue;
       const surfaceY = ledgeYAt(ledge, nextX);
       const hitY = hit ? ledgeYAt(hit, nextX) : -Infinity;
@@ -720,7 +783,7 @@ export function step(
           body: {
             x: nextX,
             y: surface + SHIP_R,
-            vx: Math.min(body.vx, 0) * 0.35 - SLIDE_SPEED,
+            vx: Math.min(body.vx, 0) * 0.35 - slideSpeed,
             vy: 0,
             restingOn: hit.id,
           },
@@ -838,7 +901,10 @@ export function voidHullGap(
 }
 
 function outOfBounds(body: Body, world: WorldSize = FRAME_WORLD): boolean {
-  return body.y < -240 || body.y > world.h + 240 || body.x < -120 || body.x > world.w + 120;
+  const wide = world.w === WIDE_WORLD.w && world.h === WIDE_WORLD.h;
+  const ox = 120 * (wide ? WIDE_REMAP.x : 1);
+  const oy = 240 * (wide ? WIDE_REMAP.y : 1);
+  return body.y < -oy || body.y > world.h + oy || body.x < -ox || body.x > world.w + ox;
 }
 
 export function resolveShot(
@@ -911,10 +977,11 @@ export function flyShot(
   let landedOn: string | null = null;
   const marks = degreeMarks();
 
+  const motion = motionOf(regionId);
   for (let frame = 0; frame < 1500 && !landedOn; frame++) {
     const rising = body.vy > 0;
     const prevY = body.y;
-    const result = step(body, ledges, FIXED_DT, GRAVITY, policy);
+    const result = step(body, ledges, FIXED_DT, GRAVITY, policy, motion);
     body = result.body;
     if (body.y > apexY) apexY = body.y;
     if (rising) {
@@ -971,13 +1038,14 @@ export function chartShot(
   let length = 0;
   let apexLength = 0;
 
+  const motion = motionOf(regionId);
   for (let frame = 0; frame < 1500 && !landedOn; frame++) {
     const prevX = current.x;
     const prevY = current.y;
     const result = step(current, ledges, FIXED_DT, GRAVITY, {
       breakSpeed: BREAK_SPEED,
       catchBands: true,
-    });
+    }, motion);
     current = result.body;
     if (frame % 2 === 0) points.push({ x: current.x, y: current.y });
     length += Math.hypot(current.x - prevX, current.y - prevY);
@@ -985,7 +1053,7 @@ export function chartShot(
       apex = { x: current.x, y: current.y };
       apexLength = length;
     }
-    if (chartFaded(current.vy, length, apexLength)) {
+    if (chartFaded(current.vy, length, apexLength, motion.y)) {
       points.push({ x: current.x, y: current.y });
       break;
     }

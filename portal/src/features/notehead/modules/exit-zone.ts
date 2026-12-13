@@ -7,11 +7,21 @@ import {
   MASS_HIT_SPEED,
   SHIP_R,
   FRAME_WORLD,
+  WIDE_REMAP,
   applyTraction,
+  worldOfView,
   type Body,
+  type MotionScale,
   type RegionId,
   type WorldSize,
 } from "./sim";
+
+/** Wide levels stretch logical speeds. Thresholds follow, so a bump feels the same. */
+function motionForWorld(world: WorldSize): MotionScale {
+  const wide = worldOfView("wide");
+  if (world.w === wide.w && world.h === wide.h) return WIDE_REMAP;
+  return { x: 1, y: 1 };
+}
 
 export type ExitFacing = "up" | "right";
 
@@ -113,13 +123,16 @@ export function leftFrameThroughOpening(
   world: WorldSize = FRAME_WORLD,
 ): boolean {
   const { facing, x0, x1, y0, y1 } = opening;
+  const motion = motionForWorld(world);
+  const oobX = OOB_X * motion.x;
+  const oobY = OOB_Y * motion.y;
   if (facing === "up") {
-    return body.y > world.h + OOB_Y && body.x >= x0 && body.x <= x1;
+    return body.y > world.h + oobY && body.x >= x0 && body.x <= x1;
   }
   if (facing === "down") {
-    return body.y < -OOB_Y && body.x >= x0 && body.x <= x1;
+    return body.y < -oobY && body.x >= x0 && body.x <= x1;
   }
-  return body.x > world.w + OOB_X && body.y >= y0 && body.y <= y1;
+  return body.x > world.w + oobX && body.y >= y0 && body.y <= y1;
 }
 
 /**
@@ -133,12 +146,13 @@ export function containAgainstOpenings(
 ): { body: Body; hit: boolean } {
   let { x, y, vx, vy, restingOn } = body;
   let hit = false;
+  const motion = motionForWorld(world);
 
   if (x < SHIP_R) {
     const into = Math.max(0, -vx);
     x = SHIP_R;
     if (vx < 0) vx = 0;
-    if (into >= MASS_HIT_SPEED) hit = true;
+    if (into >= MASS_HIT_SPEED * motion.x) hit = true;
   }
 
   const inRightGap = openings.some(
@@ -148,7 +162,7 @@ export function containAgainstOpenings(
     const into = Math.max(0, vx);
     x = world.w - SHIP_R;
     if (vx > 0) vx = 0;
-    if (into >= MASS_HIT_SPEED) hit = true;
+    if (into >= MASS_HIT_SPEED * motion.x) hit = true;
   }
 
   const inDownGap = openings.some(
@@ -162,7 +176,7 @@ export function containAgainstOpenings(
       // The floor grips: brake the slide by the speed it just took out.
       vx = applyTraction(vx, 0, 0, 1, into).vx;
     }
-    if (into >= MASS_HIT_SPEED) hit = true;
+    if (into >= MASS_HIT_SPEED * motion.y) hit = true;
   }
 
   const inTopGap = openings.some(
@@ -172,7 +186,7 @@ export function containAgainstOpenings(
     const into = Math.max(0, vy);
     y = world.h - SHIP_R;
     if (vy > 0) vy = 0;
-    if (into >= MASS_HIT_SPEED) hit = true;
+    if (into >= MASS_HIT_SPEED * motion.y) hit = true;
   }
 
   return { body: { x, y, vx, vy, restingOn }, hit };

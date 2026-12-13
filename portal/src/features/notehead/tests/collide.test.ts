@@ -10,6 +10,8 @@ import {
   FIXED_DT,
   MASS_HIT_SPEED,
   SHIP_R,
+  WIDE_LOGICAL,
+  motionOf,
   restOn,
   step,
   worldOfView,
@@ -66,8 +68,14 @@ describe("solid terrain", () => {
     // Drive left along the band's height until rock stops the ship.
     const band = scene.ledges[0]!;
     const start = restOn(band);
+    // The face left of the band, in view units, sits well above the band.
     const run = (speed: number) => {
-      let body = { ...start, y: start.y + SHIP_R * 3, vx: -speed, restingOn: null as string | null };
+      let body = {
+        ...start,
+        y: 120 * WIDE_LOGICAL,
+        vx: -speed,
+        restingOn: null as string | null,
+      };
       let hard = false;
       for (let frame = 0; frame < 240; frame++) {
         const result = stepSolid(body, [], FIXED_DT, "landing", 0, {
@@ -79,10 +87,11 @@ describe("solid terrain", () => {
       }
       return { body, hard };
     };
-    const slam = run(MASS_HIT_SPEED * 1.8);
+    const motion = motionOf("landing");
+    const slam = run(MASS_HIT_SPEED * 1.8 * motion.x);
     expect(slam.hard).toBe(true);
     expect(slam.body.x).toBeGreaterThan(0);
-    const tap = run(MASS_HIT_SPEED * 0.4);
+    const tap = run(MASS_HIT_SPEED * 0.4 * motion.x);
     expect(tap.hard).toBe(false);
   });
 

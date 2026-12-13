@@ -108,6 +108,7 @@ import {
   isSlopedStep,
   launchVelocity,
   ledgeById,
+  motionOf,
   pitchAtHeight,
   regionById,
   step,
@@ -967,6 +968,7 @@ export function NoteheadApp() {
           Math.min(rem, FIXED_DT),
           undefined,
           policy,
+          motionOf(regionId),
         ).body;
         return { body: docked, warp: warpRef.current };
       }
@@ -1105,6 +1107,7 @@ export function NoteheadApp() {
         FIXED_DT,
         undefined,
         policy,
+        motionOf(regionId),
       );
       bodyRef.current = result.body;
       // Flat ledge seats stay authoritative; sliding treads still need rock walls.
@@ -1263,7 +1266,7 @@ export function NoteheadApp() {
       const hardLand =
         Boolean(result.landedId) &&
         !bandLand &&
-        isHardLanding(result.impactSpeed);
+        isHardLanding(result.impactSpeed / motionOf(regionId).y);
       const terrainHit = hardLand || solid.hit;
       const softMassBump = isSoftMassBump(solid.into);
       const easyHullGrace =
@@ -1758,6 +1761,7 @@ export function NoteheadApp() {
               FIXED_DT,
               undefined,
               stepPolicyFor(Boolean(slingshotNow()), crossedGoalRef.current),
+              motionOf(placeRef.current),
             );
             bodyRef.current = result.body;
           } else {

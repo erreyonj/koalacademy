@@ -57,6 +57,7 @@ import {
   isSlopedStep,
   launchVelocity,
   ledgeById,
+  motionOf,
   step,
   type Aim,
   type Body,
@@ -284,11 +285,12 @@ export function resetState(
 
 function outOfBounds(scene: PlaytestScene, body: Body): boolean {
   const world = worldOfView(scene.view);
+  const motion = motionOf(scene.regionId);
   return (
-    body.y < -OOB_Y ||
-    body.y > world.h + OOB_Y ||
-    body.x < -OOB_X ||
-    body.x > world.w + OOB_X
+    body.y < -OOB_Y * motion.y ||
+    body.y > world.h + OOB_Y * motion.y ||
+    body.x < -OOB_X * motion.x ||
+    body.x > world.w + OOB_X * motion.x
   );
 }
 
@@ -298,13 +300,14 @@ export function stepBody(
   body: Body,
   dt: number = FIXED_DT,
 ): { body: Body; hit: boolean; landedId: string | null } {
-  const result = step(body, scene.ledges, dt, GRAVITY, PLAYTEST_POLICY);
+  const motion = motionOf(scene.regionId);
+  const result = step(body, scene.ledges, dt, GRAVITY, PLAYTEST_POLICY, motion);
   let next = result.body;
   let hit = false;
   const seat = ledgeById(scene.ledges, next.restingOn);
   // Flat ledge seats stay authoritative; sliding treads still need walls.
   if (!next.restingOn || isSlopedStep(seat)) {
-    const solid = resolveMassesAgainst(next, scene.masses);
+    const solid = resolveMassesAgainst(next, scene.masses, motion);
     next = solid.body;
     hit = solid.hit;
     if (scene.openings.length > 0) {
@@ -560,7 +563,7 @@ export function chartShot(
       apex = { x: current.x, y: current.y };
       apexLength = length;
     }
-    if (chartFaded(current.vy, length, apexLength)) {
+    if (chartFaded(current.vy, length, apexLength, motionOf(scene.regionId).y)) {
       points.push({ x: current.x, y: current.y });
       break;
     }

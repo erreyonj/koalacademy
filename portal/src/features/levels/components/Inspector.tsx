@@ -528,7 +528,7 @@ export function Inspector({
           </select>
         </Row>
         <p className="text-[10px] leading-snug text-zinc-500">
-          Changing the view keeps logical coordinates, so shapes re-project (a wide level has twice the logical extent each way, so existing shapes sit in its lower-left quarter). Wide plays through a camera that follows the ship. Portrait plays that background's portrait video. Pick the background and terrain style under Design.
+          Changing the view keeps logical coordinates, so shapes re-project. A wide level uses a larger world with one scale on both axes, so a portrait or landscape shape sits in its lower-left. Wide plays through a camera that follows the ship. Portrait plays that background's portrait video. Pick the background and terrain style under Design.
         </p>
         <p className="text-xs text-zinc-400">
           {level.terrain.length} terrain, {level.bands.length} bands, {level.borealis.length} Borealis,{" "}

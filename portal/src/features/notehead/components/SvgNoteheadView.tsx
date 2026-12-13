@@ -117,6 +117,8 @@ export class SvgNoteheadView implements NoteheadView {
   private cameraRegion: string | null = null;
   private cameraWindow_: CameraWindow | null = null;
   private worldEl: HTMLElement | null = null;
+  /** Sky depth groups inside the world. Shifted by less than the rock so they lag. */
+  private skyLayers: SVGGElement[] | null = null;
 
   /** The part of the wide world on screen, in view units, or null on a plain frame. */
   cameraWindow(): CameraWindow | null {
@@ -139,6 +141,7 @@ export class SvgNoteheadView implements NoteheadView {
       this.cameraRegion = null;
       this.cameraWindow_ = null;
       this.worldEl = null;
+      this.skyLayers = null;
       return;
     }
     const world = svgViewFor(region.id);
@@ -162,6 +165,7 @@ export class SvgNoteheadView implements NoteheadView {
     this.cameraWindow_ = win;
     if (!this.worldEl?.isConnected) {
       this.worldEl = this.mountEl?.querySelector<HTMLElement>(".notehead-world") ?? null;
+      this.skyLayers = null;
     }
     const el = this.worldEl;
     if (!el) return;
@@ -170,6 +174,17 @@ export class SvgNoteheadView implements NoteheadView {
     const ty = -(win.y / world.h) * 100;
     el.style.transform = `scale(${zoom.toFixed(5)}) translate(${tx.toFixed(4)}%, ${ty.toFixed(4)}%)`;
     el.dataset.cam = "1";
+    if (!this.skyLayers?.length) {
+      this.skyLayers = [...el.querySelectorAll<SVGGElement>(".notehead-sky-depth")];
+    }
+    for (const layer of this.skyLayers) {
+      const depth = Number(layer.dataset.depth ?? "1");
+      const lag = 1 - depth;
+      layer.setAttribute(
+        "transform",
+        `translate(${(win.x * lag).toFixed(2)} ${(win.y * lag).toFixed(2)})`,
+      );
+    }
   }
 
   mount(host: HTMLElement): void {
@@ -181,6 +196,7 @@ export class SvgNoteheadView implements NoteheadView {
     this.cameraRegion = null;
     this.cameraWindow_ = null;
     this.worldEl = null;
+    this.skyLayers = null;
     const mountEl = document.createElement("div");
     mountEl.style.width = "100%";
     mountEl.style.height = "100%";

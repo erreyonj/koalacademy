@@ -585,6 +585,22 @@
   pointer-events: none;
 }
 
+/* Wide sky: the clip is stamped once per landscape frame. The source videos stay
+   decoded but off-screen; the canvas is the picture. */
+.notehead-sky-video[data-tile="on"] video {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.notehead-sky-video[data-tile="on"] canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .notehead-sky-video[data-turn="cw"] video {
   position: absolute;
   left: 50%;
@@ -618,9 +634,33 @@
   transform: translateZ(0);
 }
 
-/* Drawn overlay (haze, flecks, clouds, wash, stars, glints), dimmed 10%. */
-.notehead-sky {
-  opacity: 0.75;
+/* Vector sky. Depth groups are shifted from the camera in SvgNoteheadView. */
+.notehead-sky-band {
+  stop-color: var(--nh-band);
+}
+
+.notehead-sky-twinkle {
+  animation: notehead-sky-twinkle 5.6s ease-in-out infinite;
+}
+
+@keyframes notehead-sky-twinkle {
+  0%,
+  100% {
+    opacity: 0.95;
+  }
+  50% {
+    opacity: 0.22;
+  }
+}
+
+.notehead-sky[data-still="on"] .notehead-sky-twinkle {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-sky-twinkle {
+    animation: none;
+  }
 }
 
 .notehead-sky-top {

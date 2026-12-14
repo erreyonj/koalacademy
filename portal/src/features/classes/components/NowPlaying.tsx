@@ -7,7 +7,7 @@ import type { BandId } from "@/lib/types";
 /** Entry music. One is picked at random each time the homeroom opens. */
 const VIDEOS = ["kWnxXiFUkag", "lq_bftO4_Bs", "Tkn3YVh4wu8"] as const;
 /** K-2: the mindfulness animal film from the slides, plus two more to shuffle. */
-const K2_VIDEOS = ["oRDRfikj2z8", "EOZxywobD_I", "g5cQJ43KPWA"] as const;
+const K2_VIDEOS = ["oRDRfikj2z8", "EOZxywobD_I", "g5cQJ43KPWA", "Tkn3YVh4wu8"] as const;
 
 /* Minimal slice of the YouTube IFrame API that this player touches. */
 interface YTPlayer {

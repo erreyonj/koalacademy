@@ -168,10 +168,11 @@ import {
 import { getRoute, DEFAULT_ROUTE_ID, type GameRoute } from "../routes/registry";
 import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../routes/events";
 import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
-import { arrive, matchDeparture, type Departure } from "../routes/runtime";
-import { handoffOf, switchRoute } from "../routes/switch";
+import { arrive, loopBack, matchDeparture, type Departure } from "../routes/runtime";
+import { exitLeaves, switchRoute } from "../routes/switch";
 import { IntervalHud } from "./IntervalHud";
 import { NoteTailSpec } from "./NoteTailSpec";
+import { markTutorialComplete, tutorialComplete } from "../modules/tutorial-progress";
 import { LevelComplete } from "./LevelComplete";
 import {
   buildLevelReport,
@@ -941,10 +942,31 @@ export function NoteheadApp() {
       const scene = gameRoute.scenes.get(placeRef.current);
       if (!scene) return false;
       const leaving = scene.level.exits[departure.exit];
-      const hand = handoffOf(leaving);
-      if (hand) {
+      const plan = exitLeaves(leaving, tutorialComplete());
+      if (plan.kind === "loop") {
+        const arrival = loopBack(scene, plan.enter);
+        if (arrival.kind !== "enter") {
+          setHint(arrival.kind === "error" ? arrival.message : "Can't loop back in");
+          return false;
+        }
+        bodyRef.current = arrival.body;
+        enterIdRef.current = arrival.entrance;
+        warpRef.current = null;
+        accRef.current = 0;
+        stopAnachWarp();
+        timeScaleRef.current = 1;
+        phaseRef.current = "flight";
+        setPhase("flight");
+        setHint("Looping back in…");
+        return true;
+      }
+      if (plan.kind === "handoff") {
         slingshotDoneRef.current = true;
-        const switched = switchRoute(hand.routeId, hand.levelId);
+        const switched = switchRoute(
+          plan.routeId,
+          plan.levelId,
+          plan.entranceId ?? undefined,
+        );
         if ("error" in switched) {
           setHint(switched.error);
           return false;
@@ -1537,7 +1559,7 @@ export function NoteheadApp() {
     const offerGoal = (goal: LevelGoal, goalLabel: string) => {
       const place = placeRef.current;
       const scene = gameRoute.scenes.get(place);
-      if (!scene || scene.level.hidden) return;
+      if (!scene || scene.level.hidden || scene.level.author !== "user") return;
       const key = `${goal}:${goalLabel}`;
       if (goalsShownRef.current.has(key)) return;
       goalsShownRef.current.add(key);
@@ -1766,6 +1788,7 @@ export function NoteheadApp() {
       noteTailRef.current = stepped.tail;
       if (!stepped.collected) return;
       playNoteTail();
+      if (routeRef.current.id === "keno-tutorial") markTutorialComplete();
       if (!visitedRef.current.includes(TAIL_EIGHTH_ID)) {
         visitedRef.current = [...visitedRef.current, TAIL_EIGHTH_ID];
       }

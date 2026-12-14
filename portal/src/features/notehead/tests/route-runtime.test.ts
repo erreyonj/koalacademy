@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { storyZoneAt } from "../../levels/containers";
 import { SHIP_R, worldOfView, type Body } from "../modules/sim";
 import { getRoute } from "../routes/registry";
-import { arrive, matchDeparture } from "../routes/runtime";
+import { arrive, loopBack, matchDeparture } from "../routes/runtime";
 
 const route = getRoute();
 const scene = (id: string) => route.scenes.get(id)!;
@@ -101,8 +101,8 @@ describe("arrive", () => {
     expect(result.body.x).toBeLessThanOrEqual(door.x1);
   });
 
-  it("re-enters the same level softly through a self-loop", () => {
-    const result = departVia("stairs-zig", "exit-4");
+  it("re-enters the same level softly through the tutorial loop", () => {
+    const result = loopBack(scene("stairs-zig"), "enter-2");
     expect(result).toMatchObject({
       kind: "enter",
       levelId: "stairs-zig",

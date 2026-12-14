@@ -177,11 +177,17 @@ export interface ExitOpening {
   route?: string;
   /**
    * Id of the entrance, in the level `to` names, where the ship arrives.
-   * Absent means the default arrival (that level's origin entrance going
-   * forward, its matching door going back). An external route always uses
-   * the target level's origin entrance.
+   * Absent means that level's start entrance (the first one), including when
+   * `route` loads another route. A same-route exit with no entrance still
+   * uses the forward/back default.
    */
   enter?: string;
+  /**
+   * Entrance on this same level. Until the tutorial is finished, the ship
+   * comes back in through it instead of leaving. After that, `route` / `to`
+   * apply.
+   */
+  loop?: string;
 }
 
 export interface LevelFile {
@@ -226,6 +232,11 @@ export interface LevelFile {
    * are sealed, and the route will not start here.
    */
   hidden?: boolean;
+  /**
+   * Who built the level. Absent means the developers. User levels (Advanced
+   * Tools, later) are the ones that show a level-complete card.
+   */
+  author?: "developer" | "user";
 }
 
 /** Item kinds a selection can point at. */

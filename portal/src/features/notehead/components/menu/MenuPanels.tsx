@@ -48,10 +48,8 @@ const DIFFICULTY_LABEL: Record<DifficultyId, string> = {
 
 export function GamePanel({
   run,
-  onResume,
 }: {
   run: RunSummary;
-  onResume: () => void;
 }) {
   return (
     <>
@@ -78,18 +76,6 @@ export function GamePanel({
             screen.
           </p>
         )}
-      </MenuGroup>
-      <MenuGroup title="Actions">
-        <div className="nh-menu-actions">
-          <MenuButton tone="primary" onClick={onResume} testId="menu-resume">
-            {run.started ? "Resume" : "Close menu"}
-          </MenuButton>
-          <MenuButton soon>Restart level</MenuButton>
-          <MenuButton soon>Change difficulty</MenuButton>
-        </div>
-        <p className="nh-menu-note">
-          Difficulty is set at launch for now, so a run stays fair.
-        </p>
       </MenuGroup>
     </>
   );

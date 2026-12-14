@@ -21,7 +21,10 @@
     # click-to-load YouTube player on lesson slides and the Turnstile iframe.
     # www.youtube.com in script-src + frame-src is the IFrame Player API that
     # drives the homeroom "Now playing" screen (/classes/*).
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://fyurkhqtujqrbqlsiuyu.supabase.co wss://fyurkhqtujqrbqlsiuyu.supabase.co https://challenges.cloudflare.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    # media-src and blob: on connect-src: the boot screen plays sounds from
+    # blob copies of the files. Without blob:, the live site blocks those
+    # copies and only the synthesized tones still play. Localhost has no CSP.
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' blob: https://fyurkhqtujqrbqlsiuyu.supabase.co wss://fyurkhqtujqrbqlsiuyu.supabase.co https://challenges.cloudflare.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 
 [[redirects]]
   from = "/toolkit/glossary"

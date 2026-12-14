@@ -3101,7 +3101,8 @@
           "y0": 0,
           "y1": 0,
           "to": "watchers_1",
-          "route": "watchers"
+          "route": "watchers",
+          "loop": "enter-2"
         },
         {
           "id": "exit-5",

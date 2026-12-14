@@ -53,7 +53,7 @@
   display: flex;
   flex-direction: column;
   width: min(54rem, 100%);
-  height: min(35rem, 100%);
+  height: min(46rem, 100%);
   overflow: hidden;
   border-radius: 0.9rem;
   border: 1px solid var(--menu-edge);
@@ -187,6 +187,8 @@
   min-height: 0;
   display: grid;
   grid-template-columns: 12.5rem 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
 }
 
 .nh-menu-nav {
@@ -269,6 +271,16 @@
   color: var(--nh-ink);
 }
 
+.nh-menu-nav-item[data-soon="true"],
+.nh-menu-nav-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.nh-menu-nav-item .nh-menu-tag {
+  margin-left: auto;
+}
+
 .nh-menu-quit {
   color: #ffb4a8;
   border-color: color-mix(in srgb, #ff7a66 30%, transparent);
@@ -283,6 +295,7 @@
 .nh-menu-panel {
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 1rem 1.3rem 1.3rem;
   display: flex;
   flex-direction: column;
@@ -303,6 +316,7 @@
 /* Groups */
 
 .nh-menu-group {
+  flex-shrink: 0;
   border: 1px solid var(--menu-line);
   border-radius: 0.65rem;
   background: color-mix(in srgb, var(--menu-accent) 5%, transparent);
@@ -324,8 +338,8 @@
 
 .nh-menu-group-body {
   display: grid;
-  gap: 0.15rem;
-  padding: 0.5rem 0.55rem;
+  gap: 0.35rem;
+  padding: 0.75rem 0.7rem 0.85rem;
 }
 
 .nh-menu-note {
@@ -740,7 +754,8 @@
 
   .nh-menu-body {
     grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
   }
 
   .nh-menu-nav {

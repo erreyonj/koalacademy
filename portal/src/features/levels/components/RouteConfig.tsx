@@ -20,7 +20,7 @@ export function ExitTargetSelect({
   exit: ExitOpening;
   library: readonly LevelFile[];
   self: string;
-  onChange: (patch: { to?: string; route?: string }) => void;
+  onChange: (patch: { to?: string; route?: string; enter?: string }) => void;
   testId?: string;
 }) {
   const external = exit.route !== undefined;
@@ -81,8 +81,27 @@ export function ExitTargetSelect({
               }
             />
           </span>
+          <span className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
+            Entrance
+            <input
+              type="text"
+              className={`${select} font-mono`}
+              value={exit.enter ?? ""}
+              placeholder="start"
+              spellCheck={false}
+              data-testid={testId ? `${testId}-enter` : undefined}
+              aria-label={`Entrance exit ${exit.id} arrives at`}
+              onChange={(e) =>
+                onChange({
+                  route: exit.route ?? "",
+                  to: exit.to,
+                  enter: e.target.value.trim() === "" ? undefined : e.target.value.trim(),
+                })
+              }
+            />
+          </span>
           <p className="text-[10px] leading-snug text-zinc-500">
-            Arrives at that level&apos;s entrance.
+            Blank uses that level&apos;s start entrance.
           </p>
         </>
       )}

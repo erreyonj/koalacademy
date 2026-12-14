@@ -251,6 +251,17 @@ export function hullRadii(regionId: RegionId): { rx: number; ry: number } {
   return { rx: WIDE_HULL_W / 2, ry: WIDE_HULL_H / 2 };
 }
 
+/** Drawn hull in logical units. Rock collision uses this, so a gap the art cannot fit blocks the ship. */
+export function hullLogicalRadii(regionId: RegionId): { rx: number; ry: number } {
+  const view = svgViewFor(regionId);
+  const world = worldFor(regionId);
+  const hull = hullRadii(regionId);
+  return {
+    rx: hull.rx * (world.w / view.w),
+    ry: hull.ry * (world.h / view.h),
+  };
+}
+
 /** The world of a level view kind, for code that holds a scene rather than a region id. */
 export function worldOfView(view: "portrait" | "landscape" | "wide"): WorldSize {
   return view === "wide" ? WIDE_WORLD : FRAME_WORLD;
@@ -260,6 +271,57 @@ export function worldFor(regionId: RegionId): WorldSize {
   return isWideRegion(regionId) ? WIDE_WORLD : FRAME_WORLD;
 }
 export type LedgeKind = "band" | "step" | "block" | "void";
+
+/**
+ * Which way a void's grain travels. Set by the stroke that drew it, in
+ * logical space (+y up): +x points down, −x up, +y right, −y left.
+ */
+export type VoidFlow = "down" | "up" | "right" | "left";
+
+export const VOID_FLOWS: readonly VoidFlow[] = ["down", "up", "right", "left"];
+
+/** Flow of a void stroke. `vertical` is a band standing on constant x. */
+export function voidFlowOf(dx: number, dy: number, vertical: boolean): VoidFlow | undefined {
+  if (vertical) {
+    if (dy === 0) return undefined;
+    return dy > 0 ? "right" : "left";
+  }
+  if (dx === 0) return undefined;
+  return dx > 0 ? "down" : "up";
+}
+
+/** Logical unit step (+y up) the grain travels for a stored flow. */
+export function voidFlowStep(flow: VoidFlow): { x: number; y: number } {
+  switch (flow) {
+    case "down":
+      return { x: 0, y: -1 };
+    case "up":
+      return { x: 0, y: 1 };
+    case "right":
+      return { x: 1, y: 0 };
+    case "left":
+      return { x: -1, y: 0 };
+  }
+}
+
+/**
+ * A y-down view point on the side `flow` travels, measured from the band's
+ * midpoint. Without a flow, the ribbon keeps the old aim (the frame centre).
+ */
+export function voidInwardPoint(
+  midX: number,
+  midY: number,
+  flow: VoidFlow | undefined,
+  map: (x: number, y: number) => { x: number; y: number },
+  fallbackX: number,
+  fallbackY: number,
+): { x: number; y: number } {
+  if (!flow) return { x: fallbackX, y: fallbackY };
+  const step = voidFlowStep(flow);
+  const origin = map(0, 0);
+  const tip = map(step.x, step.y);
+  return { x: midX + tip.x - origin.x, y: midY + tip.y - origin.y };
+}
 
 export interface Scale {
   id: string;
@@ -311,6 +373,11 @@ export interface Ledge {
    */
   y0?: number;
   y1?: number;
+  /**
+   * Void only. Which way the grain travels, from the stroke that drew the
+   * band. Absent voids still dissolve toward the middle of the frame.
+   */
+  flow?: VoidFlow;
 }
 
 /** Landing rules for one `step` call. */

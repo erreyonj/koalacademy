@@ -1,47 +1,11 @@
-import type { Finger } from "./timeline";
-
-export type SongStep = {
-  beats: number;
-  /** Null when this step is a rest. */
-  bass: string | null;
-  chord: string[];
-  symbol: string;
-  bassFinger: Finger;
-  chordFingers: Finger[];
-  section: string;
-  rest?: boolean;
-};
-
-export type SongKeyboard = {
-  startLetter: "C" | "D" | "E" | "F" | "G" | "A" | "B";
-  startOctave: number;
-  whiteCount: number;
-};
-
-export type SongSection = {
-  id: string;
-  label: string;
-  /** Index into `steps` where this section starts. */
-  startStep: number;
-  /** First bar index (0-based) for staff labels. */
-  startBar: number;
-  barCount: number;
-};
-
-export type SongScore = {
-  id: string;
-  code: string;
-  title: string;
-  artist: string;
-  description: string;
-  href: string;
-  bpm: number;
-  key: string;
-  timeSignature: "4/4";
-  steps: SongStep[];
-  sections: SongSection[];
-  keyboard: SongKeyboard;
-};
+import type { Finger } from "../timeline";
+import {
+  buildForm,
+  repeat,
+  type SongKeyboard,
+  type SongScore,
+  type SongStep,
+} from "./score";
 
 const RH: Finger[] = [1, 3, 5];
 
@@ -166,38 +130,6 @@ function bridgeSection(section: string): SongStep[] {
   ];
 }
 
-function repeat<T>(times: number, factory: () => T[]): T[] {
-  return Array.from({ length: times }, factory).flat();
-}
-
-type FormChunk = {
-  id: string;
-  label: string;
-  bars: number;
-  steps: SongStep[];
-};
-
-function buildForm(chunks: FormChunk[]): {
-  steps: SongStep[];
-  sections: SongSection[];
-} {
-  const steps: SongStep[] = [];
-  const sections: SongSection[] = [];
-  let bar = 0;
-  for (const chunk of chunks) {
-    sections.push({
-      id: `${chunk.id}-${sections.length}`,
-      label: chunk.label,
-      startStep: steps.length,
-      startBar: bar,
-      barCount: chunk.bars,
-    });
-    steps.push(...chunk.steps);
-    bar += chunk.bars;
-  }
-  return { steps, sections };
-}
-
 /**
  * Chart half-unit = 4 bars (cell × 2). A full verse or chorus is two half-units
  * (8 bars). Intro / outro = 2 bars (one cell).
@@ -252,119 +184,3 @@ export const HELLO: SongScore = {
   steps: helloForm.steps,
   sections: helloForm.sections,
 };
-
-const RH_THIRD: Finger[] = [1, 3];
-
-/**
- * Left hand: thumb on every bass note, finger 2 on the low F.
- * Right hand holds the third above (thumb and 3).
- */
-function bigKidStep(
-  beats: number,
-  bass: string,
-  chord: string[],
-  symbol: string,
-): SongStep {
-  return {
-    beats,
-    bass,
-    chord,
-    symbol,
-    bassFinger: bass === "F4" ? 2 : 1,
-    chordFingers: RH_THIRD,
-    section: "Chords",
-  };
-}
-
-/** G → G# → A under a held C–E. */
-function bigKidWalk(): SongStep[] {
-  return [
-    bigKidStep(1, "G4", ["C5", "E5"], "C/G"),
-    bigKidStep(1, "G#4", ["C5", "E5"], "C+/G#"),
-    bigKidStep(2, "A4", ["C5", "E5"], "Am"),
-  ];
-}
-
-/**
- * Four bars from the chord MIDI, quantized to the beat.
- * Bar 2 holds C/F for three beats, then Bdim/F. Bar 4 is F then G#dim.
- */
-const bigKidForm = buildForm([
-  {
-    id: "chords",
-    label: "Chords",
-    bars: 4,
-    steps: [
-      ...bigKidWalk(),
-      bigKidStep(3, "F4", ["C5", "E5"], "C/F"),
-      bigKidStep(1, "F4", ["B4", "D5"], "Bdim/F"),
-      ...bigKidWalk(),
-      bigKidStep(2, "F4", ["A4", "C5"], "F"),
-      bigKidStep(2, "G#4", ["B4", "D5"], "G#dim"),
-    ],
-  },
-]);
-
-/** C4–E5: the loop lives between F4 and E5. */
-const BIG_KID_KEYBOARD: SongKeyboard = {
-  startLetter: "C",
-  startOctave: 4,
-  whiteCount: 10,
-};
-
-export const BIG_KID_AGAIN: SongScore = {
-  id: "big-kid-again",
-  code: "SG-02",
-  title: "Big Kid Again",
-  artist: "Chance the Rapper",
-  description:
-    "Four-bar chord loop in C. Left hand plays the bottom note — thumb on every bass note, finger 2 on the low F.",
-  href: "/tools/keys-lite/songs/big-kid-again/",
-  bpm: 76,
-  key: "C",
-  timeSignature: "4/4",
-  keyboard: BIG_KID_KEYBOARD,
-  steps: bigKidForm.steps,
-  sections: bigKidForm.sections,
-};
-
-export const SONG_SCORES: SongScore[] = [HELLO, BIG_KID_AGAIN];
-
-export function songById(id: string): SongScore | undefined {
-  return SONG_SCORES.find((song) => song.id === id);
-}
-
-/** Group steps into 4/4 measures by cumulative beat length. */
-export function stepsToMeasures(steps: SongStep[]): SongStep[][] {
-  const measures: SongStep[][] = [];
-  let current: SongStep[] = [];
-  let beats = 0;
-  for (const item of steps) {
-    current.push(item);
-    beats += item.beats;
-    if (beats >= 4 - 1e-6) {
-      measures.push(current);
-      current = [];
-      beats = 0;
-    }
-  }
-  if (current.length > 0) measures.push(current);
-  return measures;
-}
-
-export function stepToBar(steps: SongStep[], stepIndex: number): number {
-  let beats = 0;
-  for (let i = 0; i < stepIndex && i < steps.length; i += 1) {
-    beats += steps[i].beats;
-  }
-  return Math.floor(beats / 4 + 1e-6);
-}
-
-export function barToStep(steps: SongStep[], barIndex: number): number {
-  const measures = stepsToMeasures(steps);
-  let index = 0;
-  for (let bar = 0; bar < barIndex && bar < measures.length; bar += 1) {
-    index += measures[bar].length;
-  }
-  return index;
-}

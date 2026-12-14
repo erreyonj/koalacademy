@@ -3,7 +3,7 @@ import Link from "next/link";
 import { GlassScreen } from "@/components/GlassScreen";
 import { LedText } from "@/components/LedText";
 import { SongPlayer } from "@/components/keys-lite/SongPlayer";
-import { BIG_KID_AGAIN } from "@/components/keys-lite/songs";
+import { BIG_KID_AGAIN } from "@/components/keys-lite/songs/big-kid-again";
 
 export const metadata: Metadata = {
   title: "Big Kid Again",

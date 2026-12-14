@@ -8,12 +8,20 @@ import {
   StaveConnector,
   StaveNote,
   StaveTie,
+  Stem,
   Voice,
   VoiceMode,
 } from "vexflow/bravura";
 import { keyImpliesAccidental, parseKeyName, splitPitch } from "@/lib/notation/key";
+import { colorForPitch } from "@/lib/notation/noteColors";
 import { ensureFonts } from "@/components/notation/renderScore";
-import { stepsToMeasures, type SongScore, type SongStep } from "./songs";
+import {
+  handEvents,
+  stepsToMeasures,
+  type HandEvent,
+  type SongScore,
+  type SongStep,
+} from "./songs";
 
 export type SongMeasureHit = {
   measureIndex: number;
@@ -87,6 +95,7 @@ function makeNote(
   clef: "treble" | "bass",
   key: string,
   isRest: boolean,
+  stemDirection?: number,
 ): StaveNote {
   if (isRest) {
     const rest = new StaveNote({
@@ -103,7 +112,7 @@ function makeNote(
     duration: piece.duration,
     dots: piece.dots,
     clef,
-    autoStem: true,
+    ...(stemDirection == null ? { autoStem: true } : { stemDirection }),
   });
   if (piece.dots) Dot.buildAndAttach([note], { all: true });
   addAccidentals(note, pitches, key);
@@ -117,35 +126,46 @@ type BuiltVoice = {
 
 function buildClefVoice(
   measureSteps: SongStep[],
+  hand: "bass" | "chord",
   clef: "treble" | "bass",
   key: string,
-): BuiltVoice {
+  stepOffset: number,
+  stemDirection?: number,
+): BuiltVoice & { events: HandEvent[] } {
+  const events = handEvents(measureSteps, hand, stepOffset);
   const notes: StaveNote[] = [];
   const ties: Array<{ first: number; last: number }> = [];
 
-  for (const item of measureSteps) {
-    const isRest = Boolean(item.rest) || item.bass == null;
-    const pitches =
-      clef === "treble"
-        ? isRest
-          ? ["B4"]
-          : item.chord
-        : isRest
-          ? ["D3"]
-          : item.bass
-            ? [item.bass]
-            : ["D3"];
-    const pieces = durationPieces(item.beats);
+  for (const event of events) {
+    const pieces = durationPieces(event.beats);
+    const pitches = event.rest ? [clef === "bass" ? "D3" : "B4"] : event.pitches;
     const start = notes.length;
     for (const piece of pieces) {
-      notes.push(makeNote(pitches, piece, clef, key, isRest));
+      const note = makeNote(pitches, piece, clef, key, event.rest, stemDirection);
+      note.setAttribute("id", `song-${hand}-${event.fromStep}-${notes.length}`);
+      notes.push(note);
     }
-    if (!isRest && pieces.length > 1) {
+    if (!event.rest && pieces.length > 1) {
       ties.push({ first: start, last: start + pieces.length - 1 });
     }
   }
 
-  return { notes, ties };
+  return { notes, ties, events };
+}
+
+function tagHandNotes(notes: StaveNote[], events: HandEvent[]) {
+  let index = 0;
+  for (const event of events) {
+    const count = durationPieces(event.beats).length;
+    for (let piece = 0; piece < count; piece += 1) {
+      const el = notes[index]?.getSVGElement();
+      index += 1;
+      if (!el || event.rest) continue;
+      el.setAttribute("data-song-pitches", event.pitches.join(" "));
+      el.setAttribute("data-song-from", String(event.fromStep));
+      el.setAttribute("data-song-to", String(event.toStep));
+    }
+  }
 }
 
 function sectionLabelAtBar(score: SongScore, barIndex: number): string | null {
@@ -175,6 +195,9 @@ export async function renderSongStaff(
   const ctx = renderer.getContext();
 
   const keySpec = parseKeyName(score.key).name;
+  const bassOnTreble = Boolean(score.bassOnTreble);
+  const lowerClef = bassOnTreble ? "bass" : (score.lowerClef ?? "bass");
+  const bassClef = bassOnTreble ? "treble" : lowerClef;
   const measures: SongMeasureHit[] = [];
   const drawnTies: StaveTie[] = [];
   let prevTreble: StaveNote[] | null = null;
@@ -182,6 +205,7 @@ export async function renderSongStaff(
   let prevSteps: SongStep[] | null = null;
 
   let x = 12;
+  let stepOffset = 0;
   for (let bar = 0; bar < barCount; bar += 1) {
     const steps = measureSteps[bar];
     const measureWidth = bar === 0 ? MEASURE_W + CLEF_PAD : MEASURE_W;
@@ -190,7 +214,7 @@ export async function renderSongStaff(
 
     if (bar === 0) {
       treble.addClef("treble").addKeySignature(keySpec).addTimeSignature(score.timeSignature);
-      bass.addClef("bass").addKeySignature(keySpec).addTimeSignature(score.timeSignature);
+      bass.addClef(lowerClef).addKeySignature(keySpec).addTimeSignature(score.timeSignature);
     }
     if (bar === barCount - 1) {
       treble.setEndBarType(BarlineType.END);
@@ -215,8 +239,22 @@ export async function renderSongStaff(
       .setContext(ctx)
       .draw();
 
-    const trebleBuilt = buildClefVoice(steps, "treble", score.key);
-    const bassBuilt = buildClefVoice(steps, "bass", score.key);
+    const trebleBuilt = buildClefVoice(
+      steps,
+      "chord",
+      "treble",
+      score.key,
+      stepOffset,
+      bassOnTreble ? Stem.UP : undefined,
+    );
+    const bassBuilt = buildClefVoice(
+      steps,
+      "bass",
+      bassClef,
+      score.key,
+      stepOffset,
+      bassOnTreble ? Stem.DOWN : undefined,
+    );
     const trebleVoice = new Voice({ numBeats: 4, beatValue: 4 }).setMode(VoiceMode.SOFT);
     const bassVoice = new Voice({ numBeats: 4, beatValue: 4 }).setMode(VoiceMode.SOFT);
     trebleVoice.addTickables(trebleBuilt.notes);
@@ -225,8 +263,21 @@ export async function renderSongStaff(
       .joinVoices([trebleVoice, bassVoice])
       .formatToStave([trebleVoice, bassVoice], treble);
 
-    trebleVoice.draw(ctx, treble);
-    bassVoice.draw(ctx, bass);
+    if (bassOnTreble) {
+      bassVoice.draw(ctx, treble);
+      trebleVoice.draw(ctx, treble);
+      const restVoice = new Voice({ numBeats: 4, beatValue: 4 }).setMode(VoiceMode.SOFT);
+      restVoice.addTickables([
+        new StaveNote({ keys: ["d/3"], duration: "wr", clef: "bass" }),
+      ]);
+      new Formatter().joinVoices([restVoice]).formatToStave([restVoice], bass);
+      restVoice.draw(ctx, bass);
+    } else {
+      trebleVoice.draw(ctx, treble);
+      bassVoice.draw(ctx, bass);
+    }
+    tagHandNotes(trebleBuilt.notes, trebleBuilt.events);
+    tagHandNotes(bassBuilt.notes, bassBuilt.events);
 
     for (const tie of trebleBuilt.ties) {
       drawnTies.push(
@@ -293,6 +344,7 @@ export async function renderSongStaff(
     prevTreble = trebleBuilt.notes;
     prevBass = bassBuilt.notes;
     prevSteps = steps;
+    stepOffset += steps.length;
     x += measureWidth;
   }
 
@@ -314,6 +366,35 @@ export async function renderSongStaff(
   }
 
   return { width, height, measures };
+}
+
+const INK = "#000000";
+
+function paintGlyph(node: SVGElement, color: string) {
+  node.setAttribute("fill", color);
+  node.setAttribute("stroke", color);
+}
+
+/** Tint the noteheads that are sounding. `stepIndex` of -1 clears every tint. */
+export function paintSongNotes(
+  container: HTMLElement,
+  stepIndex: number,
+  on: boolean,
+) {
+  const groups = container.querySelectorAll<SVGGElement>("g.vf-stavenote");
+  groups.forEach((group) => {
+    const from = Number(group.getAttribute("data-song-from"));
+    const to = Number(group.getAttribute("data-song-to"));
+    const pitches = (group.getAttribute("data-song-pitches") ?? "")
+      .split(" ")
+      .filter(Boolean);
+    const active = on && pitches.length > 0 && stepIndex >= from && stepIndex < to;
+    const heads = group.querySelectorAll<SVGGElement>("g.vf-notehead");
+    heads.forEach((head, index) => {
+      const color = active ? colorForPitch(pitches[index] ?? pitches[0]) : INK;
+      head.querySelectorAll<SVGElement>("path, text").forEach((node) => paintGlyph(node, color));
+    });
+  });
 }
 
 export function highlightSongBar(

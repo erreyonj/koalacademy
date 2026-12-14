@@ -23,8 +23,8 @@ import { createEditorStore } from "../store";
 import type { ExitOpening, LevelFile } from "../types";
 import { loadRouteText } from "../../notehead/routes/registry";
 import { arrive as gameArrive } from "../../notehead/routes/runtime";
-import tutorial from "../../notehead/routes/tutorial.route.json";
-import modulo3 from "../../notehead/routes/modulo3.route.json";
+import kenoTutorial from "../../notehead/routes/keno-tutorial.route.json";
+import watchers from "../../notehead/routes/watchers.route.json";
 
 const up = (id: string, to?: string, enter?: string): ExitOpening => ({
   id,
@@ -146,7 +146,7 @@ describe("entrances in the level file", () => {
   });
 
   it("leaves every shipped route file exactly as it was after a round trip", () => {
-    for (const source of [tutorial, modulo3]) {
+    for (const source of [kenoTutorial, watchers]) {
       const parsed = parseLevelSet(JSON.stringify(source));
       expect(parsed.ok).toBe(true);
       if (!parsed.ok) continue;

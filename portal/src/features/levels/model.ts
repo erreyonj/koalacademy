@@ -799,6 +799,13 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
   if (lv.hidden !== undefined && lv.hidden !== true) {
     errors.push("hidden must be true");
   }
+  if (
+    lv.author !== undefined &&
+    lv.author !== "developer" &&
+    lv.author !== "user"
+  ) {
+    errors.push('author must be "developer" or "user"');
+  }
   if (!VIEWS.includes(lv.view as LevelView)) {
     errors.push('view must be "portrait", "landscape" or "wide"');
   }
@@ -909,6 +916,9 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
     }
     if (e.enter !== undefined && (typeof e.enter !== "string" || e.enter.trim() === "")) {
       errors.push(`exits[${i}]: enter must be a non-empty entrance id`);
+    }
+    if (e.loop !== undefined && (typeof e.loop !== "string" || e.loop.trim() === "")) {
+      errors.push(`exits[${i}]: loop must be a non-empty entrance id`);
     }
   });
 
@@ -1082,6 +1092,7 @@ function clean(lv: LevelSource): LevelFile {
       ...(e.to !== undefined ? { to: e.to } : {}),
       ...(e.route ? { route: e.route } : {}),
       ...(e.to !== undefined && e.enter !== undefined ? { enter: e.enter } : {}),
+      ...(e.loop?.trim() ? { loop: e.loop.trim() } : {}),
     })),
     ...(lv.containers && lv.containers.length > 0
       ? {
@@ -1135,6 +1146,7 @@ function clean(lv: LevelSource): LevelFile {
         }
       : {}),
     ...(lv.hidden ? { hidden: true } : {}),
+    ...(lv.author === "user" ? { author: "user" as const } : {}),
     ...(lv.tempo && lv.tempo !== DEFAULT_TEMPO ? { tempo: lv.tempo } : {}),
   };
 }
@@ -1256,6 +1268,12 @@ export function validateRoute(levels: readonly LevelFile[], origin?: string): Ro
   }
   for (const level of levels) {
     for (const exit of level.exits) {
+      const loop = exit.loop?.trim() ?? "";
+      if (loop && !level.enters.some((enter) => enter.id === loop)) {
+        warnings.push(
+          `${level.id} ${exit.id}: loops through entrance "${loop}", which this level does not have`,
+        );
+      }
       const routeId = exit.route?.trim() ?? "";
       if (routeId) {
         if (!exit.to?.trim()) {

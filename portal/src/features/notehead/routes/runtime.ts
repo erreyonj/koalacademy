@@ -139,3 +139,20 @@ export function arrive(
     true,
   );
 }
+
+/** Come back into this same level through one of its entrances. */
+export function loopBack(scene: LevelScene, enterId: string): Arrival {
+  const named = entranceOf(scene, enterId);
+  if (!named) {
+    return { kind: "error", message: `"${scene.id}" has no entrance "${enterId}".` };
+  }
+  return {
+    kind: "enter",
+    levelId: scene.id,
+    body: { ...named.body },
+    fallIn: false,
+    soft: true,
+    forward: false,
+    entrance: named.id,
+  };
+}

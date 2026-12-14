@@ -21,7 +21,6 @@ import "../../notehead-menu.css";
 import type { NoteheadSettings } from "../../modules/settings";
 import {
   AboutPanel,
-  ControlsPanel,
   DisplayPanel,
   GamePanel,
   MixPanel,
@@ -35,7 +34,6 @@ export type MenuSectionId =
   | "audio-mix"
   | "audio-music"
   | "display"
-  | "controls"
   | "about";
 
 interface MenuItem {
@@ -45,6 +43,8 @@ interface MenuItem {
   /** The section a top-level item opens. Items with children open their first child. */
   section?: MenuSectionId;
   children?: readonly { id: MenuSectionId; label: string }[];
+  /** Shown, but it does not open a page. The game already handles this. */
+  soon?: boolean;
 }
 
 /** The sidebar. One level of children, shown while their parent is open. */
@@ -60,7 +60,7 @@ const MENU: readonly MenuItem[] = [
     ],
   },
   { id: "display", label: "Display", icon: Monitor, section: "display" },
-  { id: "controls", label: "Controls", icon: Hand, section: "controls" },
+  { id: "controls", label: "Controls", icon: Hand, soon: true },
   { id: "about", label: "About", icon: Info, section: "about" },
 ];
 
@@ -69,13 +69,16 @@ const TITLES: Record<MenuSectionId, string> = {
   "audio-mix": "Audio · Mix",
   "audio-music": "Audio · Music",
   display: "Display",
-  controls: "Controls",
   about: "About",
 };
 
 /** Every section in sidebar order, for arrow-key travel. */
 const ORDER: readonly MenuSectionId[] = MENU.flatMap((item) =>
-  item.children ? item.children.map((child) => child.id) : [item.section!],
+  item.soon
+    ? []
+    : item.children
+      ? item.children.map((child) => child.id)
+      : [item.section!],
 );
 
 function parentOf(section: MenuSectionId): string {
@@ -221,8 +224,7 @@ export function GameMenu({
               {MENU.map((item) => {
                 const Icon = item.icon;
                 const open = openParent === item.id;
-                const target: MenuSectionId =
-                  item.section ?? item.children![0]!.id;
+                const target = item.section ?? item.children?.[0]?.id;
                 return (
                   <li key={item.id}>
                     <button
@@ -230,17 +232,23 @@ export function GameMenu({
                       className="nh-menu-nav-item"
                       data-open={open ? "true" : undefined}
                       data-section={item.section}
+                      data-soon={item.soon ? "true" : undefined}
                       data-testid={`menu-nav-${item.id}`}
+                      disabled={item.soon}
                       aria-current={
                         item.section && section === item.section
                           ? "page"
                           : undefined
                       }
                       aria-expanded={item.children ? open : undefined}
-                      onClick={() => setSection(open && item.children ? section : target)}
+                      onClick={() => {
+                        if (!target) return;
+                        setSection(open && item.children ? section : target);
+                      }}
                     >
                       <Icon size={16} strokeWidth={2.2} aria-hidden="true" />
                       <span>{item.label}</span>
+                      {item.soon ? <span className="nh-menu-tag">Soon</span> : null}
                     </button>
                     {item.children && open ? (
                       <ul className="nh-menu-subnav">
@@ -284,7 +292,7 @@ export function GameMenu({
             data-testid={`menu-panel-${section}`}
           >
             <h2 className="nh-menu-panel-title">{TITLES[section]}</h2>
-            {section === "game" ? <GamePanel run={run} onResume={onClose} /> : null}
+            {section === "game" ? <GamePanel run={run} /> : null}
             {section === "audio-mix" ? (
               <MixPanel settings={settings} onChange={onChange} />
             ) : null}
@@ -294,7 +302,6 @@ export function GameMenu({
             {section === "display" ? (
               <DisplayPanel settings={settings} onChange={onChange} />
             ) : null}
-            {section === "controls" ? <ControlsPanel /> : null}
             {section === "about" ? <AboutPanel onReset={onReset} /> : null}
           </section>
         </div>

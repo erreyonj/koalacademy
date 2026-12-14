@@ -3,6 +3,7 @@ import { BandBreak } from "./BandBreak";
 import { BorealisMark } from "./Borealis";
 import { ExitMark } from "./ExitZone";
 import { NoteTailMark } from "./NoteTailMark";
+import { WatcherMark } from "./WatcherMark";
 import { SceneFrame } from "./SceneFrame";
 import { Ship, type ShipLook } from "./Ship";
 import { ShipBreach } from "./ShipBreach";
@@ -188,6 +189,21 @@ export function LevelArt({
           testId="note-tail-eighth"
         />
       )}
+      {gesture.watchers.map((w) => {
+        const at = toSvg(w.x, w.y, regionId);
+        return (
+          <WatcherMark
+            key={w.id}
+            x={at.x}
+            y={at.y}
+            facing={w.facing}
+            alert={w.alert}
+            unwind={w.unwind}
+            still={look.still}
+            testId={`watcher-${w.id}`}
+          />
+        );
+      })}
       {zones.map((zone, index) => (
         <ExitMark key={index} zone={zone} lit />
       ))}

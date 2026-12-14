@@ -871,6 +871,125 @@
   text-align: right;
 }
 
+/* Level complete: the same glass, a stat breakdown, then the Note-Tail hero. */
+
+.nh-level-complete-window {
+  width: min(34rem, 100%);
+  height: auto;
+  max-height: min(40rem, 100%);
+}
+
+.nh-level-complete-body {
+  display: grid;
+  gap: 0.9rem;
+  padding: 0.4rem 1.35rem 1.25rem;
+  overflow: auto;
+}
+
+.nh-level-complete-goal {
+  margin: 0;
+  font-family: var(--font-turret), var(--font-display), sans-serif;
+  font-size: 1.05rem;
+  letter-spacing: 0.03em;
+  color: var(--nh-ink);
+}
+
+.nh-level-complete-stats {
+  display: grid;
+  gap: 0.28rem;
+  margin: 0;
+}
+
+.nh-level-complete-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.28rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--menu-line) 80%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+}
+
+.nh-level-complete-row dt {
+  margin: 0;
+  color: var(--nh-hint);
+  text-transform: uppercase;
+}
+
+.nh-level-complete-row dd {
+  margin: 0;
+  color: var(--nh-ink);
+}
+
+.nh-level-complete-hero {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+  padding: 0.85rem 0.75rem 0.7rem;
+  border-radius: 0.7rem;
+  border: 1px solid var(--menu-line);
+  background:
+    radial-gradient(
+      ellipse at 50% 42%,
+      color-mix(in srgb, var(--menu-accent) 18%, transparent),
+      transparent 62%
+    ),
+    color-mix(in srgb, var(--nh-void) 55%, transparent);
+  text-align: center;
+}
+
+.nh-level-complete-ship {
+  width: min(11rem, 64%);
+  height: auto;
+  aspect-ratio: 403 / 369;
+  filter: drop-shadow(0 0 1.1rem color-mix(in srgb, var(--menu-accent) 45%, transparent));
+}
+
+.nh-level-complete-plate {
+  width: min(14rem, 80%);
+  height: 8.5rem;
+  object-fit: contain;
+  filter: drop-shadow(0 0 1.1rem color-mix(in srgb, var(--menu-accent) 45%, transparent));
+}
+
+.nh-level-complete-tail {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-turret), var(--font-display), sans-serif;
+  font-size: 1.15rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--nh-ink);
+}
+
+.nh-level-complete-detail {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--nh-hint);
+}
+
+.nh-level-complete-continue {
+  justify-self: end;
+  margin-top: 0.15rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--nh-band) 70%, var(--nh-rock-edge));
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--nh-void) 40%, transparent);
+  color: var(--nh-ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.nh-level-complete-continue:hover {
+  background: color-mix(in srgb, var(--nh-band) 18%, transparent);
+}
+
 @keyframes nh-menu-in {
   from {
     opacity: 0;

@@ -16,11 +16,14 @@ import { HULL_VIEW_R } from "../../notehead/modules/sim";
 import { VoidRibbon } from "../../notehead/components/VoidRibbon";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
+import { WatcherMark } from "../../notehead/components/WatcherMark";
+import { DEFAULT_CHASE_BOUNDARY } from "../../notehead/modules/watchers";
 import { previewLevel } from "../adapter";
 import { overlappingStoryKeys, overlappingZoneKeys } from "../containers";
 import { enterLabel } from "../model";
 import {
   bandEndsView,
+  voidInwardView,
   boxAfterPinch,
   clampZoomWidth,
   exitSegmentView,
@@ -70,7 +73,7 @@ const HINTS: Record<string, string> = {
     "Drag to draw rock. A loop drops its loose ends and closes. A stroke that meets an edge twice replaces the stretch between those points. Rock sits on the right. Short flicks are ignored.",
   "terrain-erase":
     "Drag to carve rock out with the brush. A press inside rock cuts a round hole. A press on an edge cuts a semicircular bite. The stroke is one undo step.",
-  band: "Drag to draw a ledge. Drag a void up or down to stand it along an edge. Drag an end to resize (Shift tilts a horizontal band). Drag the body to move it. Kind 'void' is a boundary: touching it destroys the ship and retries the level.",
+  band: "Drag to draw a ledge. Drag a void up or down to stand it along an edge. A void's grain follows the stroke: right points down, left points up, up points right, down points left. Drag an end to resize (Shift tilts a horizontal band). Drag the body to move it. Kind 'void' is a boundary: touching it destroys the ship and retries the level.",
   "borealis-place":
     "Click to place the next gem. Drag to move. Shift-drag onto another gem to reorder. Press R to draw containers.",
   "borealis-draw":
@@ -80,6 +83,8 @@ const HINTS: Record<string, string> = {
   "enter-exit-enter":
     "Click empty space to add an entrance, drag out to aim its launch velocity. Drag an entrance to move it. The origin is where Play starts; an exit can arrive at any of them. Press E for exits.",
   "enter-exit-exit": "Click near the top, right, or bottom edge, drag along it to set the span. Press E for enter.",
+  watcher:
+    "Click to place a Watcher facing up. Drag to move. Set facing in the inspector. The cone shows coverage only — no detection yet.",
 };
 
 export function EditorCanvas({
@@ -541,6 +546,7 @@ export function EditorCanvas({
             {preview.ledges.map((ledge) => {
               if (ledge.kind !== "void") return null;
               const [a, b] = bandEndsView(view, ledge);
+              const aim = voidInwardView(view, ledge, size);
               return (
                 <VoidRibbon
                   key={ledge.id}
@@ -548,8 +554,9 @@ export function EditorCanvas({
                   y1={a.y}
                   x2={b.x}
                   y2={b.y}
-                  inwardX={size.w / 2}
-                  inwardY={size.h / 2}
+                  inwardX={aim.x}
+                  inwardY={aim.y}
+                  pointOut={ledge.flow !== undefined}
                   testId={`void-${ledge.id}`}
                 />
               );
@@ -701,6 +708,39 @@ export function EditorCanvas({
                   <text x={at.x} y={at.y + 10} fontSize={4.2} textAnchor="middle" fill="#c5d4de" fontFamily="ui-monospace, monospace">
                     {gem.pitch}
                   </text>
+                </g>
+              );
+            })}
+          </g>
+        )}
+
+        {/* Watchers */}
+        {layers.enemies.visible && (
+          <g opacity={dim("enemies")} pointerEvents="none">
+            {(level.watchers ?? []).map((w) => {
+              const at = toView(view, w);
+              const leash = w.chaseBoundary ?? DEFAULT_CHASE_BOUNDARY;
+              const on = selected("watcher", w.id);
+              return (
+                <g key={w.id}>
+                  <circle
+                    cx={at.x}
+                    cy={at.y}
+                    r={leash}
+                    fill="none"
+                    stroke={on ? "#ffe27a" : "#6a6e74"}
+                    strokeWidth={0.6}
+                    strokeDasharray="3 2"
+                    opacity={on ? 0.7 : 0.35}
+                    data-testid={`watcher-leash-${w.id}`}
+                  />
+                  <WatcherMark
+                    x={at.x}
+                    y={at.y}
+                    facing={w.facing}
+                    selected={on}
+                    testId={`watcher-${w.id}`}
+                  />
                 </g>
               );
             })}

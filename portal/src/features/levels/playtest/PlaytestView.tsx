@@ -15,6 +15,9 @@ import { TerrainMass } from "../../notehead/components/TerrainMass";
 import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
+import { WatcherMark } from "../../notehead/components/WatcherMark";
+import { anachronDt, shipAvatar, watcherAvatar } from "../../notehead/modules/avatar";
+import { liveWatchers } from "../../notehead/modules/watchers";
 import { Ship, type ShipLook } from "../../notehead/components/Ship";
 import { ShipDissolve } from "../../notehead/components/ShipDissolve";
 import { Trajectory } from "../../notehead/components/Trajectory";
@@ -29,6 +32,8 @@ import {
 import { REST_GLOW } from "../../notehead/modules/momentum";
 import {
   cameraStart,
+  cameraZoomedOut,
+  recallCamera,
   stepCamera,
   windowOf,
   type CameraState,
@@ -59,13 +64,14 @@ import {
   withQuestHeld,
   type PlayBank,
 } from "./bank";
-import { bandEndsView, outerRect, scaleOf, toView, viewSizeOf } from "../geometry";
+import { bandEndsView, outerRect, scaleOf, toView, viewSizeOf, voidInwardView } from "../geometry";
 import { originOf } from "../model";
 import type { Action, PlaySession } from "../store";
 import type { LevelFile, Pt } from "../types";
 import { cursorAction } from "./cursor";
 import { PlayHud, type PlayInterval } from "./PlayHud";
 import { arrive, buildRouteScenes, enterLevel, reenterLevel } from "./route";
+import { handoffNotice, handoffOf } from "../../notehead/routes/switch";
 import {
   advance,
   canEngageWarp,
@@ -107,10 +113,14 @@ interface Frame {
   pull: Pull | null;
   /** The viewfinder window on a wide level, view units. Null on a plain frame. */
   cam: CameraWindow | null;
+  /** Level clock for avatars that ignore the Anachrometer. */
+  worldClock: number;
 }
 
 function sameRestingFrame(prev: Frame, next: Frame): boolean {
-  if (prev.whole !== next.whole || prev.pull !== next.pull) return false;
+  if (prev.whole !== next.whole || prev.pull !== next.pull || prev.worldClock !== next.worldClock) {
+    return false;
+  }
   if (prev.cam?.x !== next.cam?.x || prev.cam?.y !== next.cam?.y || prev.cam?.w !== next.cam?.w) {
     return false;
   }
@@ -266,6 +276,8 @@ export function PlaytestView({
   const stateRef = useRef<PlaytestState | null>(null);
   const pullRef = useRef<Pull | null>(null);
   const accRef = useRef(0);
+  /** Level clock. Warp scales the ship accumulator, not this. */
+  const worldClockRef = useRef(0);
   const chartCacheRef = useRef<{
     scene: PlaytestScene;
     key: string;
@@ -343,12 +355,15 @@ export function PlaytestView({
     else stateRef.current = base ? createState(sceneRef.current ?? base) : null;
     pullRef.current = null;
     accRef.current = 0;
+    worldClockRef.current = 0;
     // Arriving in a level whose Enter point must be caught: make the warp available.
     if (originOf(level)?.mustCatch && !sessionRef.current.anachrometer) {
       dispatch({ type: "session", patch: { anachrometer: true } });
     }
     setFrame(
-      stateRef.current ? { state: stateRef.current, whole: 0, pull: null, cam: null } : null,
+      stateRef.current
+        ? { state: stateRef.current, whole: 0, pull: null, cam: null, worldClock: 0 }
+        : null,
     );
   }, [base, index, level.id]);
 
@@ -444,7 +459,7 @@ export function PlaytestView({
   }
 
   // Fixed-step loop on refs, one React render per frame. While a warp is held
-  // the ship runs at WARP_TIME_SCALE and the Borealis keep real time.
+  // the ship runs at WARP_TIME_SCALE. Borealis and Watchers keep real time.
   useEffect(() => {
     if (!base) return;
     let raf = 0;
@@ -463,7 +478,9 @@ export function PlaytestView({
       let current = stateRef.current;
       if (current && live) {
         const warping = current.warp !== null;
-        accRef.current += real * (warping ? WARP_TIME_SCALE : 1);
+        const warpScale = warping ? WARP_TIME_SCALE : 1;
+        accRef.current += anachronDt(real, warpScale, shipAvatar);
+        worldClockRef.current += anachronDt(real, warpScale, watcherAvatar);
         while (accRef.current >= FIXED_DT) {
           accRef.current -= FIXED_DT;
           const prevGems = current.borealis;
@@ -481,41 +498,52 @@ export function PlaytestView({
         }
         if (current.departed) {
           const here = levels[indexRef.current]!;
-          const arrival = arrive(levels, routeScenes, here, current.departed, current.body);
           const before = current;
-          if ("error" in arrival) {
-            bankRef.current = { ...bankRef.current, attempt: emptyAttempt() };
-            current = withQuestHeld(
-              resetState(live, { ...before, departed: null }, arrival.error),
-              bankRef.current.quests,
-              here.id,
-            );
-          } else if (arrival.index === indexRef.current) {
-            // Back into the same level: a soft re-entry keeps the run and its Borealis.
-            current = reenterLevel(before, arrival.body, "Looped back in");
+          const hand = handoffOf(here.exits[current.departed.exit]);
+          if (hand) {
+            current = {
+              ...before,
+              departed: null,
+              cleared: true,
+              notice: handoffNotice(hand.routeId, hand.levelId),
+            };
             stateRef.current = current;
           } else {
-            const prev = before;
-            const switched = switchLevel(arrival.index, (scene) =>
-              enterLevel(scene, prev, arrival.body, `Entered ${levels[arrival.index]!.id}`),
-            );
-            // "fade" keeps this exit frame on screen until the veil is opaque.
-            current =
-              switched === "now"
-                ? stateRef.current!
-                : switched === "fade"
-                  ? prev
-                  : resetState(live, { ...before, departed: null });
-          }
-          // An entrance that must be caught is unplayable without the warp.
-          if (!("error" in arrival) && arrival.mustCatch && !sessionRef.current.anachrometer) {
-            dispatch({ type: "session", patch: { anachrometer: true } });
+            const arrival = arrive(levels, routeScenes, here, current.departed, current.body);
+            if ("error" in arrival) {
+              bankRef.current = { ...bankRef.current, attempt: emptyAttempt() };
+              current = withQuestHeld(
+                resetState(live, { ...before, departed: null }, arrival.error),
+                bankRef.current.quests,
+                here.id,
+              );
+            } else if (arrival.index === indexRef.current) {
+              // Back into the same level: a soft re-entry keeps the run and its Borealis.
+              current = reenterLevel(before, arrival.body, "Looped back in");
+              stateRef.current = current;
+            } else {
+              const prev = before;
+              const switched = switchLevel(arrival.index, (scene) =>
+                enterLevel(scene, prev, arrival.body, `Entered ${levels[arrival.index]!.id}`),
+              );
+              // "fade" keeps this exit frame on screen until the veil is opaque.
+              current =
+                switched === "now"
+                  ? stateRef.current!
+                  : switched === "fade"
+                    ? prev
+                    : resetState(live, { ...before, departed: null });
+            }
+            // An entrance that must be caught is unplayable without the warp.
+            if (!("error" in arrival) && arrival.mustCatch && !sessionRef.current.anachrometer) {
+              dispatch({ type: "session", patch: { anachrometer: true } });
+            }
           }
           accRef.current = 0;
         }
         if (current.warp) {
           const prevGems = current.borealis;
-          current = tickBorealis(current, real);
+          current = tickBorealis(current, real, live.regionId);
           creditCollects(prevGems, current.borealis);
           if (warpStartRef.current === 0) warpStartRef.current = now;
         } else {
@@ -570,6 +598,7 @@ export function PlaytestView({
           whole,
           pull: pullRef.current,
           cam,
+          worldClock: worldClockRef.current,
         };
         setFrame((prev) =>
           prev && sameRestingFrame(prev, nextFrame) ? prev : nextFrame,
@@ -610,6 +639,7 @@ export function PlaytestView({
       stateRef.current = withQuestHeld(resetState(live, run), bankRef.current.quests, levelId);
       pullRef.current = null;
       accRef.current = 0;
+      worldClockRef.current = 0;
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -634,6 +664,11 @@ export function PlaytestView({
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     if (regionFade.holding()) return;
     if (e.button !== 0 || !scene || session.borealisTool) return;
+    const cam = camRef.current;
+    if (cam && cam.scene === scene && cameraZoomedOut(cam.state)) {
+      camRef.current = { scene, state: recallCamera(cam.state) };
+      return;
+    }
     let current = stateRef.current;
     if (!current || current.cleared || current.departed || current.shatter > 0) return;
     if (!current.body.restingOn) {
@@ -828,6 +863,7 @@ export function PlaytestView({
           {preview.ledges.map((ledge) => {
             if (ledge.kind !== "void") return null;
             const [a, b] = bandEndsView(view, ledge);
+            const aim = voidInwardView(view, ledge, size);
             return (
               <VoidRibbon
                 key={ledge.id}
@@ -835,8 +871,9 @@ export function PlaytestView({
                 y1={a.y}
                 x2={b.x}
                 y2={b.y}
-                inwardX={size.w / 2}
-                inwardY={size.h / 2}
+                inwardX={aim.x}
+                inwardY={aim.y}
+                pointOut={ledge.flow !== undefined}
                 testId={`play-void-${ledge.id}`}
               />
             );
@@ -891,7 +928,33 @@ export function PlaytestView({
             />
           ))}
 
+          {liveWatchers(
+            level.watchers ?? [],
+            level.tempo,
+            level.view,
+            frame?.worldClock ?? 0,
+            state.body,
+          ).map(
+            (w) => {
+              const at = toSvg(w.x, w.y, scene.regionId);
+              return (
+                <WatcherMark
+                  key={w.id}
+                  x={at.x}
+                  y={at.y}
+                  facing={w.facing}
+                  alert={w.alert}
+                  unwind={w.unwind}
+                  testId={`play-watcher-${w.id}`}
+                />
+              );
+            },
+          )}
+
           {level.exits.map((exit) => {
+            if (!exit.route?.trim() && levels.some((entry) => entry.id === exit.to && entry.hidden)) {
+              return null;
+            }
             const zone = preview.exitZones.find((z) => z.id === exit.id)?.zone ?? null;
             // A door to another level is never locked by Borealis.
             const lit = exitLit || exit.to !== undefined;
@@ -980,7 +1043,7 @@ export function PlaytestView({
       {state.cleared && (
         <div className="absolute inset-0 z-[3] flex items-center justify-center bg-zinc-950/70">
           <div className="rounded border border-emerald-400/60 bg-zinc-900 px-6 py-5 text-center text-zinc-100" data-testid="playtest-cleared">
-            <div className="text-lg font-semibold text-emerald-200">Level cleared</div>
+            <div className="text-lg font-semibold text-emerald-200">{state.notice ?? "Level cleared"}</div>
             <div className="mt-1 font-mono text-xs text-zinc-400">
               {state.shots} shots · {state.hardHits} hard hits · {state.resets} resets
             </div>
@@ -994,7 +1057,10 @@ export function PlaytestView({
                     return;
                   }
                   const live = sceneRef.current;
-                  if (live) stateRef.current = createState(live);
+                  if (live) {
+                    stateRef.current = createState(live);
+                    worldClockRef.current = 0;
+                  }
                 }}
               >
                 Play again

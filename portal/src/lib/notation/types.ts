@@ -4,7 +4,7 @@ export type Duration = "w" | "h" | "q" | "8" | "16";
 
 export type TupletRatio = "3:2";
 
-export type TimeSignature = "4/4" | "3/4" | "6/8";
+export type TimeSignature = "4/4" | "3/4" | "6/8" | "1/4";
 
 /** Sticking mark drawn under a drum-mode note. */
 export type NoteHand = "L" | "R";

@@ -2,7 +2,8 @@
  * The viewfinder. A wide level is a landscape world bigger than the frame the
  * player sees. The frame is a window onto it that follows the ship, and when
  * the ship has been seated and still for a beat it eases out to show the whole
- * level, then eases back in on the next pull.
+ * level, then eases back in on the next tap. That tap only recalls the
+ * camera; a later one can launch.
  *
  * Pure view state. Physics never reads it. All numbers are view units of the
  * wide level (the same units the ship, bands and gems are drawn in), so the
@@ -12,6 +13,12 @@ import { LANDSCAPE_VIEW, type SvgViewSize } from "./sim";
 
 /** Window width when following the ship: one landscape frame. */
 export const FRAME_SPAN = LANDSCAPE_VIEW.w;
+
+/**
+ * Past this multiple of the follow frame, a tap only zooms back in.
+ * A pull from the overview maps a small finger move onto a long shot.
+ */
+const ZOOMED_OUT = 1.08;
 
 /** Seated and still this long (s) before the camera pulls back to the whole level. */
 export const IDLE_OVERVIEW_S = 2.4;
@@ -85,6 +92,16 @@ export function cameraStart(world: SvgViewSize, ship: { x: number; y: number }):
 /** Where a following camera sits for a ship: centred on it, kept inside the world. */
 export function followCamera(world: SvgViewSize, ship: { x: number; y: number }): CameraState {
   return clampCamera({ cx: ship.x, cy: ship.y, span: FRAME_SPAN, idle: 0, sx: ship.x, sy: ship.y }, world);
+}
+
+/** True when the window is wide enough that a tap would launch blind. */
+export function cameraZoomedOut(camera: CameraState): boolean {
+  return camera.span > FRAME_SPAN * ZOOMED_OUT;
+}
+
+/** Drop the idle overview so the next steps ease back onto the ship. */
+export function recallCamera(camera: CameraState): CameraState {
+  return { ...camera, idle: 0 };
 }
 
 export function windowOf(camera: CameraState, world: SvgViewSize): CameraWindow {

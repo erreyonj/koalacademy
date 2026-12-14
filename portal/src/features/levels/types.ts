@@ -40,6 +40,58 @@ export interface BorealisSpot {
 }
 
 /**
+ * Eight-way heading for a Watcher: 0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW.
+ * The mark rotates by `facing * 45` degrees.
+ */
+export type WatcherFacing = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export const WATCHER_FACINGS: readonly WatcherFacing[] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+/** Labels for the eight headings, in facing order. */
+export const WATCHER_FACING_LABELS: readonly string[] = [
+  "N",
+  "NE",
+  "E",
+  "SE",
+  "S",
+  "SW",
+  "W",
+  "NW",
+];
+
+/**
+ * Attack onset inside one beat. Integers 0–3 are sixteenth indices
+ * (0 = downbeat). Any other value is a fraction of the beat in [0, 1),
+ * so a triplet can land at 1/3. Absent rhythm means `[0]` — a quarter note.
+ */
+export type WatcherRhythmSlot = number;
+
+/** A stationary Watcher sentry. Vision cone faces `facing`. */
+export interface WatcherSpot {
+  id: string;
+  x: number;
+  y: number;
+  /** Authored start heading. Play steps from here on each attack. */
+  facing: WatcherFacing;
+  /**
+   * Enabled headings. Absent means all eight. A stored list must include
+   * `facing`. Play walks clockwise from `facing` through this set.
+   */
+  positions?: WatcherFacing[];
+  /**
+   * Attack onsets in one beat. Integers 0–3 are sixteenth indices; other
+   * values are fractions of the beat. Absent means `[0]`. After the beat,
+   * the watcher holds for one beat, then repeats.
+   */
+  rhythm?: WatcherRhythmSlot[];
+  /**
+   * Leash radius in view units around the origin. Absent means the default
+   * (see `DEFAULT_CHASE_BOUNDARY`). Leaving it ends a chase and resyncs.
+   */
+  chaseBoundary?: number;
+}
+
+/**
  * A Borealis container: a drawn zone the interval HUD and Tonation credit
  * follow. A gem belongs to a container when it sits inside one of its zones.
  * Zones that share an `id`, in this level or any other level of the route,
@@ -115,12 +167,19 @@ export interface ExitOpening {
   /**
    * Id of the level this exit leads to when levels are played as a route.
    * Absent means a dead end: leaving here clears (or resets) the level alone.
+   * When `route` is set, this is a level in that other route.
    */
   to?: string;
   /**
+   * Another route's id. When set, `to` is a level in that route, and the game
+   * loads it at that level's entrance. There is no door back.
+   */
+  route?: string;
+  /**
    * Id of the entrance, in the level `to` names, where the ship arrives.
    * Absent means the default arrival (that level's origin entrance going
-   * forward, its matching door going back).
+   * forward, its matching door going back). An external route always uses
+   * the target level's origin entrance.
    */
   enter?: string;
 }
@@ -155,10 +214,30 @@ export interface LevelFile {
   containers?: ContainerZone[];
   /** Story zones. Absent when the level has none. */
   zones?: StoryZone[];
+  /** Watcher sentries. Absent when the level has none. */
+  watchers?: WatcherSpot[];
+  /**
+   * Area tempo in beats per minute. Watchers turn on this clock.
+   * Absent means 74. The metronome track will share it later.
+   */
+  tempo?: number;
+  /**
+   * Stays in the route file, but nothing can travel to it: doors that name it
+   * are sealed, and the route will not start here.
+   */
+  hidden?: boolean;
 }
 
 /** Item kinds a selection can point at. */
-export type ItemKind = "terrain" | "band" | "borealis" | "enter" | "exit" | "container" | "zone";
+export type ItemKind =
+  | "terrain"
+  | "band"
+  | "borealis"
+  | "enter"
+  | "exit"
+  | "container"
+  | "zone"
+  | "watcher";
 
 export interface Selection {
   kind: ItemKind;
@@ -168,8 +247,8 @@ export interface Selection {
   vertex?: number;
 }
 
-/** Layers map one-to-one onto tools (Enter/Exit share one layer). */
-export type LayerId = "terrain" | "band" | "borealis" | "zones" | "enterExit";
+/** Layers map one-to-one onto tools (Enter/Exit share one layer). Enemies is placeables. */
+export type LayerId = "terrain" | "band" | "borealis" | "zones" | "enterExit" | "enemies";
 
 export interface LayerState {
   visible: boolean;

@@ -38,7 +38,14 @@ import type {
   TerrainShape,
 } from "./types";
 
-export type ToolId = "select" | "terrain" | "band" | "borealis" | "zones" | "enter-exit";
+export type ToolId =
+  | "select"
+  | "terrain"
+  | "band"
+  | "borealis"
+  | "zones"
+  | "enter-exit"
+  | "watcher";
 
 /**
  * A terrain line or a container outline in progress (whichever tool is
@@ -60,6 +67,7 @@ export type Gesture =
   | { kind: "band-end"; id: string; end: 0 | 1; slope: boolean; origin: BandSpot }
   | { kind: "band-move"; id: string; grab: Pt; origin: BandSpot }
   | { kind: "borealis-move"; id: string; reorder: boolean; origin: Pt }
+  | { kind: "watcher-move"; id: string; origin: Pt }
   | { kind: "enter-aim"; id: string; anchor: Pt; keep: { vx: number; vy: number } }
   | { kind: "enter-move"; id: string; grab: Pt; origin: EnterPoint }
   | { kind: "container-vertex"; id: string; index: number }
@@ -189,6 +197,7 @@ export type Action =
   | { type: "moveLevel"; from: number; to: number }
   | { type: "addLevel" }
   | { type: "removeLevel"; index: number }
+  | { type: "hideLevel"; index: number }
   | { type: "setOrigin"; id: string | null }
   | { type: "setRouteName"; name: string | null }
   | { type: "applyTerrain"; style: string | undefined }
@@ -207,10 +216,17 @@ export type Action =
 
 export const HISTORY_LIMIT = 200;
 
-/** Index in the library of the origin level: the one set, else the first. */
+/**
+ * Index in the library of the origin level: the one set, else the first.
+ * A hidden origin is skipped; the route starts on the first level that can
+ * be traveled to.
+ */
 export function originIndexOf(state: Pick<EditorState, "library" | "originId">): number {
   const origin = state.originId === null ? -1 : state.library.findIndex((l) => l.id === state.originId);
-  return Math.max(0, origin);
+  const index = Math.max(0, origin);
+  if (!state.library[index]?.hidden) return index;
+  const open = state.library.findIndex((level) => !level.hidden);
+  return open < 0 ? index : open;
 }
 
 export type ExitDirection = "up" | "right" | "down" | "left";
@@ -227,15 +243,20 @@ export function exitDestination(
   const facing = state.level.exits.filter((exit) => exit.facing === direction);
   if (facing.length === 0) return { error: `No ${direction} exit` };
   for (const exit of facing) {
+    const hand = exit.route?.trim();
+    if (hand && exit.to) return { error: `Leaves to ${hand} / ${exit.to}` };
     const index = state.library.findIndex((l) => l.id === exit.to);
-    if (exit.to !== undefined && index >= 0) return { index };
+    if (exit.to !== undefined && index >= 0 && !state.library[index]?.hidden) return { index };
   }
   const first = facing[0]!;
+  const hidden = first.to !== undefined && state.library.some((level) => level.id === first.to && level.hidden);
   return {
     error:
       first.to === undefined
         ? `The ${direction} exit has no target level`
-        : `The ${direction} exit leads to "${first.to}", which is not in the route`,
+        : hidden
+          ? `"${first.to}" is hidden.`
+          : `The ${direction} exit leads to "${first.to}", which is not in the route`,
   };
 }
 
@@ -307,6 +328,8 @@ function pruneSelection(
       }
       return selection;
     }
+    case "watcher":
+      return level.watchers?.some((w) => w.id === selection.id) ? selection : null;
   }
 }
 
@@ -533,6 +556,15 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       if (state.base || state.gesture) return state;
       const fresh = createLevel(nextId("level", state.library), state.level.view);
       return openLevel(state, [...state.library, fresh], state.library.length);
+    }
+    case "hideLevel": {
+      const current = state.library[action.index];
+      if (!current) return state;
+      const { hidden: _hidden, ...shown } = current;
+      const nextLevel = current.hidden ? shown : { ...current, hidden: true };
+      const library = state.library.map((entry, i) => (i === action.index ? nextLevel : entry));
+      if (action.index !== state.activeIndex) return { ...state, library };
+      return { ...state, library, level: nextLevel };
     }
     case "removeLevel": {
       const { index } = action;

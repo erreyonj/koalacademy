@@ -13,7 +13,7 @@ import {
   validateLevel,
   type EnterPose,
 } from "../model";
-import { CHART_FADE_LENGTH } from "../../notehead/modules/sim";
+import { CHART_FADE_LENGTH, hullLogicalRadii } from "../../notehead/modules/sim";
 import {
   STALL_FRAMES,
   advance,
@@ -371,7 +371,9 @@ describe("resolveMassesAgainst", () => {
       for (let x = 0; x <= 900; x += 60) {
         for (let y = 0; y <= 1600; y += 80) {
           const body: Body = { x, y, vx: 120, vy: -400, restingOn: null };
-          expect(resolveMassesAgainst(body, masses, motionOf(id))).toEqual(resolveMasses(body, id));
+          expect(
+            resolveMassesAgainst(body, masses, motionOf(id), hullLogicalRadii(id)),
+          ).toEqual(resolveMasses(body, id));
           checked++;
         }
       }

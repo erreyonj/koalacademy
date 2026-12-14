@@ -3,6 +3,7 @@ import {
   chartShotSolid,
   previewSubstepSolid,
   resolveMasses,
+  resolveMassesAgainst,
   stepSolid,
   surfaceBelow,
 } from "../modules/collide";
@@ -130,6 +131,57 @@ describe("solid terrain", () => {
         expect(chart.points.length).toBeLessThanOrEqual(304);
       }
     }
+  });
+
+  it("refuses a gap smaller than the drawn hull", () => {
+    const radii = { rx: 30, ry: 20 };
+    const crack = [
+      {
+        id: "top",
+        outline: [
+          { x: 200, y: 116 },
+          { x: 500, y: 116 },
+          { x: 500, y: 400 },
+          { x: 200, y: 400 },
+        ],
+      },
+      {
+        id: "bottom",
+        outline: [
+          { x: 200, y: 0 },
+          { x: 500, y: 0 },
+          { x: 500, y: 100 },
+          { x: 200, y: 100 },
+        ],
+      },
+    ];
+    let body = { x: 120, y: 108, vx: 600, vy: 0, restingOn: null as string | null };
+    for (let frame = 0; frame < 40; frame++) {
+      const from = { x: body.x, y: body.y };
+      const next = { ...body, x: body.x + body.vx * FIXED_DT };
+      body = resolveMassesAgainst(next, crack, { x: 1, y: 1 }, radii, from).body;
+    }
+    expect(body.x).toBeLessThan(210);
+
+    const open = [
+      {
+        id: "top",
+        outline: [
+          { x: 200, y: 180 },
+          { x: 500, y: 180 },
+          { x: 500, y: 400 },
+          { x: 200, y: 400 },
+        ],
+      },
+      crack[1]!,
+    ];
+    let through = { x: 120, y: 140, vx: 600, vy: 0, restingOn: null as string | null };
+    for (let frame = 0; frame < 50; frame++) {
+      const from = { x: through.x, y: through.y };
+      const next = { ...through, x: through.x + through.vx * FIXED_DT };
+      through = resolveMassesAgainst(next, open, { x: 1, y: 1 }, radii, from).body;
+    }
+    expect(through.x).toBeGreaterThan(500);
   });
 
   it("interpolates fractional sub-steps smoothly up to FIXED_DT", () => {

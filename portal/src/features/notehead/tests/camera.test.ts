@@ -3,7 +3,9 @@ import {
   FRAME_SPAN,
   IDLE_OVERVIEW_S,
   cameraStart,
+  cameraZoomedOut,
   clampCamera,
+  recallCamera,
   stepCamera,
   windowOf,
   type CameraState,
@@ -78,6 +80,18 @@ describe("viewfinder camera", () => {
     expect(win.w).toBeCloseTo(world.w, 0);
     expect(win.x).toBeCloseTo(0, 0);
     expect(win.y).toBeCloseTo(0, 0);
+  });
+
+  it("a recall from the overview eases back in while the ship stays seated", () => {
+    const ship = { x: 500, y: 300 };
+    const out = run(cameraStart(world, ship), ship, true, IDLE_OVERVIEW_S + 6);
+    expect(cameraZoomedOut(out)).toBe(true);
+    const recalled = recallCamera(out);
+    expect(recalled.idle).toBe(0);
+    const back = run(recalled, ship, true, 1.6);
+    expect(back.span).toBeLessThan(out.span);
+    expect(back.idle).toBeLessThan(IDLE_OVERVIEW_S);
+    expect(cameraZoomedOut(back)).toBe(false);
   });
 
   it("eases back in the moment the ship is no longer calm", () => {

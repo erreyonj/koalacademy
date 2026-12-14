@@ -31,7 +31,7 @@ import {
   resolveMassesAgainst,
   type LogicalMass,
 } from "../../notehead/modules/collide";
-import { stepBorealis, type Borealis } from "../../notehead/modules/borealis";
+import { magnetFor, stepBorealis, type Borealis } from "../../notehead/modules/borealis";
 import {
   WARP_BAND_ID,
   canWarp,
@@ -57,6 +57,7 @@ import {
   isSlopedStep,
   launchVelocity,
   ledgeById,
+  hullLogicalRadii,
   motionOf,
   step,
   type Aim,
@@ -92,6 +93,8 @@ export interface SceneDoor {
   facing: OpeningFacing;
   /** The entrance of `to` the ship arrives at, when the exit names one. */
   enter?: string;
+  /** Another route. `to` is a level in that route, not this one. */
+  route?: string;
 }
 
 /** An entrance of the level: the pose a ship arrives with. */
@@ -233,6 +236,7 @@ export function buildScene(
             to: exit.to,
             facing: exit.facing,
             ...(exit.enter !== undefined ? { enter: exit.enter } : {}),
+            ...(exit.route ? { route: exit.route } : {}),
           }
         : null,
     ),
@@ -243,6 +247,37 @@ export function buildScene(
       mustCatch: Boolean(enter.mustCatch),
     })),
   };
+}
+
+function doorLeadsToHidden(door: SceneDoor | null | undefined, hiddenIds: ReadonlySet<string>): boolean {
+  return Boolean(door && !door.route && hiddenIds.has(door.to));
+}
+
+/**
+ * Keep a door's slot, but collapse its opening so the frame stays sealed.
+ * A hidden level stays in the route; nothing can travel to it. An external
+ * door is left alone — the other route decides whether its level is hidden.
+ */
+export function sealHiddenDoors<
+  T extends {
+    openings: FrameOpening[];
+    doors: (SceneDoor | null)[];
+    exitZones?: { zone: unknown }[];
+  },
+>(scene: T, hiddenIds: ReadonlySet<string>): T {
+  if (hiddenIds.size === 0 || !scene.doors.some((door) => doorLeadsToHidden(door, hiddenIds))) {
+    return scene;
+  }
+  const openings = scene.openings.map((opening, i) =>
+    doorLeadsToHidden(scene.doors[i], hiddenIds)
+      ? { ...opening, x0: 1, x1: 0, y0: 1, y1: 0 }
+      : opening,
+  );
+  const doors = scene.doors.map((door) => (doorLeadsToHidden(door, hiddenIds) ? null : door));
+  const exitZones = scene.exitZones?.map((entry, i) =>
+    doorLeadsToHidden(scene.doors[i], hiddenIds) ? { ...entry, zone: null } : entry,
+  );
+  return { ...scene, openings, doors, ...(exitZones ? { exitZones } : {}) };
 }
 
 export function createState(
@@ -307,7 +342,13 @@ export function stepBody(
   const seat = ledgeById(scene.ledges, next.restingOn);
   // Flat ledge seats stay authoritative; sliding treads still need walls.
   if (!next.restingOn || isSlopedStep(seat)) {
-    const solid = resolveMassesAgainst(next, scene.masses, motion);
+    const solid = resolveMassesAgainst(
+      next,
+      scene.masses,
+      motion,
+      hullLogicalRadii(scene.regionId),
+      body,
+    );
     next = solid.body;
     hit = solid.hit;
     if (scene.openings.length > 0) {
@@ -339,10 +380,11 @@ export function advance(
   const body = moved.body;
   // While warping the ship runs slow but Borealis stay in real time, so the
   // caller turns this off and calls `tickBorealis` itself.
+  const magnet = magnetFor(scene.regionId);
   const gems =
     opts.gems === false
       ? { list: state.borealis, collected: [] as Borealis[] }
-      : stepBorealis(state.borealis, body, FIXED_DT);
+      : stepBorealis(state.borealis, body, FIXED_DT, magnet.range, magnet.speed);
   const collected = state.collected + gems.collected.length;
   const allCollected = state.total === 0 || collected >= state.total;
 
@@ -462,9 +504,11 @@ export function cancelWarp(state: PlaytestState): PlaytestState {
 export function tickBorealis(
   state: PlaytestState,
   dt: number,
+  regionId: RegionId,
 ): PlaytestState {
   if (runOver(state) || state.total === 0) return state;
-  const gems = stepBorealis(state.borealis, state.body, dt);
+  const magnet = magnetFor(regionId);
+  const gems = stepBorealis(state.borealis, state.body, dt, magnet.range, magnet.speed);
   if (gems.collected.length === 0 && gems.list === state.borealis) return state;
   return {
     ...state,

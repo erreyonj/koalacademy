@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
   Delete as BackspaceIcon,
   Eye,
   EyeOff,
@@ -26,7 +28,7 @@ import { clampTonation } from "../../notehead/modules/tonation";
 import { TOOLS, TOOL_ORDER, handleKey, switchTool } from "../tools";
 import { playBlocker } from "../playtest/runtime";
 import type { LayerId } from "../types";
-import { DesignPanel } from "./DesignPanel";
+import { DesignPanel, type DesignSectionId } from "./DesignPanel";
 
 const LAYERS: { id: LayerId; label: string }[] = [
   { id: "terrain", label: "Terrain" },
@@ -34,9 +36,12 @@ const LAYERS: { id: LayerId; label: string }[] = [
   { id: "borealis", label: "Borealis" },
   { id: "zones", label: "Zones" },
   { id: "enterExit", label: "Enter / Exit" },
+  { id: "enemies", label: "Enemies" },
 ];
 
 const GRIDS = [0, 2, 4, 8];
+
+type SidebarMenu = "tools" | "layers" | "design" | "enemies";
 
 const button =
   "inline-flex items-center justify-center rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 hover:bg-zinc-700 disabled:opacity-40 disabled:hover:bg-zinc-800";
@@ -56,16 +61,14 @@ const MOTION = "transition-[opacity,transform] duration-200 ease-out motion-redu
 function Panel({
   shown,
   from,
-  title,
   testId,
   children,
 }: {
   shown: boolean;
   /** Which side the panel waits on while hidden. */
   from: "left" | "right";
-  title: string;
   testId: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <section
@@ -81,7 +84,6 @@ function Panel({
           : clsx("pointer-events-none opacity-0", from === "left" ? "-translate-x-4" : "translate-x-4"),
       )}
     >
-      <h2 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">{title}</h2>
       {children}
     </section>
   );
@@ -127,6 +129,54 @@ function ToggleRow({
       <span>{label}</span>
       <span className="font-mono text-[10px] uppercase text-zinc-400">{pressed ? "on" : "off"}</span>
     </button>
+  );
+}
+
+/** Collapsible sidebar menu with a colored parent header. */
+function MenuBlock({
+  id,
+  title,
+  open,
+  onToggle,
+  accent,
+  testId,
+  children,
+}: {
+  id: SidebarMenu;
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  /** Active tint for the header (and signals that this menu is "engaged"). */
+  accent: "sky" | "amber" | "violet" | "zinc";
+  testId: string;
+  children: ReactNode;
+}) {
+  const Chevron = open ? ChevronDown : ChevronRight;
+  const tint =
+    accent === "sky"
+      ? "border-sky-400 bg-sky-500/20 text-sky-100"
+      : accent === "amber"
+        ? "border-amber-400 bg-amber-500/20 text-amber-100"
+        : accent === "violet"
+          ? "border-violet-400 bg-violet-500/20 text-violet-100"
+          : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800";
+  return (
+    <section data-testid={testId} data-menu={id} data-open={open}>
+      <button
+        type="button"
+        aria-expanded={open}
+        data-testid={`${testId}-toggle`}
+        onClick={onToggle}
+        className={clsx(
+          "mb-1.5 flex w-full items-center gap-1 rounded border px-2 py-1 text-left text-[10px] font-semibold uppercase tracking-wider",
+          tint,
+        )}
+      >
+        <Chevron className="size-3.5 shrink-0 opacity-80" />
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+      </button>
+      {open && children}
+    </section>
   );
 }
 
@@ -187,6 +237,44 @@ export function Toolbar({
     [level, base, playing],
   );
 
+  const [menus, setMenus] = useState<Record<SidebarMenu, boolean>>({
+    tools: true,
+    layers: true,
+    design: true,
+    enemies: true,
+  });
+  const [designOpen, setDesignOpen] = useState<ReadonlySet<DesignSectionId>>(
+    () => new Set(["background"]),
+  );
+
+  const toggleMenu = (id: SidebarMenu) =>
+    setMenus((now) => ({ ...now, [id]: !now[id] }));
+
+  const toggleDesign = (id: DesignSectionId) =>
+    setDesignOpen((now) => {
+      const next = new Set(now);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const watcherArmed = state.tool === "watcher";
+  const toolsAccent = watcherArmed || playing ? "zinc" : "sky";
+  const toolsTitle =
+    !playing && !watcherArmed && TOOLS[state.tool]
+      ? `Tools · ${TOOLS[state.tool].label}`
+      : "Tools";
+
+  const engagedLayers = LAYERS.filter(({ id }) => {
+    const layer = state.layers[id];
+    return !layer.visible || layer.locked;
+  });
+  const layersAccent = engagedLayers.length > 0 ? "amber" : "zinc";
+  const layersTitle =
+    engagedLayers.length > 0 ? `Layers · ${engagedLayers.length}` : "Layers";
+
+  const designAccent = designOpen.size > 0 ? "violet" : "zinc";
+
   return (
     <div className="flex h-full w-52 shrink-0 flex-col gap-4 overflow-y-auto border-r border-zinc-800 bg-zinc-950 p-3 text-zinc-100">
       <section>
@@ -226,38 +314,48 @@ export function Toolbar({
       </section>
 
       <div className="grid" data-testid="tool-panels" data-mode={state.playing ? "play" : "sandbox"}>
-        <Panel shown={!state.playing} from="left" title="Tools" testId="panel-sandbox">
-          <div className="flex flex-col gap-1" role="toolbar" aria-label="Level tools">
-            {TOOL_ORDER.map((id: ToolId, index) => {
-              const tool = TOOLS[id];
-              const active = state.tool === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={active}
-                  data-testid={`tool-${id}`}
-                  onClick={() => switchTool(store, env, id)}
-                  style={stagger(!state.playing, index)}
-                  className={clsx(
-                    "flex items-center justify-between rounded border px-2 py-1.5 text-left text-sm",
-                    rowMotion(!state.playing),
-                    active
-                      ? "border-sky-400 bg-sky-500/20 text-sky-100"
-                      : "border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800",
-                  )}
-                >
-                  <span>{tool.label}</span>
-                  <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
-                    {tool.hotkey}
-                  </kbd>
-                </button>
-              );
-            })}
-          </div>
+        <Panel shown={!state.playing} from="left" testId="panel-sandbox">
+          <MenuBlock
+            id="tools"
+            title={toolsTitle}
+            open={menus.tools}
+            onToggle={() => toggleMenu("tools")}
+            accent={toolsAccent}
+            testId="menu-tools"
+          >
+            <div className="flex flex-col gap-1" role="toolbar" aria-label="Level tools">
+              {TOOL_ORDER.map((id: ToolId, index) => {
+                const tool = TOOLS[id];
+                const active = state.tool === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`tool-${id}`}
+                    onClick={() => switchTool(store, env, id)}
+                    style={stagger(!state.playing, index)}
+                    className={clsx(
+                      "flex items-center justify-between rounded border px-2 py-1.5 text-left text-sm",
+                      rowMotion(!state.playing),
+                      active
+                        ? "border-sky-400 bg-sky-500/20 text-sky-100"
+                        : "border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800",
+                    )}
+                  >
+                    <span>{tool.label}</span>
+                    <kbd className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-400">
+                      {tool.hotkey}
+                    </kbd>
+                  </button>
+                );
+              })}
+            </div>
+          </MenuBlock>
         </Panel>
 
-        <Panel shown={state.playing} from="right" title="Playtest" testId="panel-play">
+        <Panel shown={state.playing} from="right" testId="panel-play">
+          <h2 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Playtest</h2>
           <div className="flex flex-col gap-1" role="toolbar" aria-label="Playtest tools">
             <ToggleRow
               shown={state.playing}
@@ -388,13 +486,28 @@ export function Toolbar({
         </div>
       </section>
 
-      <section>
-        <h2 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Layers</h2>
+      <MenuBlock
+        id="layers"
+        title={layersTitle}
+        open={menus.layers}
+        onToggle={() => toggleMenu("layers")}
+        accent={layersAccent}
+        testId="menu-layers"
+      >
         <ul className="flex flex-col gap-1">
           {LAYERS.map(({ id, label }) => {
             const layer = state.layers[id];
+            const engaged = !layer.visible || layer.locked;
             return (
-              <li key={id} className="flex items-center justify-between rounded bg-zinc-900 px-2 py-1 text-xs">
+              <li
+                key={id}
+                className={clsx(
+                  "flex items-center justify-between rounded border px-2 py-1 text-xs",
+                  engaged
+                    ? "border-amber-400/70 bg-amber-500/15 text-amber-50"
+                    : "border-transparent bg-zinc-900",
+                )}
+              >
                 <span className={clsx(!layer.visible && "text-zinc-500 line-through")}>{label}</span>
                 <span className="flex gap-1">
                   <button
@@ -420,15 +533,54 @@ export function Toolbar({
             );
           })}
         </ul>
-      </section>
+      </MenuBlock>
 
-      <DesignPanel
-        level={level}
-        onEdit={(next) => store.dispatch({ type: "edit", level: next })}
-        onApplyTerrain={() => store.dispatch({ type: "applyTerrain", style: level.terrainStyle })}
-        applyTerrainDisabled={!canApplyTerrain}
-        applyTerrainTitle={applyTerrainTitle}
-      />
+      <MenuBlock
+        id="design"
+        title="Design"
+        open={menus.design}
+        onToggle={() => toggleMenu("design")}
+        accent={designAccent}
+        testId="menu-design"
+      >
+        <DesignPanel
+          level={level}
+          open={designOpen}
+          onToggle={toggleDesign}
+          onEdit={(next) => store.dispatch({ type: "edit", level: next })}
+          onApplyTerrain={() => store.dispatch({ type: "applyTerrain", style: level.terrainStyle })}
+          applyTerrainDisabled={!canApplyTerrain}
+          applyTerrainTitle={applyTerrainTitle}
+        />
+      </MenuBlock>
+
+      <MenuBlock
+        id="enemies"
+        title="Enemies"
+        open={menus.enemies}
+        onToggle={() => toggleMenu("enemies")}
+        accent="sky"
+        testId="menu-enemies"
+      >
+        <div className="flex flex-col gap-1" role="toolbar" aria-label="Enemy placeables">
+          <button
+            type="button"
+            aria-pressed={watcherArmed}
+            data-testid="enemy-watcher"
+            title="Place a stationary Watcher sentry"
+            onClick={() => switchTool(store, env, "watcher")}
+            className={clsx(
+              "flex items-center justify-between rounded border px-2 py-1.5 text-left text-sm",
+              watcherArmed
+                ? "border-sky-400 bg-sky-500/20 text-sky-100"
+                : "border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800",
+            )}
+          >
+            <span>Watcher</span>
+            <span className="font-mono text-[10px] uppercase text-zinc-400">place</span>
+          </button>
+        </div>
+      </MenuBlock>
 
       </div>
 

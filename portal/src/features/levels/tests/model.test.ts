@@ -149,8 +149,32 @@ describe("model", () => {
         y1: 800,
         kind: "void",
       });
+      expect(parsed.level.bands[0]!.flow).toBeUndefined();
       expect(parsed.level.bands[0]!.slope).toBeUndefined();
     }
+
+    const flowed = addBand(createLevel("flow", "portrait"), {
+      id: "void-2",
+      x0: 20,
+      x1: 80,
+      y: 400,
+      kind: "void",
+      flow: "down",
+    });
+    expect(validateLevel(flowed)).toEqual([]);
+    const kept = parseLevel(serializeLevel(flowed));
+    expect(kept.ok).toBe(true);
+    if (kept.ok) expect(kept.level.bands[0]!.flow).toBe("down");
+
+    const badFlow = addBand(createLevel(), {
+      id: "void-3",
+      x0: 20,
+      x1: 80,
+      y: 400,
+      kind: "void",
+      flow: "sideways" as never,
+    });
+    expect(validateLevel(badFlow).join("\n")).toMatch(/flow must be down, up, right, or left/);
 
     const landable = addBand(createLevel(), {
       id: "band-1",

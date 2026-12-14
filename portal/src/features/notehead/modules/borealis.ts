@@ -7,9 +7,12 @@ import { surfaceBelow, type LogicalMass } from "./collide";
 import {
   SHIP_R,
   ledgeYAt,
+  svgViewFor,
+  worldFor,
   type Body,
   type Ledge,
   type PitchName,
+  type RegionId,
 } from "./sim";
 
 export const EXIT_BAND_ID = "exit-band";
@@ -27,12 +30,29 @@ export interface Borealis {
   homeX: number;
 }
 
-/** Logical range where an active Borealis drifts toward the ship. Twelve percent past three hull radii. */
-export const MAGNET_RANGE = SHIP_R * 3 * 1.12;
+/** Portrait logical points per view unit. Wide levels are about twice that. */
+const PORTRAIT_LOGICAL = SHIP_R / 7;
+/**
+ * On-screen distance where a Borealis starts drifting toward the ship.
+ * A wide-level pass about one ship-height under the orb is ~26 view units
+ * center to center; 32 catches that pass with a margin. Logical range and
+ * speed scale with the region so portrait and wide feel the same on screen.
+ */
+export const MAGNET_REACH = 32;
+/** Portrait logical range. Wide play uses {@link magnetFor}. */
+export const MAGNET_RANGE = MAGNET_REACH * PORTRAIT_LOGICAL;
 /** Gather distance. */
 export const COLLECT_RADIUS = SHIP_R * 1.3;
-/** How fast Borealis closes on the ship once magnetized (logical / s). Twelve percent past 720. */
+/** How fast Borealis closes on the ship once magnetized (portrait logical / s). */
 export const MAGNET_SPEED = 720 * 1.12;
+
+/** Logical pull radius and speed for a region, matched on screen. */
+export function magnetFor(regionId: RegionId): { range: number; speed: number } {
+  const view = svgViewFor(regionId);
+  const perView = worldFor(regionId).h / view.h;
+  const vsPortrait = perView / PORTRAIT_LOGICAL;
+  return { range: MAGNET_REACH * perView, speed: MAGNET_SPEED * vsPortrait };
+}
 
 /** A level's authored Borealis spot as a live, uncollected orb. */
 export function borealisFromSpot(spot: {
@@ -99,6 +119,8 @@ export function stepBorealis(
   list: readonly Borealis[],
   body: Body,
   dt: number,
+  range = MAGNET_RANGE,
+  speed = MAGNET_SPEED,
 ): { list: Borealis[]; collected: readonly Borealis[] } {
   if (dt <= 0 || list.length === 0) {
     return { list: [...list], collected: [] };
@@ -117,8 +139,8 @@ export function stepBorealis(
       collected.push(taken);
       return taken;
     }
-    if (dist >= MAGNET_RANGE || dist < 1e-6) return entry;
-    const step = Math.min(dist, MAGNET_SPEED * dt);
+    if (dist >= range || dist < 1e-6) return entry;
+    const step = Math.min(dist, speed * dt);
     const ux = dx / dist;
     const uy = dy / dist;
     return {

@@ -40,6 +40,8 @@ export function stepNoteTail(
   tail: NoteTail | null,
   body: Body,
   dt: number,
+  range = MAGNET_RANGE,
+  speed = MAGNET_SPEED,
 ): { tail: NoteTail | null; collected: NoteTail | null } {
   if (!tail || tail.collected || dt <= 0) {
     return { tail, collected: null };
@@ -51,10 +53,10 @@ export function stepNoteTail(
     const taken = { ...tail, collected: true, x: body.x, y: body.y };
     return { tail: taken, collected: taken };
   }
-  if (dist >= MAGNET_RANGE || dist < 1e-6) {
+  if (dist >= range || dist < 1e-6) {
     return { tail, collected: null };
   }
-  const step = Math.min(dist, MAGNET_SPEED * dt);
+  const step = Math.min(dist, speed * dt);
   const ux = dx / dist;
   const uy = dy / dist;
   return {

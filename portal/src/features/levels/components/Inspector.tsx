@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clsx } from "clsx";
+import { AppWindow } from "lucide-react";
 import { C_MAJOR, isVerticalVoid, worldOfView, type LedgeKind } from "../../notehead/modules/sim";
 import { questsOf, zoneAt } from "../containers";
 import { scaleOf } from "../geometry";
@@ -22,6 +23,7 @@ import {
   patchExit,
   patchStoryZone,
   patchTerrain,
+  patchWatcher,
   reorderBorealis,
   round2,
   setOriginEnter,
@@ -29,17 +31,41 @@ import {
   terrainById,
   validateLevel,
   validateRoute,
+  watcherById,
 } from "../model";
 import type { EditorState, EditorStore } from "../store";
 import { applySkeleton, CELL_MAX, CELL_MIN, DEFAULT_SKELETON, type SkeletonAlgorithm, type SkeletonOptions } from "../skeleton";
 import { copyTerrainSelection, deleteSelection, pasteTerrainClip } from "../tools";
 import { axisOf, DEFAULT_SPAN_VIEW, exitRange, openingFor } from "../tools/gestures";
-import type { LevelFile, PitchName } from "../types";
+import {
+  CHASE_BOUNDARY_PRESETS,
+  DEFAULT_CHASE_BOUNDARY,
+  DEFAULT_TEMPO,
+} from "../../notehead/modules/watchers";
+import {
+  WATCHER_FACING_LABELS,
+  WATCHER_FACINGS,
+  type LevelFile,
+  type PitchName,
+  type WatcherFacing,
+} from "../types";
 
+import { eventsFromSlots, rhythmLabel, slotsFromEvents } from "../rhythm-edit";
 import { PlayGems } from "./PlayGems";
+import { RhythmModal } from "./RhythmModal";
 import { RouteConfig, ExitEnterSelect, ExitTargetSelect } from "./RouteConfig";
 import { RouteList } from "./RouteList";
-import { BorealisPitchSelect, NumberField, Row, Section, TextField, button, field, select } from "./fields";
+import {
+  BorealisPitchSelect,
+  NumberField,
+  Row,
+  Section,
+  TextField,
+  ToolRow,
+  button,
+  field,
+  select,
+} from "./fields";
 
 const KINDS: LedgeKind[] = ["band", "step", "block", "void"];
 
@@ -96,6 +122,12 @@ export function Inspector({
   useEffect(() => setIdText(level.id), [level.id]);
   const [idError, setIdError] = useState<string | null>(null);
   useEffect(() => setIdError(null), [level.id]);
+  useEffect(() => setRhythmOpen(false), [selection?.kind, selection?.id]);
+  const [rhythmOpen, setRhythmOpen] = useState(false);
+  const [tempoText, setTempoText] = useState(level.tempo === undefined ? "" : String(level.tempo));
+  useEffect(() => {
+    setTempoText(level.tempo === undefined ? "" : String(level.tempo));
+  }, [level.id, level.tempo]);
 
   const sel = (() => {
     if (!selection) return null;
@@ -179,7 +211,7 @@ export function Inspector({
                 onChange={(e) => {
                   const kind = e.target.value as LedgeKind;
                   if (isVerticalVoid(band) && kind !== "void") {
-                    const { y0: _y0, y1: _y1, slope: _slope, ...rest } = band;
+                    const { y0: _y0, y1: _y1, slope: _slope, flow: _flow, ...rest } = band;
                     const half = (DEFAULT_SPAN_VIEW * scaleOf(level.view).sx) / 2;
                     edit({
                       ...level,
@@ -197,7 +229,13 @@ export function Inspector({
                     });
                     return;
                   }
-                  edit(patchBand(level, band.id, { kind }));
+                  edit(
+                    patchBand(
+                      level,
+                      band.id,
+                      kind === "void" ? { kind } : { kind, flow: undefined },
+                    ),
+                  );
                 }}
               >
                 {KINDS.map((k) => (
@@ -319,10 +357,10 @@ export function Inspector({
                 library={state.library}
                 self={level.id}
                 testId="exit-target"
-                onChange={(to) => edit(patchExit(level, exit.id, { to }))}
+                onChange={(patch) => edit(patchExit(level, exit.id, patch))}
               />
             </Row>
-            {exit.to !== undefined && (
+            {exit.to !== undefined && exit.route === undefined && (
               <>
                 <Row label="Arrives at">
                   <ExitEnterSelect
@@ -486,6 +524,183 @@ export function Inspector({
           </Section>
         );
       }
+      case "watcher": {
+        const spot = watcherById(level, selection.id);
+        if (!spot) return null;
+        const enabled = new Set<WatcherFacing>(
+          spot.positions && spot.positions.length > 0 ? spot.positions : WATCHER_FACINGS,
+        );
+        enabled.add(spot.facing);
+        const patchPositions = (next: Set<WatcherFacing>) => {
+          next.add(spot.facing);
+          const all =
+            next.size === 8 && WATCHER_FACINGS.every((h) => next.has(h));
+          edit(
+            patchWatcher(level, spot.id, {
+              positions: all ? undefined : ([...next].sort((a, b) => a - b) as WatcherFacing[]),
+            }),
+          );
+        };
+        const rhythmEvents = eventsFromSlots(spot.rhythm);
+        return (
+          <Section title={`Watcher ${spot.id}`}>
+            <NumberField
+              label="x"
+              value={spot.x}
+              onCommit={(n) => edit(patchWatcher(level, spot.id, { x: n }))}
+            />
+            <NumberField
+              label="y"
+              value={spot.y}
+              onCommit={(n) => edit(patchWatcher(level, spot.id, { y: n }))}
+            />
+            <ToolRow label="Start">
+              <span className="flex flex-wrap justify-end gap-1" role="group" aria-label="Watcher facing">
+                {WATCHER_FACINGS.map((facing) => (
+                  <button
+                    key={facing}
+                    type="button"
+                    data-testid={`watcher-facing-${facing}`}
+                    aria-pressed={spot.facing === facing}
+                    className={clsx(
+                      button,
+                      spot.facing === facing
+                        ? "border-sky-400 bg-sky-500/30 text-sky-100"
+                        : "text-zinc-400",
+                    )}
+                    onClick={() => {
+                      const next = new Set(enabled);
+                      next.add(facing);
+                      const all =
+                        next.size === 8 && WATCHER_FACINGS.every((h) => next.has(h));
+                      edit(
+                        patchWatcher(level, spot.id, {
+                          facing,
+                          positions: all
+                            ? undefined
+                            : ([...next].sort((a, b) => a - b) as WatcherFacing[]),
+                        }),
+                      );
+                    }}
+                  >
+                    {WATCHER_FACING_LABELS[facing]}
+                  </button>
+                ))}
+              </span>
+            </ToolRow>
+            <ToolRow label="Scan">
+              <span className="flex flex-wrap justify-end gap-1" role="group" aria-label="Watcher positions">
+                {WATCHER_FACINGS.map((facing) => {
+                  const on = enabled.has(facing);
+                  const locked = facing === spot.facing;
+                  return (
+                    <button
+                      key={facing}
+                      type="button"
+                      data-testid={`watcher-position-${facing}`}
+                      aria-pressed={on}
+                      disabled={locked}
+                      title={
+                        locked
+                          ? "Start heading stays in the scan"
+                          : on
+                            ? "In the scan — click to skip"
+                            : "Skipped — click to include"
+                      }
+                      className={clsx(
+                        button,
+                        on
+                          ? "border-sky-400 bg-sky-500/30 text-sky-100"
+                          : "border-zinc-800 bg-zinc-950 text-zinc-600",
+                        locked && "cursor-default opacity-70",
+                      )}
+                      onClick={() => {
+                        if (locked) return;
+                        const next = new Set(enabled);
+                        if (on) next.delete(facing);
+                        else next.add(facing);
+                        patchPositions(next);
+                      }}
+                    >
+                      {WATCHER_FACING_LABELS[facing]}
+                    </button>
+                  );
+                })}
+              </span>
+            </ToolRow>
+            <ToolRow label="Rhythm">
+              <button
+                type="button"
+                data-testid="watcher-rhythm-open"
+                title="Open the rhythm staff"
+                className={clsx(button, "max-w-[11rem] gap-1.5")}
+                onClick={() => setRhythmOpen(true)}
+              >
+                <span className="truncate">{rhythmLabel(rhythmEvents)}</span>
+                <AppWindow size={14} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </ToolRow>
+            {rhythmOpen && (
+              <RhythmModal
+                slots={slotsFromEvents(rhythmEvents)}
+                onClose={() => setRhythmOpen(false)}
+                onSet={(slots) => {
+                  const isDefault = slots.length === 1 && slots[0] === 0;
+                  edit(
+                    patchWatcher(level, spot.id, {
+                      rhythm: isDefault ? undefined : slots,
+                    }),
+                  );
+                  setRhythmOpen(false);
+                }}
+              />
+            )}
+            <NumberField
+              label="Leash"
+              value={spot.chaseBoundary ?? DEFAULT_CHASE_BOUNDARY}
+              onCommit={(n) =>
+                edit(
+                  patchWatcher(level, spot.id, {
+                    chaseBoundary:
+                      n === DEFAULT_CHASE_BOUNDARY || !(n > 0) ? undefined : n,
+                  }),
+                )
+              }
+            />
+            <div className="flex flex-wrap justify-end gap-1" role="group" aria-label="Watcher leash presets">
+              {CHASE_BOUNDARY_PRESETS.map((r) => {
+                const current = spot.chaseBoundary ?? DEFAULT_CHASE_BOUNDARY;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    data-testid={`watcher-leash-${r}`}
+                    aria-pressed={current === r}
+                    className={clsx(
+                      button,
+                      current === r && "border-sky-400 bg-sky-500/20 text-sky-100",
+                    )}
+                    onClick={() =>
+                      edit(
+                        patchWatcher(level, spot.id, {
+                          chaseBoundary: r === DEFAULT_CHASE_BOUNDARY ? undefined : r,
+                        }),
+                      )
+                    }
+                  >
+                    {r}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] leading-snug text-zinc-500">
+              Steps one scan heading per rhythm attack, then holds one beat. The
+              cone lights while the ship is inside it. Leash is the chase radius
+              in view units.
+            </p>
+          </Section>
+        );
+      }
     }
   })();
 
@@ -527,8 +742,42 @@ export function Inspector({
             <option value="wide">wide 1108x616 (viewfinder)</option>
           </select>
         </Row>
+        <Row label="Tempo">
+          <input
+            className={field}
+            value={tempoText}
+            placeholder={String(DEFAULT_TEMPO)}
+            inputMode="decimal"
+            aria-label="Level tempo"
+            data-testid="level-tempo"
+            onChange={(e) => setTempoText(e.target.value)}
+            onBlur={() => {
+              const text = tempoText.trim();
+              if (text === "") {
+                if (level.tempo !== undefined) edit({ ...level, tempo: undefined });
+                return;
+              }
+              const n = Number(text);
+              if (!Number.isFinite(n) || n <= 0) {
+                setTempoText(level.tempo === undefined ? "" : String(level.tempo));
+                return;
+              }
+              const next = round2(n);
+              const tempo = next === DEFAULT_TEMPO ? undefined : next;
+              if (tempo !== level.tempo) edit({ ...level, tempo });
+              else setTempoText(level.tempo === undefined ? "" : String(level.tempo));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                setTempoText(level.tempo === undefined ? "" : String(level.tempo));
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        </Row>
         <p className="text-[10px] leading-snug text-zinc-500">
-          Changing the view keeps logical coordinates, so shapes re-project. A wide level uses a larger world with one scale on both axes, so a portrait or landscape shape sits in its lower-left. Wide plays through a camera that follows the ship. Portrait plays that background's portrait video. Pick the background and terrain style under Design.
+          Changing the view keeps logical coordinates, so shapes re-project. A wide level uses a larger world with one scale on both axes, so a portrait or landscape shape sits in its lower-left. Wide plays through a camera that follows the ship. Portrait plays that background's portrait video. Pick the background and terrain style under Design. Tempo is beats per minute for Watchers. Blank is {DEFAULT_TEMPO}.
         </p>
         <p className="text-xs text-zinc-400">
           {level.terrain.length} terrain, {level.bands.length} bands, {level.borealis.length} Borealis,{" "}

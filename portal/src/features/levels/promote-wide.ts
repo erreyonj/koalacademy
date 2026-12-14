@@ -48,6 +48,7 @@ export function needsWidePromote(level: LevelFile): boolean {
   }
   for (const zone of level.containers ?? []) pts.push(...zone.points);
   for (const zone of level.zones ?? []) pts.push(...zone.points);
+  for (const w of level.watchers ?? []) pts.push(w);
   if (pts.length === 0) return false;
   if (!pts.every((p) => inOldWorld(p.x, p.y))) return false;
   const xs = pts.map((p) => p.x);
@@ -124,6 +125,14 @@ export function promoteWideLevel(level: LevelFile): LevelFile {
           zones: level.zones.map((zone) => ({
             ...zone,
             points: zone.points.map((p) => point(p, world.w, world.h)),
+          })),
+        }
+      : {}),
+    ...(level.watchers
+      ? {
+          watchers: level.watchers.map((w) => ({
+            ...w,
+            ...point(w, world.w, world.h),
           })),
         }
       : {}),

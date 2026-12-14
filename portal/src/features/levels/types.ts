@@ -77,13 +77,13 @@ export interface WatcherSpot {
    * Enabled headings. Absent means all eight. A stored list must include
    * `facing`. Play walks clockwise from `facing` through this set.
    */
-  positions?: WatcherFacing[];
+  positions?: readonly WatcherFacing[];
   /**
    * Attack onsets in one beat. Integers 0–3 are sixteenth indices; other
    * values are fractions of the beat. Absent means `[0]`. After the beat,
    * the watcher holds for one beat, then repeats.
    */
-  rhythm?: WatcherRhythmSlot[];
+  rhythm?: readonly WatcherRhythmSlot[];
   /**
    * Leash radius in view units around the origin. Absent means the default
    * (see `DEFAULT_CHASE_BOUNDARY`). Leaving it ends a chase and resyncs.

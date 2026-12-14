@@ -16,7 +16,7 @@ test("Koalastronomer full UX loop: intro, touch toggle outside shell, circular b
   page,
 }) => {
   // 1. Navigate from Toolkit > Games to Koalastronomer
-  await page.goto("/toolkit/games/");
+  await page.goto("/tools/games/");
   const gameLink = page.getByRole("link", { name: "Koalastronomer" });
   await expect(gameLink).toBeVisible();
   await gameLink.click();
@@ -350,7 +350,7 @@ test("Koalastronomer full UX loop: intro, touch toggle outside shell, circular b
 test("Insufficient Calibration shows 'Needs N Calibration' on ring cogs and links to Archive", async ({
   page,
 }) => {
-  await page.goto("/toolkit/games/koalastronomer/");
+  await page.goto("/tools/games/koalastronomer/");
   await page.evaluate(() => {
     window.localStorage.setItem(
       "koalastronomer-save",
@@ -382,7 +382,7 @@ test("Insufficient Calibration shows 'Needs N Calibration' on ring cogs and link
 test("Hard mode charges 1 Calibration per failed or abandoned trace", async ({
   page,
 }) => {
-  await page.goto("/toolkit/games/koalastronomer/");
+  await page.goto("/tools/games/koalastronomer/");
   await page.evaluate(() => {
     window.localStorage.setItem(
       "koalastronomer-save",
@@ -431,7 +431,7 @@ test("Hard mode charges 1 Calibration per failed or abandoned trace", async ({
 test("Hard mode soft lock shows Game Over and resets to the intro", async ({
   page,
 }) => {
-  await page.goto("/toolkit/games/koalastronomer/");
+  await page.goto("/tools/games/koalastronomer/");
   await page.evaluate(() => {
     window.localStorage.setItem(
       "koalastronomer-save",
@@ -496,7 +496,7 @@ test("Easy opens a backup record set only once Calibration runs dry", async ({
       { points: calibrationPoints, ids: MERCURY_PRIMARY },
     );
 
-  await page.goto("/toolkit/games/koalastronomer/");
+  await page.goto("/tools/games/koalastronomer/");
   // Enough Calibration for the cheapest ring: backups stay hidden
   await seed(4);
   await page.reload();
@@ -522,7 +522,7 @@ test("Easy opens a backup record set only once Calibration runs dry", async ({
 test("Finishing Easy's primary records leads to Calibrate Telescope", async ({
   page,
 }) => {
-  await page.goto("/toolkit/games/koalastronomer/");
+  await page.goto("/tools/games/koalastronomer/");
   await page.evaluate(() => {
     window.localStorage.setItem(
       "koalastronomer-save",
@@ -568,7 +568,7 @@ test("Finishing Easy's primary records leads to Calibrate Telescope", async ({
 test("Medium records chain 3 bearings, and the last record points to the telescope", async ({
   page,
 }) => {
-  await page.goto("/toolkit/games/koalastronomer/");
+  await page.goto("/tools/games/koalastronomer/");
   await page.evaluate(() => {
     window.localStorage.setItem(
       "koalastronomer-save",
@@ -620,7 +620,7 @@ test("Medium records chain 3 bearings, and the last record points to the telesco
 });
 
 test("Touch mode traces a ring with one continuous slide", async ({ page }) => {
-  await page.goto("/toolkit/games/koalastronomer/");
+  await page.goto("/tools/games/koalastronomer/");
   await page.evaluate(() => {
     window.localStorage.setItem(
       "koalastronomer-save",
@@ -717,7 +717,7 @@ test("Touch mode traces a ring with one continuous slide", async ({ page }) => {
 test("New Body finale shows a win screen, then New Game on that sector", async ({
   page,
 }) => {
-  await page.goto("/toolkit/games/koalastronomer/");
+  await page.goto("/tools/games/koalastronomer/");
   await page.evaluate(() => {
     window.localStorage.setItem(
       "koalastronomer-save",
@@ -785,7 +785,7 @@ test.describe("Fullscreen game shell", () => {
   test("Koalastronomer initializes, hides site chrome, and exits to Games", async ({
     page,
   }) => {
-    await page.goto("/toolkit/games/koalastronomer/");
+    await page.goto("/tools/games/koalastronomer/");
     await expect(page.getByTestId("game-initializing")).toContainText(
       "Initializing",
     );
@@ -825,7 +825,7 @@ test.describe("Fullscreen game shell", () => {
   });
 
   test("Staff DeCode initializes into fullscreen too", async ({ page }) => {
-    await page.goto("/toolkit/games/staff-decode/");
+    await page.goto("/tools/games/staff-decode/");
     await expect(page.getByTestId("game-initializing")).toBeVisible();
     await expect(page.getByTestId("game-fullscreen")).toBeVisible();
     await expect(page.locator(".site-header")).toBeHidden();

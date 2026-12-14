@@ -17,23 +17,23 @@ export default function GamesPage() {
       lcd="Games — Ready"
     >
       <p>
-        <Link href="/toolkit/games/staff-decode/">Staff DeCode</Link> — crack a
+        <Link href="/tools/games/staff-decode/">Staff DeCode</Link> — crack a
         five-room run of safes by turning the dial to each code letter&apos;s
         treble pitch and matching the note value with the stethoscope.
       </p>
       <p>
-        <Link href="/toolkit/games/koalastronomer/">Koalastronomer</Link> —
+        <Link href="/tools/games/koalastronomer/">Koalastronomer</Link> —
         recover damaged observatory records by their musical intervals to earn
         Calibration, then align the linked telescope gears to chart the night
         sky.
       </p>
       <p>
-        <Link href="/toolkit/games/notehead/">Notehead</Link> — slingshot a
+        <Link href="/tools/games/notehead/">Notehead</Link> — slingshot a
         notehead ship. Three prototypes: a launch site, a stair run, and a
         notch with two frequency bands.
       </p>
       <p>
-        <Link href="/toolkit/games/salad-bowl/">Salad Bowl</Link> — the
+        <Link href="/tools/games/salad-bowl/">Salad Bowl</Link> — the
         bowl game in three rounds: Describe, Charades, then One Word.
         Free-for-all cards from the class, or a Koala/Music deck from the
         teacher.

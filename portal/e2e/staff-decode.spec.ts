@@ -20,7 +20,7 @@ async function waitForCipherReveal(
 test("Staff DeCode start screen opens and closes the leaderboard panel", async ({
   page,
 }) => {
-  await page.goto("/toolkit/games/staff-decode/");
+  await page.goto("/tools/games/staff-decode/");
   await expect(page.getByTestId("staff-decode-stage")).toHaveAttribute(
     "data-phase",
     "start",
@@ -37,7 +37,7 @@ test("Staff DeCode full game loop: start, cipher, wrong pitch, wrong value, clea
   page,
 }) => {
   // 1. Navigate from Toolkit > Games to Staff DeCode
-  await page.goto("/toolkit/games/");
+  await page.goto("/tools/games/");
   const staffDecodeLink = page.getByRole("link", { name: "Staff DeCode" });
   await expect(staffDecodeLink).toBeVisible();
   await staffDecodeLink.click();
@@ -318,7 +318,7 @@ test("Staff DeCode phone thumb layout: rules, robber pick, mini dial swipe", asy
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/toolkit/games/staff-decode/");
+  await page.goto("/tools/games/staff-decode/");
 
   const stage = page.getByTestId("staff-decode-stage");
   await expect(stage).toHaveAttribute("data-phase", "start");

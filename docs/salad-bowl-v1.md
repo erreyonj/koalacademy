@@ -113,7 +113,7 @@ cd portal && npm run dev
 | Multi-device E2E | `SB_E2E=1 npm run test:e2e` in `portal/` (needs local stack + functions serve + dev server) | Teacher + 3 student contexts: join, cards, moderation, teams, a played turn, clue privacy, pause overlay, mid-turn refresh/rejoin, clear bowl |
 
 Typecheck and static export: `npm run lint && npm run build` in `portal/` (both green as of
-this slice — `/toolkit/games/` and `/toolkit/games/salad-bowl/` render in `out/`).
+this slice — `/tools/games/` and `/tools/games/salad-bowl/` render in `out/`).
 
 ## Privacy and retention
 

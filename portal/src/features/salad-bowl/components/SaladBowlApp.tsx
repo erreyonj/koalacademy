@@ -156,7 +156,7 @@ function Shell({
         {showStatus ? (
           <ConnectionBadge connection={session.connection} />
         ) : (
-          <Link className="back-link" href="/toolkit/games/">
+          <Link className="back-link" href="/tools/games/">
             ← Games
           </Link>
         )}

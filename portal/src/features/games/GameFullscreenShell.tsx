@@ -27,7 +27,7 @@ export const GAME_INIT_MS = 2500;
 export const GAME_BOOT_MIN_MS = 900;
 /** Held after a load so a failed file is visible before the game starts. */
 const GAME_BOOT_FAILED_MS = 1800;
-const GAMES_PATH = "/toolkit/games/";
+const GAMES_PATH = "/tools/games/";
 
 interface GameShell {
   /** Opens the same "Leave game?" confirmation as the corner button. */

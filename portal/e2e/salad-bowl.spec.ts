@@ -15,7 +15,7 @@ import {
  */
 test.skip(process.env.SB_E2E !== "1", "Set SB_E2E=1 with the local stack running");
 
-const GAME_URL = "/toolkit/games/salad-bowl/";
+const GAME_URL = "/tools/games/salad-bowl/";
 const STUDENTS = ["Maya", "Leo", "Zoe"] as const;
 
 async function newDevice(browser: import("@playwright/test").Browser) {

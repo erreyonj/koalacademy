@@ -24,6 +24,30 @@
     Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://fyurkhqtujqrbqlsiuyu.supabase.co wss://fyurkhqtujqrbqlsiuyu.supabase.co https://challenges.cloudflare.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 
 [[redirects]]
+  from = "/toolkit/glossary"
+  to = "/tools/glossary/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/toolkit/glossary/*"
+  to = "/tools/glossary/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/toolkit/games"
+  to = "/tools/games/"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/toolkit/games/*"
+  to = "/tools/games/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
   from = "/tools/scale-hand"
   to = "/tools/keys-lite/one-octave/"
   status = 301

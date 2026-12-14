@@ -198,7 +198,6 @@ export function LevelArt({
             y={at.y}
             facing={w.facing}
             alert={w.alert}
-            unwind={w.unwind}
             still={look.still}
             testId={`watcher-${w.id}`}
           />

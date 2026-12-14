@@ -3,7 +3,6 @@ import { addWatcher, createLevel, parseLevel, serializeLevel, validateLevel } fr
 import {
   DEFAULT_CHASE_BOUNDARY,
   facingAt,
-  liveWatchers,
   outsideLeash,
   shipInCone,
   spinDegrees,
@@ -66,22 +65,14 @@ describe("watcher beat clock", () => {
     expect(facingAt({ facing: 0, rhythm: [0] }, 0)).toBe(1);
   });
 
-  it("unwinds a return to the start instead of continuing clockwise", () => {
-    expect(spinDegrees(2, 0, true)).toBe(-90);
-    expect(spinDegrees(2, 0, false)).toBe(270);
-    expect(spinDegrees(7, 0, true)).toBe(45);
-    const spot = {
-      id: "watcher-1",
-      x: 1,
-      y: 2,
-      facing: 0 as const,
-      positions: [0, 1, 2] as const,
-    };
-    const pose = (t: number) =>
-      liveWatchers([spot], undefined, "portrait", t, { x: 0, y: 0 })[0]!;
-    expect(pose(0).unwind).toBe(false);
-    expect(pose(BEAT * 4).facing).toBe(0);
-    expect(pose(BEAT * 4).unwind).toBe(true);
+  it("swings back across the open arc instead of the long clockwise way", () => {
+    // NW → SW is six steps clockwise (through the closed side) and two steps back through W.
+    expect(spinDegrees(7, 5)).toBe(-90);
+    expect(spinDegrees(5, 6)).toBe(45);
+    expect(spinDegrees(6, 7)).toBe(45);
+    // Neighbors the other way around the circle stay clockwise.
+    expect(spinDegrees(7, 0)).toBe(45);
+    expect(spinDegrees(2, 0)).toBe(-90);
   });
 
   it("sees a ship inside the N wedge and not one beside it", () => {

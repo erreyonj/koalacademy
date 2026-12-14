@@ -199,18 +199,12 @@ export function facingAt(
 
 /**
  * Signed degrees from `from` to `to`. Positive is clockwise.
- * A return to the start unwinds backward, unless that step is a single
- * eighth-turn (the headings are neighbors, so clockwise stays in the open).
+ * The long way around crosses the headings that were left out of the scan,
+ * so a step wider than half a turn goes back the short way.
  */
-export function spinDegrees(from: WatcherFacing, to: WatcherFacing, unwind: boolean): number {
+export function spinDegrees(from: WatcherFacing, to: WatcherFacing): number {
   const clockwise = ((to - from + 8) % 8) * 45;
-  if (unwind && clockwise > 45) return clockwise - 360;
-  return clockwise;
-}
-
-/** True on the attack that lands back on the start heading. */
-export function isReturn(cycleLength: number, attacks: number): boolean {
-  return cycleLength > 1 && attacks > 0 && attacks % cycleLength === 0;
+  return clockwise > 180 ? clockwise - 360 : clockwise;
 }
 
 /**
@@ -259,8 +253,6 @@ export interface LiveWatcher {
   x: number;
   y: number;
   facing: WatcherFacing;
-  /** This pose is the wrap back to the start. The mark spins backward. */
-  unwind: boolean;
   alert: boolean;
 }
 
@@ -273,15 +265,12 @@ export function liveWatchers(
   ship: { x: number; y: number },
 ): LiveWatcher[] {
   return spots.map((spot) => {
-    const cycle = positionsOf(spot);
-    const attacks = attackCount(elapsedSeconds, tempo, rhythmOf(spot));
-    const facing = cycle[attacks % cycle.length]!;
+    const facing = facingAt(spot, elapsedSeconds, tempo);
     return {
       id: spot.id,
       x: spot.x,
       y: spot.y,
       facing,
-      unwind: isReturn(cycle.length, attacks),
       alert: shipInCone(spot, facing, ship, view),
     };
   });

@@ -723,13 +723,14 @@ export function PlaytestView({
 
   const state = frame?.state ?? null;
   const pull = frame?.pull ?? null;
-  if (!scene || !state) {
+  if (!scene) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-zinc-400">
         This level cannot be played yet.
       </div>
     );
   }
+  if (!state) return <div className="h-full bg-zinc-950" />;
 
   const pad = 14;
   // A wide level is seen through the camera window. Every other level shows its whole frame.
@@ -944,7 +945,6 @@ export function PlaytestView({
                   y={at.y}
                   facing={w.facing}
                   alert={w.alert}
-                  unwind={w.unwind}
                   testId={`play-watcher-${w.id}`}
                 />
               );

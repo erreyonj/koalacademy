@@ -253,7 +253,82 @@ export const HELLO: SongScore = {
   sections: helloForm.sections,
 };
 
-export const SONG_SCORES: SongScore[] = [HELLO];
+const RH_THIRD: Finger[] = [1, 3];
+
+/**
+ * Left hand: thumb on every bass note, finger 2 on the low F.
+ * Right hand holds the third above (thumb and 3).
+ */
+function bigKidStep(
+  beats: number,
+  bass: string,
+  chord: string[],
+  symbol: string,
+): SongStep {
+  return {
+    beats,
+    bass,
+    chord,
+    symbol,
+    bassFinger: bass === "F4" ? 2 : 1,
+    chordFingers: RH_THIRD,
+    section: "Chords",
+  };
+}
+
+/** G → G# → A under a held C–E. */
+function bigKidWalk(): SongStep[] {
+  return [
+    bigKidStep(1, "G4", ["C5", "E5"], "C/G"),
+    bigKidStep(1, "G#4", ["C5", "E5"], "C+/G#"),
+    bigKidStep(2, "A4", ["C5", "E5"], "Am"),
+  ];
+}
+
+/**
+ * Four bars from the chord MIDI, quantized to the beat.
+ * Bar 2 holds C/F for three beats, then Bdim/F. Bar 4 is F then G#dim.
+ */
+const bigKidForm = buildForm([
+  {
+    id: "chords",
+    label: "Chords",
+    bars: 4,
+    steps: [
+      ...bigKidWalk(),
+      bigKidStep(3, "F4", ["C5", "E5"], "C/F"),
+      bigKidStep(1, "F4", ["B4", "D5"], "Bdim/F"),
+      ...bigKidWalk(),
+      bigKidStep(2, "F4", ["A4", "C5"], "F"),
+      bigKidStep(2, "G#4", ["B4", "D5"], "G#dim"),
+    ],
+  },
+]);
+
+/** C4–E5: the loop lives between F4 and E5. */
+const BIG_KID_KEYBOARD: SongKeyboard = {
+  startLetter: "C",
+  startOctave: 4,
+  whiteCount: 10,
+};
+
+export const BIG_KID_AGAIN: SongScore = {
+  id: "big-kid-again",
+  code: "SG-02",
+  title: "Big Kid Again",
+  artist: "Chance the Rapper",
+  description:
+    "Four-bar chord loop in C. Left hand plays the bottom note — thumb on every bass note, finger 2 on the low F.",
+  href: "/tools/keys-lite/songs/big-kid-again/",
+  bpm: 76,
+  key: "C",
+  timeSignature: "4/4",
+  keyboard: BIG_KID_KEYBOARD,
+  steps: bigKidForm.steps,
+  sections: bigKidForm.sections,
+};
+
+export const SONG_SCORES: SongScore[] = [HELLO, BIG_KID_AGAIN];
 
 export function songById(id: string): SongScore | undefined {
   return SONG_SCORES.find((song) => song.id === id);

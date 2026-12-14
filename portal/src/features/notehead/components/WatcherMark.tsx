@@ -1,9 +1,9 @@
 /**
  * Watcher sentry mark: pointy hex body, slit eye on the facing seam, and a
  * vision cone. Drawn in view space (+y down). Facing is an eight-way
- * heading: 0 N … 7 NW. A forward step eases clockwise. A return to the
- * start eases back the other way, so the cone retraces the scan. The pupil
- * stays fixed to the mauve tip seam.
+ * heading: 0 N … 7 NW. Each step takes the short arc, so a gap in the scan
+ * swings back across the open headings instead of the long way into the
+ * wall. The pupil stays fixed to the mauve tip seam.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -71,7 +71,6 @@ export function WatcherMark({
   selected = false,
   showCone = true,
   alert = false,
-  unwind = false,
   still = false,
   testId = "watcher",
 }: {
@@ -83,8 +82,6 @@ export function WatcherMark({
   showCone?: boolean;
   /** The ship is inside the cone. Brighter fill, no gameplay effect. */
   alert?: boolean;
-  /** Spin back to this heading instead of continuing clockwise. */
-  unwind?: boolean;
   /** Snap the turn. Also snaps when the system asks for reduced motion. */
   still?: boolean;
   testId?: string;
@@ -106,9 +103,9 @@ export function WatcherMark({
     const next = facing * 45;
     const current = ((spin.current % 360) + 360) % 360;
     let delta = (next - current + 360) % 360;
-    // A return wider than one eighth-turn would keep turning clockwise
-    // through the closed headings. Spin back along the scan instead.
-    if (unwind && delta > 45) delta -= 360;
+    // Wider than a half turn is the long way, through headings left out of
+    // the scan. Spin back the short way.
+    if (delta > 180) delta -= 360;
     if (snap || delta === 0) {
       spin.current = next;
       setDeg(next);
@@ -128,7 +125,7 @@ export function WatcherMark({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [facing, snap, unwind]);
+  }, [facing, snap]);
   const r = WATCHER_R;
   const verts = hexVerts(r);
   // Two mauve triangles share the tip (vertex 0): (0,1) and (5,0).

@@ -18,6 +18,7 @@ import { borealisTool } from "./borealis";
 import { enterExitTool } from "./enter-exit";
 import { selectTool } from "./select";
 import { terrainTool } from "./terrain";
+import { watcherTool } from "./watcher";
 import { zonesTool } from "./zones";
 import type { EditorTool, KeyInput, Mods, ToolCtx } from "./types";
 
@@ -30,9 +31,10 @@ export const TOOLS: Record<ToolId, EditorTool> = {
   borealis: borealisTool,
   zones: zonesTool,
   "enter-exit": enterExitTool,
+  watcher: watcherTool,
 };
 
-/** Toolbar order. */
+/** Toolbar order. Watcher is armed from Enemies, not listed here. */
 export const TOOL_ORDER: readonly ToolId[] = [
   "select",
   "terrain",

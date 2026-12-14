@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { clsx } from "clsx";
-import { GripVertical, X } from "lucide-react";
+import { EyeOff, GripVertical, X } from "lucide-react";
 import type { EditorState, EditorStore } from "../store";
 
 /**
  * The route, as a list of level ids. Click a row to open that level, drag a
- * row to reorder, press the cross to remove it from the route.
+ * row to reorder, press the eye to keep it in the file but block travel to it,
+ * press the cross to remove it from the route.
  */
 export function RouteList({ store, state }: { store: EditorStore; state: EditorState }) {
   const { library, activeIndex } = state;
@@ -60,11 +61,32 @@ export function RouteList({ store, state }: { store: EditorStore; state: EditorS
           <span className="w-4 shrink-0 text-right font-mono text-[10px] text-zinc-500">{i + 1}</span>
           <button
             type="button"
-            className="min-w-0 flex-1 truncate text-left font-mono"
+            className={clsx(
+              "min-w-0 flex-1 truncate text-left font-mono",
+              level.hidden && "text-zinc-500 line-through",
+            )}
             aria-current={i === activeIndex ? "true" : undefined}
             onClick={() => store.dispatch({ type: "selectLevel", index: i })}
           >
             {level.id}
+          </button>
+          <button
+            type="button"
+            aria-pressed={level.hidden === true}
+            aria-label={
+              level.hidden
+                ? `Show ${level.id}. Travel to it is blocked.`
+                : `Hide ${level.id}. It stays in the route, and nothing can travel to it.`
+            }
+            title={level.hidden ? "Hidden — travel blocked" : "Hide from travel"}
+            data-testid={`hide-level-${level.id}`}
+            className={clsx(
+              "rounded p-0.5 hover:bg-zinc-700",
+              level.hidden ? "text-amber-300" : "text-zinc-500 hover:text-zinc-100",
+            )}
+            onClick={() => store.dispatch({ type: "hideLevel", index: i })}
+          >
+            <EyeOff aria-hidden className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"

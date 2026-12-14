@@ -16,6 +16,7 @@ import {
   validateRoute,
   type ParseSetResult,
 } from "./model";
+import { promoteWideLevels } from "./promote-wide";
 import type { LevelFile } from "./types";
 
 /** The route autosave: every level plus which one is open. */
@@ -89,7 +90,7 @@ export function loadDraft(): Draft | null {
         named !== undefined && parsed.levels.some((l) => l.id === named) ? named : undefined;
       const name = typeof saved.name === "string" ? cleanRouteName(saved.name) : null;
       return {
-        levels: parsed.levels,
+        levels: promoteWideLevels(parsed.levels),
         activeIndex,
         ...(origin ? { origin } : {}),
         ...(name ? { name } : {}),
@@ -98,7 +99,9 @@ export function loadDraft(): Draft | null {
     const legacy = storage()?.getItem(LEGACY_STORAGE_KEY);
     if (!legacy) return null;
     const parsed = parseLevel(legacy, { draft: true });
-    return parsed.ok ? { levels: [parsed.level], activeIndex: 0 } : null;
+    return parsed.ok
+      ? { levels: promoteWideLevels([parsed.level]), activeIndex: 0 }
+      : null;
   } catch {
     return null;
   }

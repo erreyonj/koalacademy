@@ -99,6 +99,7 @@ function fillCoarseField(
   thickness: number,
   phaseSeed: number,
   t: number,
+  drift: number,
 ): void {
   const invW = w > 1 ? 1 / (w - 1) : 0;
   const invH = h > 1 ? 1 / (h - 1) : 0;
@@ -140,9 +141,11 @@ function fillCoarseField(
       const sw = s + warp;
 
       // Sweeping diagonal plumes & recessed dark valleys (fine-grain mist silhouette).
-      const swell = 0.5 + 0.5 * Math.sin(sw * 0.025 + t * 0.17);
-      const plume = 0.5 + 0.5 * Math.sin(sw * 0.056 - d * 2.4 - t * 0.24);
-      const wisp = 0.5 + 0.5 * Math.cos(sw * 0.115 + d * 3.6 + t * 0.29);
+      const along = t;
+      const across = t * drift;
+      const swell = 0.5 + 0.5 * Math.sin(sw * 0.025 + along * 0.17);
+      const plume = 0.5 + 0.5 * Math.sin(sw * 0.056 - d * 2.4 - across * 0.24);
+      const wisp = 0.5 + 0.5 * Math.cos(sw * 0.115 + d * 3.6 + across * 0.29);
 
       // Sharpen crests so taller plumes billow out while valleys dip cleanly back.
       const crest = swell * swell * 0.44 + plume * 0.24 + wisp * 0.08;
@@ -150,7 +153,7 @@ function fillCoarseField(
       const normD = d / reach;
 
       // Sculpted luminous grain ridges & darker pockets inside the mid-field.
-      const ridgeWave = Math.sin(sw * 0.041 - d * 4.1 + t * 0.2);
+      const ridgeWave = Math.sin(sw * 0.041 - d * 4.1 + across * 0.2);
       const ridge = 0.64 + 0.36 * (0.5 + 0.5 * ridgeWave);
 
       let dens = normD < 1 ? Math.pow(1 - normD, 1.55) * ridge : 0;
@@ -183,6 +186,7 @@ export function VoidRibbon({
   inwardX,
   inwardY,
   thickness = VOID_THICKNESS,
+  pointOut = false,
   testId,
 }: {
   x1: number;
@@ -193,6 +197,8 @@ export function VoidRibbon({
   inwardX: number;
   inwardY: number;
   thickness?: number;
+  /** Grain travels away from the line, toward `inward`. Otherwise it drifts back to the line. */
+  pointOut?: boolean;
   testId?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -240,11 +246,13 @@ export function VoidRibbon({
         thickness,
         phaseSeed,
         t,
+        pointOut ? -1 : 1,
       );
 
-      // Slow drift pulling fine stipple particles outward into the white void.
-      const scrollA = Math.floor(t * 9);
-      const scrollB = Math.floor(t * 16);
+      // Stipple travels toward the line, or out along the flow when the stroke set one.
+      const scrollSign = pointOut ? -1 : 1;
+      const scrollA = Math.floor(t * 9) * scrollSign;
+      const scrollB = Math.floor(t * 16) * scrollSign;
       const driftX = Math.floor(Math.sin(t * 0.35) * 6);
 
       for (let py = 0; py < h; py += 1) {
@@ -326,7 +334,7 @@ export function VoidRibbon({
 
     register(paint);
     return () => unregister(paint);
-  }, [length, thickness, flip, phaseSeed]);
+  }, [length, thickness, flip, phaseSeed, pointOut]);
 
   if (length <= 0) return null;
   return (

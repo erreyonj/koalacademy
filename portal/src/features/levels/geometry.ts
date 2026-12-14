@@ -9,12 +9,16 @@
 import {
   LANDSCAPE_REGION,
   LAUNCH_REGION,
+  SHIP_R,
+  WIDE_HULL_H,
+  WIDE_HULL_W,
   WIDE_REGION,
   worldOfView,
   fromSvgPoint,
   ledgeEnds,
   svgViewFor,
   toSvg,
+  voidInwardPoint,
   landscapeCameraFrame,
   type RegionId,
   type SvgViewSize,
@@ -59,6 +63,17 @@ export function scaleOf(view: LevelView): { sx: number; sy: number } {
   const size = viewSizeOf(view);
   const world = worldOfView(view);
   return { sx: world.w / size.w, sy: world.h / size.h };
+}
+
+/**
+ * View-space radii of the drawn hull. The collision shape is a logical circle
+ * of `SHIP_R`. Landscape maps that circle to an ellipse. Wide draws a pill
+ * {@link WIDE_HULL_W} across and {@link WIDE_HULL_H} tall.
+ */
+export function shipGaugeRadii(view: LevelView): { rx: number; ry: number } {
+  if (view === "wide") return { rx: WIDE_HULL_W / 2, ry: WIDE_HULL_H / 2 };
+  const { sx, sy } = scaleOf(view);
+  return { rx: SHIP_R / sx, ry: SHIP_R / sy };
 }
 
 export interface Rect {
@@ -266,6 +281,26 @@ export function bandEndsView(view: LevelView, band: BandSpot): [Pt, Pt] {
   return [toView(view, a), toView(view, b)];
 }
 
+/**
+ * Where a void ribbon aims. A drawn void points off the stroke; an older void
+ * with no flow still aims at the middle of the frame.
+ */
+export function voidInwardView(
+  view: LevelView,
+  band: BandSpot,
+  frame: { w: number; h: number },
+): Pt {
+  const [a, b] = bandEndsView(view, band);
+  return voidInwardPoint(
+    (a.x + b.x) / 2,
+    (a.y + b.y) / 2,
+    band.kind === "void" ? band.flow : undefined,
+    (x, y) => toView(view, { x, y }),
+    frame.w / 2,
+    frame.h / 2,
+  );
+}
+
 // Exit geometry
 
 /** The span an opening covers, drawn along its frame edge, in view space. */
@@ -303,6 +338,8 @@ export function layerOf(kind: Selection["kind"]): LayerId {
     case "enter":
     case "exit":
       return "enterExit";
+    case "watcher":
+      return "enemies";
   }
 }
 
@@ -313,6 +350,7 @@ export function defaultLayers(): Layers {
     borealis: { visible: true, locked: false },
     zones: { visible: true, locked: false },
     enterExit: { visible: true, locked: false },
+    enemies: { visible: true, locked: false },
   };
 }
 
@@ -330,6 +368,7 @@ export type Hit =
   | { kind: "band-end"; id: string; end: 0 | 1 }
   | { kind: "band-body"; id: string }
   | { kind: "borealis"; id: string }
+  | { kind: "watcher"; id: string }
   | { kind: "enter"; id: string }
   | { kind: "exit"; id: string }
   /** Container hits carry the zone `key` as `id`. */
@@ -479,6 +518,23 @@ export function findBorealis(
   return best ? { kind: "borealis", id: best.id } : null;
 }
 
+/** Pick a Watcher by its body (view radius ~7). */
+export function findWatcher(
+  level: LevelFile,
+  p: Pt,
+  tol: number,
+): Hit | null {
+  const v = toView(level.view, p);
+  let best: { id: string; d: number } | null = null;
+  for (const w of level.watchers ?? []) {
+    const d = distance(v, toView(level.view, w));
+    if (d <= Math.max(tol, 7) && (!best || d < best.d)) {
+      best = { id: w.id, d };
+    }
+  }
+  return best ? { kind: "watcher", id: best.id } : null;
+}
+
 export function findBandEnd(level: LevelFile, p: Pt, tol: number): Hit | null {
   const v = toView(level.view, p);
   let best: { id: string; end: 0 | 1; d: number } | null = null;
@@ -595,9 +651,11 @@ export function hitTest(
   const zones = editable(layers, "zones");
   const bands = editable(layers, "band");
   const rock = editable(layers, "terrain");
+  const enemies = editable(layers, "enemies");
   return (
     (ee ? findEnter(level, p, tol) : null) ??
     (gems ? findBorealis(level, p, tol) : null) ??
+    (enemies ? findWatcher(level, p, tol) : null) ??
     (bands ? findBandEnd(level, p, tol) : null) ??
     (rock ? findTerrainVertex(level, p, tol) : null) ??
     (gems ? findContainerVertex(level, p, tol) : null) ??

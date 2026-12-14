@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scaleOf, toView } from "../geometry";
+import { scaleOf, toView, viewSizeOf, voidInwardView } from "../geometry";
 import { asLedge } from "../model";
 import { ledgeYAt } from "../../notehead/modules/sim";
 import { defaultOptions } from "../store";
@@ -75,6 +75,43 @@ describe("band tool", () => {
     const moved = h.level.bands[0]!;
     expect(moved.x0).toBeGreaterThan(taller.x0);
     expect(moved.y1! - moved.y0!).toBeCloseTo(taller.y1! - taller.y0!, 1);
+  });
+
+  it("points a void's grain from the stroke", () => {
+    const h = harness();
+    setOptions(h, { band: { kind: "void" } });
+    h.tool("band");
+    const frame = viewSizeOf("portrait");
+
+    h.drag(v(40, 200), v(100, 200));
+    const right = h.level.bands[0]!;
+    expect(right.flow).toBe("down");
+    const downAim = voidInwardView("portrait", right, frame);
+    const downMid = toView("portrait", { x: (right.x0 + right.x1) / 2, y: right.y });
+    expect(downAim.y).toBeGreaterThan(downMid.y);
+    expect(downAim.x).toBeCloseTo(downMid.x, 5);
+
+    h.drag(v(100, 160), v(40, 160));
+    expect(h.level.bands[1]!.flow).toBe("up");
+
+    h.drag(v(80, 220), v(82, 80));
+    const upStroke = h.level.bands[2]!;
+    expect(upStroke.flow).toBe("right");
+    expect(upStroke.y0).toBeLessThan(upStroke.y1!);
+    const rightAim = voidInwardView("portrait", upStroke, frame);
+    const rightMid = toView("portrait", { x: upStroke.x0, y: upStroke.y });
+    expect(rightAim.x).toBeGreaterThan(rightMid.x);
+
+    h.drag(v(140, 80), v(142, 220));
+    const downStroke = h.level.bands[3]!;
+    expect(downStroke.flow).toBe("left");
+    const leftAim = voidInwardView("portrait", downStroke, frame);
+    const leftMid = toView("portrait", { x: downStroke.x0, y: downStroke.y });
+    expect(leftAim.x).toBeLessThan(leftMid.x);
+
+    const end = toView("portrait", { x: right.x1, y: right.y });
+    h.drag(v(end.x, end.y), v(end.x + 20, end.y));
+    expect(h.level.bands[0]!.flow).toBe("down");
   });
 
   it("keeps a sideways void drag horizontal", () => {

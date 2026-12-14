@@ -4,6 +4,7 @@ import {
   EXIT_BAND_ID,
   MAGNET_RANGE,
   exitBandFor,
+  magnetFor,
   spawnBorealis,
   stepBorealis,
 } from "../modules/borealis";
@@ -48,7 +49,9 @@ describe("Borealis", () => {
     for (const level of route.levels) {
       const start = scene(level.id).start;
       for (const gem of gems(level.id)) {
-        expect(Math.hypot(start.x - gem.x, start.y - gem.y)).toBeGreaterThan(MAGNET_RANGE);
+        expect(Math.hypot(start.x - gem.x, start.y - gem.y)).toBeGreaterThan(
+          magnetFor(level.id).range,
+        );
       }
     }
   });

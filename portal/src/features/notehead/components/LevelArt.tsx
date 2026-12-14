@@ -3,6 +3,7 @@ import { BandBreak } from "./BandBreak";
 import { BorealisMark } from "./Borealis";
 import { ExitMark } from "./ExitZone";
 import { NoteTailMark } from "./NoteTailMark";
+import { WatcherMark } from "./WatcherMark";
 import { SceneFrame } from "./SceneFrame";
 import { Ship, type ShipLook } from "./Ship";
 import { ShipBreach } from "./ShipBreach";
@@ -12,6 +13,7 @@ import { Trajectory } from "./Trajectory";
 import { WarpBand } from "./WarpBand";
 import { regionData } from "../modules/regions";
 import {
+  hullRadii,
   ledgeEnds,
   ledgesFor,
   toSvg,
@@ -40,10 +42,8 @@ export function LevelArt({
   look: ShipLook;
   warp: Ledge | null;
 }) {
-  // Same drawn size in both orientations: the landscape view is sized so a
-  // view unit is the same pixels as in portrait.
-  const rx = 8;
-  const ry = 6;
+  // Portrait and landscape keep the notehead art. Wide draws an 11.5 by 9 pill.
+  const { rx, ry } = hullRadii(regionId);
   const ledges = ledgesFor(regionId);
   const zones = regionData(regionId)?.exitZones ?? [];
   const pulling = gesture.phase === "pulling";
@@ -189,6 +189,20 @@ export function LevelArt({
           testId="note-tail-eighth"
         />
       )}
+      {gesture.watchers.map((w) => {
+        const at = toSvg(w.x, w.y, regionId);
+        return (
+          <WatcherMark
+            key={w.id}
+            x={at.x}
+            y={at.y}
+            facing={w.facing}
+            alert={w.alert}
+            still={look.still}
+            testId={`watcher-${w.id}`}
+          />
+        );
+      })}
       {zones.map((zone, index) => (
         <ExitMark key={index} zone={zone} lit />
       ))}

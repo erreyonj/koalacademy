@@ -36,7 +36,7 @@ function glossaryHref(q: string, lesson: string, view: string) {
   if (code) params.set("lesson", code);
   if (view === "az") params.set("view", "az");
   const qs = params.toString();
-  return qs ? `/toolkit/glossary/?${qs}` : "/toolkit/glossary/";
+  return qs ? `/tools/glossary/?${qs}` : "/tools/glossary/";
 }
 
 export function GlossaryHub({ catalog }: GlossaryHubProps) {
@@ -139,7 +139,7 @@ export function GlossaryHub({ catalog }: GlossaryHubProps) {
     setDraft("");
     setMenuOpen(false);
     setAdding(false);
-    router.replace("/toolkit/glossary/", { scroll: false });
+    router.replace("/tools/glossary/", { scroll: false });
   }
 
   function replaceEntry(next: GlossaryEntry) {

@@ -244,8 +244,8 @@ export function DisplayPanel({ settings, onChange }: PanelProps) {
     <>
       <MenuGroup title="Picture">
         <MenuCheck
-          label="Video background"
-          hint="The looping nebula behind each level. Turn it off on a slow device."
+          label="Sky"
+          hint="The nebula and stars behind each level. Turn it off on a slow device."
           checked={settings.videoSky}
           onChange={(videoSky) => onChange({ videoSky })}
           testId="menu-check-videoSky"

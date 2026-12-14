@@ -266,7 +266,7 @@ Live in code / `GAME_SPEC.md` (supersedes earlier “any-order-for-exit-only” 
 
 ## 8. Playtest notes
 
-Verified on `localhost:3000/toolkit/games/notehead/` (dev server, Hard difficulty, beat-jump chrome):
+Verified on `localhost:3000/tools/games/notehead/` (dev server, Hard difficulty, beat-jump chrome):
 
 | Check | Result |
 | --- | --- |

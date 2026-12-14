@@ -19,7 +19,9 @@ import {
   type ShotSample,
 } from "../modules/sim";
 import {
+  cameraZoomedOut,
   followCamera,
+  recallCamera,
   stepCamera,
   windowOf,
   type CameraState,
@@ -76,6 +78,11 @@ function frameSignature(
       ? "1"
       : `${gesture.noteTail.x.toFixed(1)},${gesture.noteTail.y.toFixed(1)}`
     : "";
+  let watchers = "";
+  for (let i = 0; i < gesture.watchers.length; i++) {
+    const w = gesture.watchers[i]!;
+    watchers += `${w.id}:${w.facing}${w.alert ? "!" : ""};`;
+  }
   const warp = gesture.warp
     ? `${gesture.warp.x0.toFixed(1)},${gesture.warp.x1.toFixed(1)},${gesture.warp.y.toFixed(1)}`
     : "";
@@ -89,7 +96,7 @@ function frameSignature(
   const brk = gesture.bandBreak
     ? `${gesture.bandBreak.x.toFixed(1)},${gesture.bandBreak.y.toFixed(1)}`
     : "";
-  return `${region.id}|${gesture.phase}|${gesture.celebrate ? "c" : ""}|${sample.body.x.toFixed(2)},${sample.body.y.toFixed(2)},${sample.body.restingOn ?? ""}|${pull}|${warp}|${exit}|${gesture.guide ?? ""}|${brk}|${gems}|${tail}|${whole.toFixed(3)}|${glow.angle.toFixed(3)},${glow.lift.toFixed(3)},${glow.energy.toFixed(3)},${glow.warn.toFixed(3)},${glow.sting.toFixed(3)}`;
+  return `${region.id}|${gesture.phase}|${gesture.celebrate ? "c" : ""}|${sample.body.x.toFixed(2)},${sample.body.y.toFixed(2)},${sample.body.restingOn ?? ""}|${pull}|${warp}|${exit}|${gesture.guide ?? ""}|${brk}|${gems}|${tail}|${watchers}|${whole.toFixed(3)}|${glow.angle.toFixed(3)},${glow.lift.toFixed(3)},${glow.energy.toFixed(3)},${glow.warn.toFixed(3)},${glow.sting.toFixed(3)}`;
 }
 
 /** SVG adapter for NoteheadView. The sim never imports this module. */
@@ -117,10 +124,23 @@ export class SvgNoteheadView implements NoteheadView {
   private cameraRegion: string | null = null;
   private cameraWindow_: CameraWindow | null = null;
   private worldEl: HTMLElement | null = null;
+  /** Sky depth groups inside the world. Shifted by less than the rock so they lag. */
+  private skyLayers: SVGGElement[] | null = null;
 
   /** The part of the wide world on screen, in view units, or null on a plain frame. */
   cameraWindow(): CameraWindow | null {
     return this.cameraWindow_;
+  }
+
+  /** The idle overview is open, so a tap should zoom in rather than launch. */
+  zoomedOut(): boolean {
+    return this.camera !== null && cameraZoomedOut(this.camera);
+  }
+
+  /** Start easing back to the ship. The ship stays seated. */
+  recall(): void {
+    if (!this.camera) return;
+    this.camera = recallCamera(this.camera);
   }
 
   /**
@@ -139,6 +159,7 @@ export class SvgNoteheadView implements NoteheadView {
       this.cameraRegion = null;
       this.cameraWindow_ = null;
       this.worldEl = null;
+      this.skyLayers = null;
       return;
     }
     const world = svgViewFor(region.id);
@@ -162,6 +183,7 @@ export class SvgNoteheadView implements NoteheadView {
     this.cameraWindow_ = win;
     if (!this.worldEl?.isConnected) {
       this.worldEl = this.mountEl?.querySelector<HTMLElement>(".notehead-world") ?? null;
+      this.skyLayers = null;
     }
     const el = this.worldEl;
     if (!el) return;
@@ -170,6 +192,17 @@ export class SvgNoteheadView implements NoteheadView {
     const ty = -(win.y / world.h) * 100;
     el.style.transform = `scale(${zoom.toFixed(5)}) translate(${tx.toFixed(4)}%, ${ty.toFixed(4)}%)`;
     el.dataset.cam = "1";
+    if (!this.skyLayers?.length) {
+      this.skyLayers = [...el.querySelectorAll<SVGGElement>(".notehead-sky-depth")];
+    }
+    for (const layer of this.skyLayers) {
+      const depth = Number(layer.dataset.depth ?? "1");
+      const lag = 1 - depth;
+      layer.setAttribute(
+        "transform",
+        `translate(${(win.x * lag).toFixed(2)} ${(win.y * lag).toFixed(2)})`,
+      );
+    }
   }
 
   mount(host: HTMLElement): void {
@@ -181,6 +214,7 @@ export class SvgNoteheadView implements NoteheadView {
     this.cameraRegion = null;
     this.cameraWindow_ = null;
     this.worldEl = null;
+    this.skyLayers = null;
     const mountEl = document.createElement("div");
     mountEl.style.width = "100%";
     mountEl.style.height = "100%";

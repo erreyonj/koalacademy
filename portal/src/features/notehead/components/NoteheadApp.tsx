@@ -45,6 +45,7 @@ import {
   COLLECT_RADIUS,
   exitBandFor,
   spawnBorealis,
+  magnetFor,
   stepBorealis,
 } from "../modules/borealis";
 import {
@@ -53,6 +54,8 @@ import {
   stepNoteTail,
   TAIL_EIGHTH_ID,
 } from "../modules/note-tail";
+import { anachronDt, shipAvatar, watcherAvatar } from "../modules/avatar";
+import { liveWatchers } from "../modules/watchers";
 import {
   chartShotSolid,
   previewSubstepSolid,
@@ -108,6 +111,7 @@ import {
   isSlopedStep,
   launchVelocity,
   ledgeById,
+  motionOf,
   pitchAtHeight,
   regionById,
   step,
@@ -161,12 +165,20 @@ import {
   tickQuests,
   type RouteQuests,
 } from "../modules/quests";
-import { getRoute } from "../routes/registry";
+import { getRoute, DEFAULT_ROUTE_ID, type GameRoute } from "../routes/registry";
 import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../routes/events";
 import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
 import { arrive, matchDeparture, type Departure } from "../routes/runtime";
+import { handoffOf, switchRoute } from "../routes/switch";
 import { IntervalHud } from "./IntervalHud";
 import { NoteTailSpec } from "./NoteTailSpec";
+import { LevelComplete } from "./LevelComplete";
+import {
+  buildLevelReport,
+  emptyVisit,
+  type LevelGoal,
+  type LevelReport,
+} from "../modules/level-report";
 import { HullCueMark } from "./ExitZone";
 import { RegionFade, useRegionFade } from "./RegionFade";
 import { StartScreen } from "./StartScreen";
@@ -231,7 +243,7 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-level-complete";
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -258,10 +270,17 @@ export function NoteheadApp() {
   const openInterruptRef = useRef<(id: StoryEventId) => void>(() => {});
   const openEnterRef = useRef<(id: string) => void>(() => {});
   const openZoneRef = useRef<(zoneId: string) => void>(() => {});
-  const gameRoute = getRoute("keno-tutorial");
+  const [routeId, setRouteId] = useState(DEFAULT_ROUTE_ID);
+  const gameRoute = getRoute(routeId);
   /** Borealis containers of the route: one quest per container id. */
   const questDefs = useMemo(() => questsOf(gameRoute.levels), [gameRoute]);
   const questByGem = useMemo(() => questIdsByGem(questDefs), [questDefs]);
+  const routeRef = useRef(gameRoute);
+  const questDefsRef = useRef(questDefs);
+  const questByGemRef = useRef(questByGem);
+  routeRef.current = gameRoute;
+  questDefsRef.current = questDefs;
+  questByGemRef.current = questByGem;
   const startBody = { ...gameRoute.scenes.get(gameRoute.origin)!.start };
   const placeRef = useRef<string>(gameRoute.origin);
   /** The entrance the ship last arrived at, when an exit named one. Null is the origin. */
@@ -307,6 +326,11 @@ export function NoteheadApp() {
   const accRef = useRef(0);
   const commitSubstepRef = useRef<(() => void) | null>(null);
   const tRef = useRef(0);
+  /**
+   * Level clock for avatars that ignore the Anachrometer. A new shot zeroes
+   * `tRef`; this one only zeroes when the level itself starts over.
+   */
+  const worldClockRef = useRef(0);
   const originX = useRef(0);
   const originY = useRef(0);
   const [placeId, setPlaceId] = useState<string>(gameRoute.origin);
@@ -346,6 +370,12 @@ export function NoteheadApp() {
   const menuOpenRef = useRef(false);
   const [tailSpecOpen, setTailSpecOpen] = useState(false);
   const tailSpecOpenRef = useRef(false);
+  const visitRef = useRef(emptyVisit(""));
+  const goalsShownRef = useRef(new Set<string>());
+  const levelCompleteRef = useRef<LevelReport | null>(null);
+  const pendingCompleteRef = useRef<LevelReport | null>(null);
+  const pendingTutorialNoticeRef = useRef(false);
+  const [levelComplete, setLevelComplete] = useState<LevelReport | null>(null);
   const [tutorialNotice, setTutorialNotice] = useState(false);
   const closeTailSpecRef = useRef(() => {});
   /** A track the player loaded from their device. Lasts until they leave. */
@@ -400,6 +430,7 @@ export function NoteheadApp() {
     if (
       menuOpenRef.current ||
       tailSpecOpenRef.current ||
+      levelCompleteRef.current ||
       phaseRef.current === "pulling"
     ) {
       return;
@@ -424,11 +455,52 @@ export function NoteheadApp() {
   const closeTailSpec = () => {
     if (!tailSpecOpenRef.current) return;
     tailSpecOpenRef.current = false;
-    cutsceneOpenRef.current = false;
     setTailSpecOpen(false);
+    if (pendingCompleteRef.current) {
+      pendingTutorialNoticeRef.current = true;
+      const report = pendingCompleteRef.current;
+      pendingCompleteRef.current = null;
+      levelCompleteRef.current = report;
+      cutsceneOpenRef.current = true;
+      setLevelComplete(report);
+      return;
+    }
+    cutsceneOpenRef.current = false;
     setTutorialNotice(true);
   };
   closeTailSpecRef.current = closeTailSpec;
+  const closeLevelComplete = () => {
+    if (!levelCompleteRef.current) return;
+    levelCompleteRef.current = null;
+    setLevelComplete(null);
+    const next = pendingCompleteRef.current;
+    if (next) {
+      pendingCompleteRef.current = null;
+      levelCompleteRef.current = next;
+      cutsceneOpenRef.current = true;
+      setLevelComplete(next);
+      return;
+    }
+    cutsceneOpenRef.current = false;
+    if (pendingTutorialNoticeRef.current) {
+      pendingTutorialNoticeRef.current = false;
+      setTutorialNotice(true);
+    }
+  };
+  const queueLevelCompleteRef = useRef<(report: LevelReport) => void>(() => {});
+  queueLevelCompleteRef.current = (report) => {
+    if (
+      levelCompleteRef.current ||
+      tailSpecOpenRef.current ||
+      cutsceneOpenRef.current
+    ) {
+      pendingCompleteRef.current = report;
+      return;
+    }
+    levelCompleteRef.current = report;
+    cutsceneOpenRef.current = true;
+    setLevelComplete(report);
+  };
   const toggleMenuRef = useRef(() => {});
   toggleMenuRef.current = () =>
     menuOpenRef.current ? closeMenu() : openMenu();
@@ -438,7 +510,7 @@ export function NoteheadApp() {
       if (event.key !== "Escape" || event.repeat) return;
       // Esc belongs to a dialog that is already open (Leave game?).
       if (document.querySelector("[role='alertdialog']")) return;
-      if (tailSpecOpenRef.current) return;
+      if (tailSpecOpenRef.current || levelCompleteRef.current) return;
       toggleMenuRef.current();
     };
     window.addEventListener("keydown", onKey);
@@ -531,16 +603,16 @@ export function NoteheadApp() {
   const slingshotNow = (): Slingshot | undefined =>
     slingshotDoneRef.current
       ? undefined
-      : eventsFor(gameRoute.id, placeRef.current).slingshot;
+      : eventsFor(routeRef.current.id, placeRef.current).slingshot;
 
   /** The first authored band: the slingshot's band and guide anchor. */
   const slingshotBand = (): Ledge | undefined =>
-    gameRoute.scenes
+    routeRef.current.scenes
       .get(placeRef.current)
       ?.ledges.find((ledge) => ledge.kind === "band");
 
   const enterStoriesFor = (id: string): readonly StoryEventId[] =>
-    eventsFor(gameRoute.id, id).enter ?? [];
+    eventsFor(routeRef.current.id, id).enter ?? [];
 
   const openEnterStory = (id: string) => {
     const batch = enterStoriesFor(id).flatMap((eventId) => [
@@ -552,7 +624,7 @@ export function NoteheadApp() {
 
   const openZoneStory = (zoneId: string) => {
     memoryRef.current = markStorySeen(memoryRef.current, zoneStoryKey(zoneId));
-    const batch = zoneEnterFor(gameRoute.id, zoneId).flatMap((eventId) => [
+    const batch = zoneEnterFor(routeRef.current.id, zoneId).flatMap((eventId) => [
       ...interruptsForEvent(eventId),
     ]);
     promoteInterrupt(batch);
@@ -579,7 +651,17 @@ export function NoteheadApp() {
     setActiveInterrupt(null);
     const pending = pendingAfterDismissRef.current;
     pendingAfterDismissRef.current = null;
-    pending?.();
+    if (pending) {
+      pending();
+      return;
+    }
+    const report = pendingCompleteRef.current;
+    if (report) {
+      pendingCompleteRef.current = null;
+      levelCompleteRef.current = report;
+      cutsceneOpenRef.current = true;
+      setLevelComplete(report);
+    }
   };
 
   const zoneQuest = zoneHud.id ? (questDefs.get(zoneHud.id) ?? null) : null;
@@ -589,14 +671,27 @@ export function NoteheadApp() {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    // Read the live route on each access so a handoff can replace it without
+    // restarting this loop. Hull and banked Tonation stay on their own refs.
+    const gameRoute = new Proxy({} as GameRoute, {
+      get(_target, prop) {
+        if (typeof prop !== "string") return undefined;
+        return routeRef.current[prop as keyof GameRoute];
+      },
+    }) as GameRoute;
     const view = new SvgNoteheadView();
     view.mount(host);
     viewRef.current = view;
 
     const setHull = (next: number) => {
+      const prev = hpRef.current;
       const clamped = clampHp(next, difficultyRef.current);
       hpRef.current = clamped;
       setHp(clamped);
+      if (clamped < prev) {
+        visitRef.current.hits += 1;
+        if (clamped <= 0) visitRef.current.breaches += 1;
+      }
     };
 
     const syncTonationHud = () => {
@@ -691,6 +786,13 @@ export function NoteheadApp() {
       placeRef.current = id;
       enterIdRef.current = opts?.enterId ?? null;
       repairRef.current = repair;
+      visitRef.current = emptyVisit(id);
+      goalsShownRef.current = new Set();
+      if (levelCompleteRef.current) {
+        levelCompleteRef.current = null;
+        pendingCompleteRef.current = null;
+        setLevelComplete(null);
+      }
       bodyRef.current =
         opts?.enterBody ?? (scene ? { ...scene.start } : bodyRef.current);
       warpRef.current = null;
@@ -729,6 +831,7 @@ export function NoteheadApp() {
       lessonShotRef.current = false;
       shotPowerRef.current = 0;
       tRef.current = 0;
+      worldClockRef.current = 0;
       setPlaceId(id);
       setRepair(repair);
       setHint(hintForPlace(gameRoute.id, id, slingshotNow()));
@@ -752,6 +855,11 @@ export function NoteheadApp() {
         if (tailSpecOpenRef.current) {
           tailSpecOpenRef.current = false;
           setTailSpecOpen(false);
+        }
+        if (levelCompleteRef.current) {
+          levelCompleteRef.current = null;
+          pendingCompleteRef.current = null;
+          setLevelComplete(null);
         }
         const skip =
           opts?.skipStory || memoryRef.current.storySeen.includes(id);
@@ -832,6 +940,44 @@ export function NoteheadApp() {
     const takeDeparture = (departure: Departure): boolean => {
       const scene = gameRoute.scenes.get(placeRef.current);
       if (!scene) return false;
+      const leaving = scene.level.exits[departure.exit];
+      const hand = handoffOf(leaving);
+      if (hand) {
+        slingshotDoneRef.current = true;
+        const switched = switchRoute(hand.routeId, hand.levelId);
+        if ("error" in switched) {
+          setHint(switched.error);
+          return false;
+        }
+        const events = eventsFor(routeRef.current.id, placeRef.current);
+        const firstIntervalClear = exitHealsHull({
+          hasInterval: Boolean(events.tonation),
+          intervalCleared:
+            attemptRef.current.succeeded ||
+            tonationRef.current.earnedLevelIds.includes(placeRef.current),
+          alreadyHealed: healedRef.current.includes(placeRef.current),
+        });
+        if (firstIntervalClear) {
+          healedRef.current = [...healedRef.current, placeRef.current];
+          setHull(applyRegionClearHeal(hpRef.current, difficultyRef.current));
+        }
+        routeRef.current = switched.route;
+        questDefsRef.current = questsOf(switched.route.levels);
+        questByGemRef.current = questIdsByGem(questDefsRef.current);
+        questsRef.current = emptyRouteQuests();
+        setRouteId(switched.route.id);
+        setHint("Through the exit");
+        const departMs = events.departMs ?? 720;
+        phaseRef.current = "sparkle";
+        setPhase("sparkle");
+        window.setTimeout(() => {
+          jumpTo(switched.arrival.levelId, repairRef.current, {
+            enterBody: switched.arrival.body,
+            enterId: switched.arrival.entrance,
+          });
+        }, departMs);
+        return true;
+      }
       const lesson = slingshotNow();
       if (lesson) {
         const exit = scene.level.exits[departure.exit];
@@ -967,6 +1113,7 @@ export function NoteheadApp() {
           Math.min(rem, FIXED_DT),
           undefined,
           policy,
+          motionOf(regionId),
         ).body;
         return { body: docked, warp: warpRef.current };
       }
@@ -1054,6 +1201,7 @@ export function NoteheadApp() {
         renderWarp,
         exitBandRef.current,
       );
+      const watcherLevel = gameRoute.scenes.get(regionId)?.level;
       const gesture: FrameGesture = {
         power: aimRef.current.power,
         angle: aimRef.current.angle,
@@ -1065,6 +1213,13 @@ export function NoteheadApp() {
         exitBand: exitBandRef.current,
         borealis: borealisRef.current,
         noteTail: noteTailRef.current,
+        watchers: liveWatchers(
+          watcherLevel?.watchers ?? [],
+          watcherLevel?.tempo,
+          watcherLevel?.view ?? "portrait",
+          worldClockRef.current,
+          renderBody,
+        ),
         bandBreak: bandBreakRef.current,
         guide: (() => {
           const lesson = slingshotNow();
@@ -1105,6 +1260,7 @@ export function NoteheadApp() {
         FIXED_DT,
         undefined,
         policy,
+        motionOf(regionId),
       );
       bodyRef.current = result.body;
       // Flat ledge seats stay authoritative; sliding treads still need rock walls.
@@ -1263,7 +1419,7 @@ export function NoteheadApp() {
       const hardLand =
         Boolean(result.landedId) &&
         !bandLand &&
-        isHardLanding(result.impactSpeed);
+        isHardLanding(result.impactSpeed / motionOf(regionId).y);
       const terrainHit = hardLand || solid.hit;
       const softMassBump = isSoftMassBump(solid.into);
       const easyHullGrace =
@@ -1377,6 +1533,33 @@ export function NoteheadApp() {
       }
     };
 
+    /** Pause on the score card once per goal. Hidden levels stay in the editor. */
+    const offerGoal = (goal: LevelGoal, goalLabel: string) => {
+      const place = placeRef.current;
+      const scene = gameRoute.scenes.get(place);
+      if (!scene || scene.level.hidden) return;
+      const key = `${goal}:${goalLabel}`;
+      if (goalsShownRef.current.has(key)) return;
+      goalsShownRef.current.add(key);
+      const events = eventsFor(gameRoute.id, place);
+      const visit = visitRef.current;
+      queueLevelCompleteRef.current(
+        buildLevelReport({
+          visit: {
+            ...visit,
+            tailsGathered: [...visit.tailsGathered],
+            tailSeconds: { ...visit.tailSeconds },
+          },
+          levelLabel: scene.level.id,
+          goal,
+          goalLabel,
+          hull: hpRef.current,
+          hullMax: maxHp(difficultyRef.current),
+          hasInterval: Boolean(events.tonation) || goal !== "note-tail",
+        }),
+      );
+    };
+
     /** One collected gem of a Borealis container: only that container's attempt moves. */
     const collectQuestGem = (
       quest: ContainerQuest,
@@ -1393,6 +1576,7 @@ export function NoteheadApp() {
       questsRef.current = fed.quests;
       syncTonationHud();
       if (fed.result === "fail") {
+        visitRef.current.intervalFails += 1;
         setHint(
           `Out of order. ${quest.label} resets in ${CONTAINER_REGEN_S} s.`,
         );
@@ -1413,6 +1597,9 @@ export function NoteheadApp() {
         : null;
       if (planted) exitBandRef.current = planted;
       setHint(`${quest.label} locked`);
+      visitRef.current.intervalCleared = true;
+      visitRef.current.tonation += Math.max(0, tonationRef.current.value - before);
+      offerGoal("container", quest.label);
     };
 
     /**
@@ -1421,20 +1608,20 @@ export function NoteheadApp() {
      */
     const tickQuestZones = (dt: number) => {
       const place = placeRef.current;
-      if (questDefs.size > 0) {
-        const ticked = tickQuests(questsRef.current, questDefs, dt);
+      if (questDefsRef.current.size > 0) {
+        const ticked = tickQuests(questsRef.current, questDefsRef.current, dt);
         questsRef.current = ticked.quests;
         if (ticked.regenerated.length > 0) {
           const back = new Set(ticked.regenerated);
           const spots = gameRoute.scenes.get(place)?.borealis ?? [];
           borealisRef.current = borealisRef.current.map((gem) => {
-            const id = questByGem.get(gemKey(place, gem.id));
+            const id = questByGemRef.current.get(gemKey(place, gem.id));
             const spot = spots.find((entry) => entry.id === gem.id);
             return id && back.has(id) && spot && gem.collected
               ? borealisFromSpot(spot)
               : gem;
           });
-          const label = questDefs.get(ticked.regenerated[0]!)?.label;
+          const label = questDefsRef.current.get(ticked.regenerated[0]!)?.label;
           if (label) setHint(`${label} is back. Try the order again.`);
           syncTonationHud();
         }
@@ -1448,7 +1635,7 @@ export function NoteheadApp() {
         zoneHudRef.current = { id, regen };
         setZoneHud(zoneHudRef.current);
       }
-      const quest = id ? questDefs.get(id) : undefined;
+      const quest = id ? questDefsRef.current.get(id) : undefined;
       const containerPitches = quest
         ? intervalHudPitches(questChallenge(quest))
         : null;
@@ -1489,24 +1676,28 @@ export function NoteheadApp() {
     const tickBorealis = (dt: number) => {
       if (dt <= 0 || borealisRef.current.length === 0) return;
       if (borealisRef.current.every((gem) => gem.collected)) return;
+      const magnet = magnetFor(placeRef.current);
       const borealisStep = stepBorealis(
         borealisRef.current,
         bodyRef.current,
         dt,
+        magnet.range,
+        magnet.speed,
       );
       borealisRef.current = borealisStep.list;
       if (!borealisStep.collected.length) return;
       const place = placeRef.current;
       const challenge = eventsFor(gameRoute.id, place).tonation ?? null;
       for (const gem of borealisStep.collected) {
+        visitRef.current.borealis += 1;
         playPitch(gem.pitch, 0.36);
         playBorealisCollect();
         if (!visitedRef.current.includes(gem.id)) {
           visitedRef.current = [...visitedRef.current, gem.id];
         }
         // A gem inside a container advances that container alone.
-        const questId = questByGem.get(gemKey(place, gem.id));
-        const quest = questId ? questDefs.get(questId) : undefined;
+        const questId = questByGemRef.current.get(gemKey(place, gem.id));
+        const quest = questId ? questDefsRef.current.get(questId) : undefined;
         if (quest) {
           collectQuestGem(quest, place, gem);
           continue;
@@ -1516,6 +1707,7 @@ export function NoteheadApp() {
         attemptRef.current = result.attempt;
         syncTonationHud();
         if (result.kind === "fail") {
+          visitRef.current.intervalFails += 1;
           setHint(
             "Out of order — no Tonation this visit. Leave and return to regen.",
           );
@@ -1536,6 +1728,9 @@ export function NoteheadApp() {
             : null;
           if (planted) exitBandRef.current = planted;
           setHint("Interval locked — fly out through the exit");
+          visitRef.current.intervalCleared = true;
+          visitRef.current.tonation += Math.max(0, tonationRef.current.value - before);
+          offerGoal("interval", challenge.label);
         }
       }
     };
@@ -1560,7 +1755,14 @@ export function NoteheadApp() {
         }
         return;
       }
-      const stepped = stepNoteTail(noteTailRef.current, bodyRef.current, dt);
+      const tailMagnet = magnetFor(placeRef.current);
+      const stepped = stepNoteTail(
+        noteTailRef.current,
+        bodyRef.current,
+        dt,
+        tailMagnet.range,
+        tailMagnet.speed,
+      );
       noteTailRef.current = stepped.tail;
       if (!stepped.collected) return;
       playNoteTail();
@@ -1573,6 +1775,10 @@ export function NoteheadApp() {
         setRepair(repairRef.current);
         openTailSpecRef.current();
       }
+      if (!visitRef.current.tailsGathered.includes("eighth")) {
+        visitRef.current.tailsGathered.push("eighth");
+      }
+      offerGoal("note-tail", "8th Note Tail");
       celebrateUntilRef.current = performance.now() + 900;
       setHint("Note-Tail recovered");
     };
@@ -1600,6 +1806,10 @@ export function NoteheadApp() {
         raf = window.requestAnimationFrame(loop);
         return;
       }
+      const equipped = repairRef.current.tails.at(-1) ?? "none";
+      const visit = visitRef.current;
+      visit.seconds += dt;
+      visit.tailSeconds[equipped] = (visit.tailSeconds[equipped] ?? 0) + dt;
       // Region fade: the picture is leaving or the next one is still covered.
       // Keep painting so the veil has a scene under it, and don't open the
       // arrival story until the next level is actually on screen.
@@ -1703,6 +1913,7 @@ export function NoteheadApp() {
           warpRef.current = engaged.warp;
           timeScaleRef.current = WARP_TIME_SCALE;
           startAnachWarp();
+          visitRef.current.warps += 1;
           voidRescueRef.current = true;
           setHint("Void nearby — pull to turn");
         } else if (!close && voidRescueRef.current) {
@@ -1734,7 +1945,7 @@ export function NoteheadApp() {
         sliding ||
         docking
       ) {
-        accRef.current += dt * timeScaleRef.current;
+        accRef.current += anachronDt(dt, timeScaleRef.current, shipAvatar);
         let guard = 0;
         while (
           accRef.current >= FIXED_DT &&
@@ -1758,6 +1969,7 @@ export function NoteheadApp() {
               FIXED_DT,
               undefined,
               stepPolicyFor(Boolean(slingshotNow()), crossedGoalRef.current),
+              motionOf(placeRef.current),
             );
             bodyRef.current = result.body;
           } else {
@@ -1779,6 +1991,7 @@ export function NoteheadApp() {
       } else {
         accRef.current = 0;
       }
+      worldClockRef.current += anachronDt(dt, timeScaleRef.current, watcherAvatar);
       paint();
       raf = window.requestAnimationFrame(loop);
     };
@@ -1823,6 +2036,11 @@ export function NoteheadApp() {
     if (regionFadeRef.current.holding()) return;
     if (cutsceneOpenRef.current || menuOpenRef.current) return;
     if (phaseRef.current === "sparkle" || phaseRef.current === "breach" || phaseRef.current === "dissolve") return;
+    // The overview is open. This tap only brings the camera back to the ship.
+    if (viewRef.current?.zoomedOut()) {
+      viewRef.current.recall();
+      return;
+    }
     resume();
     startMusic();
     // Tap a Borealis orb to preview its pitch (does not collect).
@@ -1894,6 +2112,7 @@ export function NoteheadApp() {
       warpRef.current = engaged.warp;
       timeScaleRef.current = WARP_TIME_SCALE;
       startAnachWarp();
+      visitRef.current.warps += 1;
       host.setPointerCapture(event.pointerId);
       originX.current = event.clientX;
       originY.current = event.clientY;
@@ -1978,6 +2197,7 @@ export function NoteheadApp() {
     );
     // New shot replaces current velocity from the live pose.
     bodyRef.current = { ...bodyRef.current, ...velocity, restingOn: null };
+    visitRef.current.launches += 1;
     warpRef.current = null;
     voidRescueRef.current = false;
     voidLaunchSuppressRef.current = true;
@@ -2189,6 +2409,9 @@ export function NoteheadApp() {
         ) : null}
       </div>
       {tailSpecOpen ? <NoteTailSpec onClose={closeTailSpec} /> : null}
+      {levelComplete ? (
+        <LevelComplete report={levelComplete} onClose={closeLevelComplete} />
+      ) : null}
       {tutorialNotice ? (
         <p
           className="notehead-tutorial-notice"

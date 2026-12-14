@@ -26,6 +26,7 @@ import {
   patchEnter,
   patchExit,
   patchTerrain,
+  patchWatcher,
   reorderBorealis,
   round2,
   terrainById,
@@ -37,15 +38,19 @@ import {
   nextEnterId,
   patchStoryZone,
   storyZoneByKey,
+  watcherById,
 } from "../model";
 import {
   FRAME_WORLD,
   isVerticalVoid,
   ledgeYAt,
+  voidFlowOf,
   worldOfView,
+  type VoidFlow,
   type WorldSize,
 } from "../../notehead/modules/sim";
 import type { BandSpot, ExitFacing, ExitOpening, LevelFile, Pt } from "../types";
+import { applyPencilStroke, eraseTerrainShapes, farEnough } from "./terrain-stroke";
 import type { ToolCtx } from "./types";
 
 /** Smallest band or exit span, in view units. */
@@ -137,7 +142,9 @@ export function startDrag(ctx: ToolCtx, hit: Hit, p: Pt): boolean {
               hit.kind === "story-segment" ||
               hit.kind === "story-body"
             ? layerOf("zone")
-            : layerOf("enter");
+            : hit.kind === "watcher"
+              ? layerOf("watcher")
+              : layerOf("enter");
   if (!ctx.canEdit(kindLayer)) return false;
 
   switch (hit.kind) {
@@ -205,6 +212,20 @@ export function startDrag(ctx: ToolCtx, hit: Hit, p: Pt): boolean {
           id: hit.id,
           reorder: ctx.mods.shift,
           origin: { x: gem.x, y: gem.y },
+        },
+      });
+      return true;
+    }
+    case "watcher": {
+      const spot = watcherById(level, hit.id);
+      if (!spot) return false;
+      dispatch({ type: "select", selection: { kind: "watcher", id: hit.id } });
+      dispatch({
+        type: "gesture",
+        gesture: {
+          kind: "watcher-move",
+          id: hit.id,
+          origin: { x: spot.x, y: spot.y },
         },
       });
       return true;
@@ -392,6 +413,28 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
       live(ctx, patchTerrain(level, g.id, { points: movedPoints(ctx, g.origin, g.grab, p) }));
       return;
     }
+    case "terrain-pencil": {
+      const at = ctx.snap(p);
+      const last = g.points[g.points.length - 1];
+      if (last && !farEnough(view, last, at)) return;
+      ctx.dispatch({
+        type: "gesture",
+        gesture: { kind: "terrain-pencil", points: [...g.points, at] },
+      });
+      return;
+    }
+    case "terrain-erase": {
+      const at = ctx.snap(p);
+      const last = g.samples[g.samples.length - 1];
+      if (last && !farEnough(view, last, at)) return;
+      const samples = [...g.samples, at];
+      live(ctx, { ...level, terrain: eraseTerrainShapes(view, g.origin, samples) });
+      ctx.dispatch({
+        type: "gesture",
+        gesture: { kind: "terrain-erase", samples, origin: g.origin },
+      });
+      return;
+    }
     case "band-create": {
       const band = bandById(level, g.id);
       if (!band) return;
@@ -408,7 +451,8 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
         const half = defaultSpan(ctx, "y") / 2;
         const y0 = wide ? Math.min(g.anchor.y, y) : g.anchor.y - half;
         const y1 = wide ? Math.max(g.anchor.y, y) : g.anchor.y + half;
-        live(ctx, patchBandFull(level, verticalVoid(band, g.anchor.x, y0, y1)));
+        const flow = voidStroke(band, g.anchor, p, true);
+        live(ctx, patchBandFull(level, verticalVoid(band, g.anchor.x, y0, y1, flow)));
         return;
       }
       const sx = scaleOf(view).sx;
@@ -417,7 +461,8 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
       const half = defaultSpan(ctx, "x") / 2;
       const x0 = wide ? Math.min(g.anchor.x, x) : g.anchor.x - half;
       const x1 = wide ? Math.max(g.anchor.x, x) : g.anchor.x + half;
-      live(ctx, patchBandFull(level, horizontalBand(band, x0, x1, g.anchor.y)));
+      const flow = voidStroke(band, g.anchor, p, false);
+      live(ctx, patchBandFull(level, horizontalBand(band, x0, x1, g.anchor.y, flow)));
       return;
     }
     case "band-end": {
@@ -516,6 +561,12 @@ export function continueDrag(ctx: ToolCtx, p: Pt): void {
       );
       return;
     }
+    case "watcher-move": {
+      if (!watcherById(level, g.id)) return;
+      const at = ctx.snap(p);
+      live(ctx, patchWatcher(level, g.id, { x: at.x, y: at.y }));
+      return;
+    }
     case "enter-aim": {
       const far = viewGap(ctx, g.anchor, p) >= ctx.tolerance;
       const vx = far ? (p.x - g.anchor.x) * VELOCITY_PER_UNIT : g.keep.vx;
@@ -590,17 +641,42 @@ function patchBandFull(level: LevelFile, band: BandSpot): LevelFile {
   return { ...level, bands: level.bands.map((b) => (b.id === band.id ? band : b)) };
 }
 
+/** Grain direction for a void stroke. Other kinds carry none. */
+function voidStroke(band: BandSpot, anchor: Pt, p: Pt, vertical: boolean): VoidFlow | undefined {
+  if (band.kind !== "void") return undefined;
+  return voidFlowOf(p.x - anchor.x, p.y - anchor.y, vertical) ?? band.flow;
+}
+
 /** A horizontal ledge. Drops a vertical span left over from an earlier move of the same drag. */
-function horizontalBand(band: BandSpot, x0: number, x1: number, y: number): BandSpot {
-  const { y0: _y0, y1: _y1, ...rest } = band;
-  return { ...rest, x0: round2(x0), x1: round2(x1), y: round2(y) };
+function horizontalBand(
+  band: BandSpot,
+  x0: number,
+  x1: number,
+  y: number,
+  flow?: VoidFlow,
+): BandSpot {
+  const { y0: _y0, y1: _y1, flow: _flow, ...rest } = band;
+  return {
+    ...rest,
+    x0: round2(x0),
+    x1: round2(x1),
+    y: round2(y),
+    ...(rest.kind === "void" && flow ? { flow } : {}),
+  };
 }
 
 /** A void standing on one x, from the lower y to the upper. */
-function verticalVoid(band: BandSpot, x: number, y0: number, y1: number): BandSpot {
-  const { slope: _slope, ...rest } = band;
+function verticalVoid(
+  band: BandSpot,
+  x: number,
+  y0: number,
+  y1: number,
+  flow?: VoidFlow,
+): BandSpot {
+  const { slope: _slope, flow: _flow, ...rest } = band;
   const lo = Math.min(y0, y1);
   const hi = Math.max(y0, y1);
+  const next = flow ?? band.flow;
   return {
     ...rest,
     x0: round2(x),
@@ -609,6 +685,7 @@ function verticalVoid(band: BandSpot, x: number, y0: number, y1: number): BandSp
     y0: round2(lo),
     y1: round2(hi),
     kind: "void",
+    ...(next ? { flow: next } : {}),
   };
 }
 
@@ -618,6 +695,33 @@ function verticalVoid(band: BandSpot, x: number, y0: number, y1: number): BandSp
 export function finishDrag(ctx: ToolCtx, p: Pt): void {
   const g = ctx.state.gesture;
   if (!g) return;
+  if (g.kind === "terrain-pencil") {
+    const at = ctx.snap(p);
+    const last = g.points[g.points.length - 1];
+    const points =
+      last && farEnough(ctx.level.view, last, at) ? [...g.points, at] : [...g.points];
+    const applied =
+      points.length >= 2 ? applyPencilStroke(ctx.level.view, ctx.level.terrain, points) : null;
+    if (applied) {
+      ctx.dispatch({ type: "edit", level: { ...ctx.level, terrain: applied.terrain } });
+      ctx.dispatch({ type: "select", selection: { kind: "terrain", id: applied.selectId } });
+    }
+    ctx.dispatch({ type: "gesture", gesture: null });
+    return;
+  }
+  if (g.kind === "terrain-erase") {
+    const at = ctx.snap(p);
+    const last = g.samples[g.samples.length - 1];
+    const samples =
+      last && farEnough(ctx.level.view, last, at) ? [...g.samples, at] : g.samples;
+    live(ctx, {
+      ...ctx.level,
+      terrain: eraseTerrainShapes(ctx.level.view, g.origin, samples),
+    });
+    ctx.dispatch({ type: "endEdit" });
+    ctx.dispatch({ type: "gesture", gesture: null });
+    return;
+  }
   if (g.kind === "borealis-move" && g.reorder) {
     const target = findBorealis(ctx.level, p, ctx.tolerance, g.id);
     if (target && target.kind === "borealis") {

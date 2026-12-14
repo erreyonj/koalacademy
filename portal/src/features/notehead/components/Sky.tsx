@@ -1,25 +1,33 @@
-import { memo } from "react";
+"use client";
+
+import { memo, type ReactNode } from "react";
+import { useSettings } from "../hooks/useSettings";
 import { seeded } from "../modules/rand";
 import { regionData } from "../modules/regions";
 import {
   LANDSCAPE_VIEW,
   isLandscapeRegion,
+  isWideRegion,
   landscapeCameraFrame,
   svgViewFor,
   type RegionId,
   type SvgViewSize,
 } from "../modules/sim";
-import flecks from "../assets/art/notehead-black-star-flecks.png";
-import haze from "../assets/art/notehead-haze-30-opacity.png";
 
 /** The sky of the bare "launch" pseudo-region; route levels seed theirs from the level id. */
 const LAUNCH_SEED = 0x11;
+
+/** How far each layer rides with the camera. 0 stays glued to the window, 1 locks to the rock. */
+const FAR = 0.16;
+const MID = 0.42;
+const NEAR = 0.74;
 
 function seedFor(regionId: RegionId): number {
   return regionData(regionId)?.skySeed ?? LAUNCH_SEED;
 }
 
 const TINTS = ["#ffffff", "#d6e6ff", "#a9c9f5"] as const;
+const TONES = ["cloud", "wash", "band"] as const;
 
 interface Star {
   x: number;
@@ -27,21 +35,25 @@ interface Star {
   r: number;
   tint: string;
   alpha: number;
+  /** Twinkle phase, seconds. Only the near glints use it. */
+  delay: number;
 }
 
-interface Cloud {
+interface Nebula {
   x: number;
   y: number;
   rx: number;
   ry: number;
   turn: number;
   alpha: number;
+  tone: (typeof TONES)[number];
 }
 
 interface SkyField {
+  nebulas: Nebula[];
   stars: Star[];
+  nearStars: Star[];
   glints: Star[];
-  clouds: Cloud[];
   w: number;
   h: number;
 }
@@ -54,54 +66,58 @@ function frameFor(regionId: RegionId): SvgViewSize {
 
 function buildSky(regionId: RegionId): SkyField {
   const { w: W, h: H } = frameFor(regionId);
-  // A wide world holds the same density of stars per frame, so more of them.
+  // Wide worlds pan, so each lagging layer needs field past the rock or the window runs off it.
+  const pad = isWideRegion(regionId) ? 0.5 : 0;
+  const padX = W * pad;
+  const padY = H * pad;
+  const spanX = W + padX * 2;
+  const spanY = H + padY * 2;
   const k = Math.max(1, Math.round(W / LANDSCAPE_VIEW.w));
+  const area = (spanX / W) * (spanY / H);
   const rand = seeded(seedFor(regionId));
 
-  // Clouds follow one slanted lane across the frame, like the photo's band.
-  const lane = {
-    x0: -20 + rand() * (W * 0.3),
-    y0: 20 + rand() * (H * 0.25),
-    x1: W * 0.75 + rand() * (W * 0.2),
-    y1: H * 0.45 + rand() * (H * 0.3),
-  };
-  const clouds: Cloud[] = [];
-  for (let index = 0; index < 6 * k; index++) {
-    const along = (index + rand() * 0.6) / (6 * k);
-    clouds.push({
-      x: lane.x0 + (lane.x1 - lane.x0) * along + (rand() - 0.5) * 50,
-      y: lane.y0 + (lane.y1 - lane.y0) * along + (rand() - 0.5) * 50,
-      rx: 26 + rand() * 34,
-      ry: 14 + rand() * 20,
+  const nebulas: Nebula[] = [];
+  for (let index = 0; index < 6; index++) {
+    nebulas.push({
+      x: -padX + rand() * spanX,
+      y: -padY + rand() * spanY,
+      rx: (70 + rand() * 110) * k,
+      ry: (36 + rand() * 64) * k,
       turn: rand() * 180,
-      alpha: 0.3 + rand() * 0.4,
+      alpha: 0.45 + rand() * 0.4,
+      tone: TONES[index % TONES.length]!,
     });
   }
 
   const stars: Star[] = [];
-  for (let index = 0; index < 130 * k * k; index++) {
+  const nearStars: Star[] = [];
+  for (let index = 0; index < Math.round(130 * k * k * area); index++) {
     const size = rand();
-    stars.push({
-      x: rand() * W,
-      y: rand() * H,
+    const star: Star = {
+      x: -padX + rand() * spanX,
+      y: -padY + rand() * spanY,
       r: 0.2 + size * size * size * 0.75,
       tint: TINTS[Math.floor(rand() * TINTS.length)] ?? TINTS[0],
       alpha: 0.35 + rand() * 0.65,
-    });
+      delay: rand() * 5.6,
+    };
+    if (size > 0.82) nearStars.push(star);
+    else stars.push(star);
   }
 
   const glints: Star[] = [];
-  for (let index = 0; index < 7 * k * k; index++) {
+  for (let index = 0; index < Math.round(7 * k * k * area); index++) {
     glints.push({
-      x: 8 + rand() * (W - 16),
-      y: 8 + rand() * (H - 16),
+      x: -padX + rand() * spanX,
+      y: -padY + rand() * spanY,
       r: 1.6 + rand() * 1.5,
       tint: TINTS[index % TINTS.length] ?? TINTS[0],
       alpha: 0.7 + rand() * 0.3,
+      delay: rand() * 5.6,
     });
   }
 
-  return { stars, glints, clouds, w: W, h: H };
+  return { nebulas, stars, nearStars, glints, w: W, h: H };
 }
 
 const fields = new Map<RegionId, SkyField>();
@@ -121,76 +137,100 @@ function glintPath(r: number): string {
   return `M 0 ${-r} L ${w} ${-w} L ${r} 0 L ${w} ${w} L 0 ${r} L ${-w} ${w} L ${-r} 0 L ${-w} ${-w} Z`;
 }
 
+function Depth({ depth, children }: { depth: number; children: ReactNode }) {
+  return (
+    <g className="notehead-sky-depth" data-depth={depth}>
+      {children}
+    </g>
+  );
+}
+
 /**
- * The drawn star field, haze and clouds. The video sky sits under this SVG as an HTML layer (`SceneBackdrop`). Memoized because the view re-renders every frame.
+ * The sky. Depth layers lag the camera (see SvgNoteheadView), so a wide world
+ * pans the rock farther than the stars. No video and no stretched plates.
  */
 export const Sky = memo(function Sky({ regionId }: { regionId: RegionId }) {
+  const settings = useSettings();
   const field = skyFor(regionId);
   const { w: W, h: H } = field;
+  if (!settings.videoSky) return null;
   return (
-    <g className="notehead-sky" pointerEvents="none">
+    <g
+      className="notehead-sky"
+      data-still={settings.reduceMotion ? "on" : "off"}
+      pointerEvents="none"
+    >
       <defs>
+        <linearGradient id={`nh-sky-void-${regionId}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" className="notehead-sky-top" />
+          <stop offset="1" className="notehead-sky-bottom" />
+        </linearGradient>
         <radialGradient id={`nh-sky-cloud-${regionId}`}>
-          <stop offset="0" className="notehead-sky-cloud" stopOpacity="0.5" />
-          <stop offset="0.6" className="notehead-sky-cloud" stopOpacity="0.16" />
-          <stop offset="1" className="notehead-sky-cloud" stopOpacity="0" />
+          <stop offset="0" className="notehead-sky-cloud" stopOpacity="0.7" />
+          <stop offset="0.62" className="notehead-sky-cloud" stopOpacity="0.28" />
+          <stop offset="1" stopColor="transparent" stopOpacity="0" />
         </radialGradient>
-        <radialGradient
-          id={`nh-sky-wash-${regionId}`}
-          gradientUnits="userSpaceOnUse"
-          cx={0}
-          cy={H}
-          r={Math.max(W, H) * 0.85}
-        >
-          <stop offset="0" className="notehead-sky-wash" stopOpacity="0.3" />
-          <stop offset="1" className="notehead-sky-wash" stopOpacity="0" />
+        <radialGradient id={`nh-sky-wash-${regionId}`}>
+          <stop offset="0" className="notehead-sky-wash" stopOpacity="0.55" />
+          <stop offset="0.58" className="notehead-sky-wash" stopOpacity="0.22" />
+          <stop offset="1" stopColor="transparent" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`nh-sky-band-${regionId}`}>
+          <stop offset="0" className="notehead-sky-band" stopOpacity="0.5" />
+          <stop offset="0.62" className="notehead-sky-band" stopOpacity="0.18" />
+          <stop offset="1" stopColor="transparent" stopOpacity="0" />
         </radialGradient>
       </defs>
-      {[
-        { src: haze.src, opacity: 0.1 },
-        { src: flecks.src, opacity: 0.5 },
-      ].map((layer) => (
-        <image
-          key={layer.src}
-          href={layer.src}
-          width={W}
-          height={H}
-          opacity={layer.opacity}
-          preserveAspectRatio="xMidYMid slice"
-        />
-      ))}
-      {field.clouds.map((cloud, index) => (
-        <ellipse
-          key={index}
-          cx={cloud.x}
-          cy={cloud.y}
-          rx={cloud.rx}
-          ry={cloud.ry}
-          opacity={cloud.alpha}
-          fill={`url(#nh-sky-cloud-${regionId})`}
-          transform={`rotate(${cloud.turn.toFixed(1)} ${cloud.x.toFixed(1)} ${cloud.y.toFixed(1)})`}
-        />
-      ))}
-      <rect width={W} height={H} fill={`url(#nh-sky-wash-${regionId})`} />
-      {field.stars.map((star, index) => (
-        <circle
-          key={index}
-          cx={star.x}
-          cy={star.y}
-          r={star.r}
-          fill={star.tint}
-          opacity={star.alpha}
-        />
-      ))}
-      {field.glints.map((star, index) => (
-        <path
-          key={index}
-          d={glintPath(star.r)}
-          fill={star.tint}
-          opacity={star.alpha}
-          transform={`translate(${star.x.toFixed(1)} ${star.y.toFixed(1)})`}
-        />
-      ))}
+      <rect width={W} height={H} fill={`url(#nh-sky-void-${regionId})`} />
+      <Depth depth={FAR}>
+        {field.nebulas.map((blob, index) => (
+          <ellipse
+            key={index}
+            cx={blob.x}
+            cy={blob.y}
+            rx={blob.rx}
+            ry={blob.ry}
+            opacity={blob.alpha}
+            fill={`url(#nh-sky-${blob.tone}-${regionId})`}
+            transform={`rotate(${blob.turn.toFixed(1)} ${blob.x.toFixed(1)} ${blob.y.toFixed(1)})`}
+          />
+        ))}
+      </Depth>
+      <Depth depth={MID}>
+        {field.stars.map((star, index) => (
+          <circle
+            key={index}
+            cx={star.x}
+            cy={star.y}
+            r={star.r}
+            fill={star.tint}
+            opacity={star.alpha}
+          />
+        ))}
+      </Depth>
+      <Depth depth={NEAR}>
+        {field.nearStars.map((star, index) => (
+          <circle
+            key={index}
+            cx={star.x}
+            cy={star.y}
+            r={star.r * 1.8}
+            fill={star.tint}
+            opacity={star.alpha}
+          />
+        ))}
+        {field.glints.map((star, index) => (
+          <path
+            key={index}
+            className="notehead-sky-twinkle"
+            d={glintPath(star.r)}
+            fill={star.tint}
+            opacity={star.alpha}
+            style={{ animationDelay: `-${star.delay.toFixed(2)}s` }}
+            transform={`translate(${star.x.toFixed(1)} ${star.y.toFixed(1)})`}
+          />
+        ))}
+      </Depth>
     </g>
   );
 });

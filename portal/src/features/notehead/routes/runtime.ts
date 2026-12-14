@@ -88,6 +88,9 @@ export function arrive(
       message: `The exit leads to "${departure.to}", which is not in the route.`,
     };
   }
+  if (target.level.hidden) {
+    return { kind: "error", message: `"${target.id}" is hidden.` };
+  }
   const leaving = from.level.exits[departure.exit];
   const soft = target.id === from.id;
   const forward = leaving?.facing !== "down";

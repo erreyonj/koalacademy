@@ -20,6 +20,16 @@ export function Row({ label, children }: { label: string; children: ReactNode })
   );
 }
 
+/** Labeled row that is not a `<label>` — use for button groups so clicks do not retarget. */
+export function ToolRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-2 text-xs">
+      <span className="shrink-0 pt-1 text-zinc-400">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 export function NumberField({
   label,
   value,

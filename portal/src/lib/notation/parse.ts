@@ -32,6 +32,8 @@ export function measureCapacity(time: TimeSignature): number {
       return 3;
     case "6/8":
       return 3;
+    case "1/4":
+      return 1;
   }
 }
 

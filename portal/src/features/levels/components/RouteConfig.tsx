@@ -7,6 +7,7 @@ import type { EditorState, EditorStore } from "../store";
 import type { ExitOpening, LevelFile } from "../types";
 
 const NONE = "";
+const EXTERNAL = "__external__";
 
 /** Dropdown of the level ids an exit can lead to. Empty means a dead end. */
 export function ExitTargetSelect({
@@ -19,27 +20,73 @@ export function ExitTargetSelect({
   exit: ExitOpening;
   library: readonly LevelFile[];
   self: string;
-  onChange: (to: string | undefined) => void;
+  onChange: (patch: { to?: string; route?: string }) => void;
   testId?: string;
 }) {
-  const known = exit.to === undefined || library.some((l) => l.id === exit.to);
+  const external = exit.route !== undefined;
+  const known = external || exit.to === undefined || library.some((l) => l.id === exit.to);
   return (
-    <select
-      className={select}
-      value={exit.to ?? NONE}
-      data-testid={testId}
-      aria-label={`Level exit ${exit.id} goes to`}
-      onChange={(e) => onChange(e.target.value === NONE ? undefined : e.target.value)}
-    >
-      <option value={NONE}>dead end</option>
-      {!known && <option value={exit.to}>{exit.to} (missing)</option>}
-      {library.map((l) => (
-        <option key={l.id} value={l.id}>
-          {l.id}
-          {l.id === self ? " (this level)" : ""}
-        </option>
-      ))}
-    </select>
+    <div className="flex w-36 flex-col gap-1">
+      <select
+        className={select}
+        value={external ? EXTERNAL : (exit.to ?? NONE)}
+        data-testid={testId}
+        aria-label={`Level exit ${exit.id} goes to`}
+        onChange={(e) => {
+          const value = e.target.value;
+          if (value === NONE) onChange({ to: undefined, route: undefined });
+          else if (value === EXTERNAL) onChange({ route: exit.route ?? "", to: undefined });
+          else onChange({ to: value, route: undefined });
+        }}
+      >
+        <option value={NONE}>dead end</option>
+        <option value={EXTERNAL}>External route</option>
+        {!known && <option value={exit.to}>{exit.to} (missing)</option>}
+        {library.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.id}
+            {l.id === self ? " (this level)" : ""}
+            {l.hidden ? " (hidden)" : ""}
+          </option>
+        ))}
+      </select>
+      {external && (
+        <>
+          <span className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
+            Route
+            <input
+              type="text"
+              className={`${select} font-mono`}
+              value={exit.route ?? ""}
+              spellCheck={false}
+              data-testid={testId ? `${testId}-route` : undefined}
+              aria-label={`Route exit ${exit.id} loads`}
+              onChange={(e) => onChange({ route: e.target.value, to: exit.to })}
+            />
+          </span>
+          <span className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
+            Level
+            <input
+              type="text"
+              className={`${select} font-mono`}
+              value={exit.to ?? ""}
+              spellCheck={false}
+              data-testid={testId ? `${testId}-level` : undefined}
+              aria-label={`Level exit ${exit.id} loads in that route`}
+              onChange={(e) =>
+                onChange({
+                  route: exit.route ?? "",
+                  to: e.target.value === "" ? undefined : e.target.value,
+                })
+              }
+            />
+          </span>
+          <p className="text-[10px] leading-snug text-zinc-500">
+            Arrives at that level&apos;s entrance.
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -88,8 +135,8 @@ export function RouteConfig({ store, state }: { store: EditorStore; state: Edito
   const { level, library, activeIndex } = state;
 
   const link = () => {
-    const next = library[activeIndex + 1];
-    const prev = library[activeIndex - 1];
+    const next = library.slice(activeIndex + 1).find((level) => !level.hidden);
+    const prev = [...library.slice(0, activeIndex)].reverse().find((level) => !level.hidden);
     let out = level;
     for (const exit of level.exits) {
       if (exit.to !== undefined) continue;
@@ -134,6 +181,7 @@ export function RouteConfig({ store, state }: { store: EditorStore; state: Edito
             <option key={l.id} value={l.id}>
               {l.id}
               {l.id === level.id ? " (this level)" : ""}
+              {l.hidden ? " (hidden)" : ""}
             </option>
           ))}
         </select>
@@ -148,8 +196,10 @@ export function RouteConfig({ store, state }: { store: EditorStore; state: Edito
         <p className="text-[10px] leading-snug text-zinc-500">No exits yet, so nothing to link.</p>
       ) : (
         level.exits.map((exit) => {
-          const dangling = exit.to !== undefined && !library.some((l) => l.id === exit.to);
-          const target = library.find((l) => l.id === exit.to);
+          const external = Boolean(exit.route?.trim());
+          const dangling =
+            !external && exit.to !== undefined && !library.some((l) => l.id === exit.to);
+          const target = external ? undefined : library.find((l) => l.id === exit.to);
           const lostEnter =
             exit.enter !== undefined && target && !target.enters.some((e) => e.id === exit.enter);
           return (
@@ -162,7 +212,7 @@ export function RouteConfig({ store, state }: { store: EditorStore; state: Edito
                   exit={exit}
                   library={library}
                   self={level.id}
-                  onChange={(to) => store.dispatch({ type: "edit", level: patchExit(level, exit.id, { to }) })}
+                  onChange={(patch) => store.dispatch({ type: "edit", level: patchExit(level, exit.id, patch) })}
                 />
               </label>
               {dangling && (

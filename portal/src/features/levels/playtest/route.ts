@@ -21,6 +21,7 @@ import {
   buildScene,
   createState,
   entranceOf,
+  sealHiddenDoors,
   type Departure,
   type PlaytestScene,
   type PlaytestState,
@@ -30,7 +31,13 @@ import {
 export type RouteScenes = Map<string, PlaytestScene | null>;
 
 export function buildRouteScenes(levels: readonly LevelFile[]): RouteScenes {
-  return new Map(levels.map((level) => [level.id, buildScene(level)]));
+  const hidden = new Set(levels.filter((level) => level.hidden).map((level) => level.id));
+  return new Map(
+    levels.map((level) => {
+      const scene = buildScene(level);
+      return [level.id, scene ? sealHiddenDoors(scene, hidden) : null] as const;
+    }),
+  );
 }
 
 export interface Arrival {
@@ -73,6 +80,7 @@ export function arrive(
     return { error: `This exit leads to "${departed.to}", which is not in the route.` };
   }
   const target = levels[index]!;
+  if (target.hidden) return { error: `"${target.id}" is hidden.` };
   const scene = scenes.get(target.id);
   if (!scene) return { error: `"${target.id}" cannot be played yet. Open it to see why.` };
 

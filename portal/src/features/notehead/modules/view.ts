@@ -1,6 +1,7 @@
 import type { Borealis } from "./borealis";
 import type { NoteTail } from "./note-tail";
 import type { Ledge, Region, ShotSample } from "./sim";
+import type { LiveWatcher } from "./watchers";
 
 export type GesturePhase =
   | "idle"
@@ -30,6 +31,8 @@ export interface FrameGesture {
   borealis: readonly Borealis[];
   /** Floating Note-Tail pickup, when this level has one. */
   noteTail: NoteTail | null;
+  /** Watchers this frame: facing from the level clock, cone lit while the ship is inside. */
+  watchers: readonly LiveWatcher[];
   /** Logical height of the slingshot guide line, while that lesson is live. */
   guide: number | null;
   /**

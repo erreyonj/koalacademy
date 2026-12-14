@@ -1,9 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { resolveAsset } from "../../games/asset-preload";
 import { skySource } from "../modules/sky-clips";
 import { useSettings } from "../hooks/useSettings";
+import { LANDSCAPE_VIEW } from "../modules/sim";
+
+/**
+ * Wide worlds are an exact grid of landscape frames. One decoded clip is
+ * stamped into each cell so the follow camera still sees the file at the
+ * zoom it was authored for.
+ */
+function tileGrid(width: number, height: number): { cols: number; rows: number } | null {
+  if (width < LANDSCAPE_VIEW.w * 1.5 || height < LANDSCAPE_VIEW.h * 1.5) return null;
+  const cols = Math.round(width / LANDSCAPE_VIEW.w);
+  const rows = Math.round(height / LANDSCAPE_VIEW.h);
+  if (Math.abs(width - cols * LANDSCAPE_VIEW.w) > 0.01) return null;
+  if (Math.abs(height - rows * LANDSCAPE_VIEW.h) > 0.01) return null;
+  return { cols, rows };
+}
 
 /** Seconds the outgoing copy fades while the incoming copy fades up. */
 const CROSSFADE_S = 1.5;
@@ -60,6 +75,8 @@ export function VideoSky({
   const src = resolveAsset(clipSrc);
   const leadRef = useRef<HTMLVideoElement>(null);
   const followRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const tiles = useMemo(() => tileGrid(width, height), [width, height]);
   const [systemReduce, setReduce] = useState(false);
   // Player display settings apply to the game's layer, not the editor canvas.
   const settings = useSettings();
@@ -79,30 +96,86 @@ export function VideoSky({
     if (!lead) return;
     const follow = crossfade ? followRef.current : null;
     if (crossfade && !follow) return;
+    const cols = tiles?.cols ?? 1;
+    const rows = tiles?.rows ?? 1;
     lead.muted = true;
     lead.style.opacity = "1";
     if (follow) {
       follow.muted = true;
       follow.style.opacity = "0";
     }
+
+    const paint = () => {
+      const canvas = canvasRef.current;
+      if (!tiles || !canvas) return;
+      const parent = canvas.parentElement;
+      if (!parent) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(1, Math.round(parent.clientWidth * dpr));
+      const h = Math.max(1, Math.round(parent.clientHeight * dpr));
+      if (w < 2 || h < 2) return;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.clearRect(0, 0, w, h);
+      const tw = w / cols;
+      const th = h / rows;
+      const stamp = (video: HTMLVideoElement, alpha: number) => {
+        if (alpha <= 0.001 || video.readyState < 2) return;
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < cols; col++) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            // The left column mirrors so the two halves meet at the center seam.
+            if (col < cols / 2) {
+              ctx.translate((col + 1) * tw, row * th);
+              ctx.scale(-1, 1);
+              ctx.drawImage(video, 0, 0, tw, th);
+            } else {
+              ctx.drawImage(video, col * tw, row * th, tw, th);
+            }
+            ctx.restore();
+          }
+        }
+      };
+      if (follow) {
+        stamp(lead, Number(lead.style.opacity));
+        stamp(follow, Number(follow.style.opacity));
+      } else {
+        stamp(lead, 1);
+      }
+      ctx.globalAlpha = 1;
+    };
+
     if (reduce) {
       lead.pause();
       follow?.pause();
+      paint();
       return;
     }
+
+    let raf = 0;
+    const loop = () => {
+      paint();
+      raf = window.requestAnimationFrame(loop);
+    };
 
     // Editor / simple loop: one video, native loop. No second copy to dissolve.
     if (!follow) {
       lead.loop = true;
       void lead.play().catch(() => {});
+      if (tiles) raf = window.requestAnimationFrame(loop);
       return () => {
+        window.cancelAnimationFrame(raf);
         lead.pause();
       };
     }
 
     let role: "lead" | "follow" = "lead";
     let blending = false;
-    let raf = 0;
 
     const pair = () =>
       role === "lead" ? [lead, follow] : [follow, lead];
@@ -140,18 +213,20 @@ export function VideoSky({
           }
         }
       }
+      paint();
       raf = window.requestAnimationFrame(tick);
     };
 
     void lead.play().catch(() => {});
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [reduce, src, videoOn, crossfade]);
+  }, [reduce, src, videoOn, crossfade, tiles]);
 
   const player = (
     <div
       className="notehead-sky-video"
       data-turn={turn ? "cw" : "none"}
+      data-tile={tiles ? "on" : "off"}
       style={{
         ["--nh-sky-w" as string]: width,
         ["--nh-sky-h" as string]: height,
@@ -178,6 +253,7 @@ export function VideoSky({
               preload="auto"
             />
           ) : null}
+          {tiles ? <canvas ref={canvasRef} aria-hidden="true" /> : null}
         </>
       ) : null}
     </div>

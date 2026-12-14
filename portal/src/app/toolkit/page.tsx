@@ -15,11 +15,11 @@ export default function ToolkitPage() {
       lcd="Toolkit — Standby"
     >
       <p>
-        <Link href="/toolkit/glossary/">Glossary</Link> — course terms by
+        <Link href="/tools/glossary/">Glossary</Link> — course terms by
         lesson, and an A–Z list.
       </p>
       <p>
-        <Link href="/toolkit/games/">Games</Link> — classroom games played
+        <Link href="/tools/games/">Games</Link> — classroom games played
         on the iPads. Salad Bowl and Staff DeCode are live.
       </p>
       <p>

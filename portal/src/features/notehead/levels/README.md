@@ -20,7 +20,7 @@ The route id and level ids are separate: `notch1-1.route.json` has id
 `notch1_1`. Level ids are fixed names in route order (`notch`, `landing`,
 `stairs`, `zig`, `8thTail`, `heatsink`), the same in every route.
 
-Author at `/toolkit/games/notehead/levels/` while running `npm run dev` (the
+Author at `/tools/games/notehead/levels/` while running `npm run dev` (the
 editor is dev-only). **Export JSON** downloads the open level as
 `<id>.level.json`; **Export route** downloads every level in the list as one
 array. Commit the files here.

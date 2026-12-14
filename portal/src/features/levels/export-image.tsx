@@ -11,6 +11,7 @@ import { createRoot } from "react-dom/client";
 import { Band } from "../notehead/components/Band";
 import { BorealisMark } from "../notehead/components/Borealis";
 import { TerrainMass } from "../notehead/components/TerrainMass";
+import { WatcherMark } from "../notehead/components/WatcherMark";
 import { previewLevel } from "./adapter";
 import { bandEndsView, toView, viewSizeOf } from "./geometry";
 import { imageFileName, imageScale, type ImageFormat } from "./model";
@@ -125,6 +126,19 @@ function Artwork({ level, options }: { level: LevelFile; options: ImageOptions }
               testId={gem.id}
             />
           ))}
+        {layers.enemies.visible &&
+          (level.watchers ?? []).map((w) => {
+            const at = toView(view, w);
+            return (
+              <WatcherMark
+                key={w.id}
+                x={at.x}
+                y={at.y}
+                facing={w.facing}
+                testId={w.id}
+              />
+            );
+          })}
       </g>
     </svg>
   );

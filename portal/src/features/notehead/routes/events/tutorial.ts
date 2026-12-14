@@ -20,13 +20,14 @@
  *   Void GI to this level's info replay.
  * - `eighthTail-z` — eighth-tail enter. The Note-Tail spot stays on the level.
  */
+import { WIDE_REMAP } from "../../modules/sim";
 import type { RouteEvents } from "./types";
 
 /**
  * Logical height of the pocket shelf on notch: the first rise past it teaches
  * the Anachrometer. Not drawn.
  */
-export const NOTCH_TEACH_Y = 906;
+export const NOTCH_TEACH_Y = 906 * WIDE_REMAP.y;
 
 /** Once per run, when the ship first draws near the void on stairs-zig. */
 export const STAIRS_VOID_STORY = "stairs-void";
@@ -62,7 +63,7 @@ export const TUTORIAL_EVENTS: RouteEvents = {
     },
     "8thTail": {
       // Above the band, outside the start magnet range.
-      noteTail: { x: 450, y: 724 },
+      noteTail: { x: 450 * WIDE_REMAP.x, y: 724 * WIDE_REMAP.y },
     },
   },
 };

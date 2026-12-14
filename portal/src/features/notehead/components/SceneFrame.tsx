@@ -8,9 +8,7 @@ import {
   type RegionId,
 } from "../modules/sim";
 import type { GesturePhase } from "../modules/view";
-import { regionData } from "../modules/regions";
 import { Sky } from "./Sky";
-import { VideoSky } from "./VideoSky";
 import { Terrain } from "./Terrain";
 import { LevelVoids } from "./LevelVoids";
 
@@ -29,13 +27,6 @@ const SceneBackdrop = memo(function SceneBackdrop({
   const H = camera?.view.h ?? content.h;
   return (
     <>
-      <VideoSky
-        layer
-        skyId={regionData(regionId)?.sky}
-        portrait={!isLandscapeRegion(regionId)}
-        width={W}
-        height={H}
-      />
       <svg
         className="notehead-backdrop-svg"
         viewBox={`0 0 ${W} ${H}`}

@@ -13,7 +13,7 @@ import {
 import { buildLevelScene, registerScene } from "../routes/scene";
 import { regionData } from "../modules/regions";
 import { massesFor } from "../modules/terrain";
-import { ledgesFor, regionById, svgViewFor } from "../modules/sim";
+import { ledgesFor, regionById, svgViewFor, worldFor } from "../modules/sim";
 import { playBlocker } from "../../levels/playtest/runtime";
 
 describe("route registry", () => {
@@ -154,10 +154,11 @@ describe("events table", () => {
     const withTail = route.levels.filter((level) => eventsFor(route.id, level.id).noteTail);
     expect(withTail.map((level) => level.id)).toEqual(["8thTail"]);
     const tail = eventsFor(route.id, "8thTail").noteTail!;
+    const world = worldFor("8thTail");
     expect(tail.x).toBeGreaterThan(0);
-    expect(tail.x).toBeLessThan(900);
+    expect(tail.x).toBeLessThan(world.w);
     expect(tail.y).toBeGreaterThan(0);
-    expect(tail.y).toBeLessThan(1600);
+    expect(tail.y).toBeLessThan(world.h);
   });
 
   it("opens on landing with the slingshot lesson", () => {

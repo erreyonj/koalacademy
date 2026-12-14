@@ -28,6 +28,7 @@ import {
   toView,
   viewSizeOf,
 } from "../geometry";
+import { WIDE_LOGICAL, worldOfView } from "../../notehead/modules/sim";
 import type { LevelFile } from "../types";
 
 function sample(): LevelFile {
@@ -148,8 +149,32 @@ describe("model", () => {
         y1: 800,
         kind: "void",
       });
+      expect(parsed.level.bands[0]!.flow).toBeUndefined();
       expect(parsed.level.bands[0]!.slope).toBeUndefined();
     }
+
+    const flowed = addBand(createLevel("flow", "portrait"), {
+      id: "void-2",
+      x0: 20,
+      x1: 80,
+      y: 400,
+      kind: "void",
+      flow: "down",
+    });
+    expect(validateLevel(flowed)).toEqual([]);
+    const kept = parseLevel(serializeLevel(flowed));
+    expect(kept.ok).toBe(true);
+    if (kept.ok) expect(kept.level.bands[0]!.flow).toBe("down");
+
+    const badFlow = addBand(createLevel(), {
+      id: "void-3",
+      x0: 20,
+      x1: 80,
+      y: 400,
+      kind: "void",
+      flow: "sideways" as never,
+    });
+    expect(validateLevel(badFlow).join("\n")).toMatch(/flow must be down, up, right, or left/);
 
     const landable = addBand(createLevel(), {
       id: "band-1",
@@ -267,10 +292,13 @@ describe("geometry", () => {
     }
   });
 
-  it("gives a wide level twice the logical extent with the same scale per view unit", () => {
-    expect(scaleOf("wide")).toEqual(scaleOf("landscape"));
+  it("gives a wide level one scale on both axes and a view past the landscape frame", () => {
+    const { sx, sy } = scaleOf("wide");
+    expect(sx).toBeCloseTo(sy, 8);
+    expect(sx).toBeCloseTo(WIDE_LOGICAL, 8);
     expect(viewSizeOf("wide")).toEqual({ w: 1108, h: 616 });
-    const far = toView("wide", { x: 1700, y: 3100 });
+    const world = worldOfView("wide");
+    const far = toView("wide", { x: world.w * 0.6, y: world.h * 0.6 });
     expect(far.x).toBeGreaterThan(viewSizeOf("landscape").w);
     expect(far.x).toBeLessThan(viewSizeOf("wide").w);
   });

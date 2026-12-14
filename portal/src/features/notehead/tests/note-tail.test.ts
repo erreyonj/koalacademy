@@ -4,7 +4,7 @@ import {
   stepNoteTail,
   TAIL_EIGHTH_ID,
 } from "../modules/note-tail";
-import { COLLECT_RADIUS, MAGNET_RANGE } from "../modules/borealis";
+import { COLLECT_RADIUS, MAGNET_RANGE, magnetFor } from "../modules/borealis";
 import { eventsFor } from "../routes/events";
 import { DEFAULT_ROUTE_ID, getRoute } from "../routes/registry";
 
@@ -29,7 +29,7 @@ describe("Note-Tail pickup", () => {
     // Outside the magnet range of a ship seated on the band.
     const seat = { x: (band.x0 + band.x1) / 2, y: band.y };
     expect(Math.hypot(tail.x - seat.x, tail.y - seat.y)).toBeGreaterThan(
-      MAGNET_RANGE,
+      magnetFor("8thTail").range,
     );
   });
 

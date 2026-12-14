@@ -155,10 +155,10 @@ describe("anachrometer warp", () => {
     const slowed = advance(scene, start, { gems: false });
     expect(slowed.collected).toBe(0);
     // ... the real-time tick gathers it.
-    const ticked = tickBorealis(slowed, 1 / 60);
+    const ticked = tickBorealis(slowed, 1 / 60, scene.regionId);
     expect(ticked.collected).toBe(1);
     expect(ticked.borealis[0]!.collected).toBe(true);
-    expect(tickBorealis({ ...ticked, cleared: true }, 1 / 60).collected).toBe(1);
+    expect(tickBorealis({ ...ticked, cleared: true }, 1 / 60, scene.regionId).collected).toBe(1);
   });
 });
 
@@ -196,11 +196,11 @@ describe("added Borealis in the running flight", () => {
 
   it("keeps collected ones collected and never touches the level's own", () => {
     const scene = sceneOf(level([{ id: "gem-1", x: 450, y: 800 }]));
-    const collectedOwn = tickBorealis(createState(scene), 1 / 60);
+    const collectedOwn = tickBorealis(createState(scene), 1 / 60, scene.regionId);
     expect(collectedOwn.collected).toBe(1);
 
     const withGem = syncExtras(collectedOwn, [extra("pt-gem-1", 450, 800)]);
-    const gathered = tickBorealis(withGem, 1 / 60);
+    const gathered = tickBorealis(withGem, 1 / 60, scene.regionId);
     expect(gathered.collected).toBe(2);
     const moved = syncExtras(gathered, [extra("pt-gem-1", 10, 10)]);
     expect(moved.borealis.find((g) => g.id === "pt-gem-1")!.x).toBe(450);

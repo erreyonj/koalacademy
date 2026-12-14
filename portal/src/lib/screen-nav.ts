@@ -63,14 +63,14 @@ export const TOOLKIT_LINKS: ScreenLink[] = [
   },
   {
     title: "Glossary",
-    href: "/toolkit/glossary/",
+    href: "/tools/glossary/",
     icon: BookA,
     match: "prefix",
     led: "eucalyptus",
   },
   {
     title: "Games",
-    href: "/toolkit/games/",
+    href: "/tools/games/",
     icon: Gamepad2,
     match: "prefix",
     led: "yellow",

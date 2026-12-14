@@ -14,6 +14,7 @@ import {
   validateLevel,
   validateRoute,
 } from "../model";
+import { loadRouteText } from "../../notehead/routes/registry";
 import { arrive, buildRouteScenes, enterLevel } from "../playtest/route";
 import {
   advance,
@@ -145,6 +146,23 @@ describe("validateRoute", () => {
     const check = validateRoute([make("a", [up("exit-1", "ghost")]), make("b", [])]);
     expect(check.errors).toEqual([]);
     expect(check.warnings).toEqual(['a exit-1: goes to "ghost", which is not in the route']);
+  });
+
+  it("accepts an external route target and keeps it in the file", () => {
+    const exit = { ...up("exit-1", "landing"), route: "keno-tutorial" };
+    const check = validateRoute([make("a", [exit])]);
+    expect(check.errors).toEqual([]);
+    expect(check.warnings).toEqual([]);
+    const saved = JSON.parse(serializeLevel(make("a", [exit]))) as { exits: ExitOpening[] };
+    expect(saved.exits[0]!.route).toBe("keno-tutorial");
+    expect(saved.exits[0]!.to).toBe("landing");
+  });
+
+  it("errors when an external route names no level", () => {
+    const exit = { ...up("exit-1"), route: "other" };
+    const check = validateRoute([make("a", [exit])]);
+    expect(check.warnings).toEqual([]);
+    expect(check.errors[0]).toMatch(/external route "other" needs a level id/);
   });
 
   it("names the route file after the first level", () => {
@@ -620,5 +638,53 @@ describe("exitDestination", () => {
   it("picks the first usable exit when several face the same way", () => {
     const two = make("z", [down("exit-1", "ghost"), down("exit-2", "b")]);
     expect(exitDestination({ level: two, library: [two, levels[1]!] }, "down")).toEqual({ index: 1 });
+  });
+
+  it("will not jump to a hidden level", () => {
+    const hidden = { ...levels[1]!, hidden: true as const };
+    expect(exitDestination({ level: levels[0]!, library: [levels[0]!, hidden] }, "up")).toEqual({
+      error: '"b" is hidden.',
+    });
+  });
+});
+
+describe("hidden levels", () => {
+  it("keeps the level in the route file and seals every door that leads to it", () => {
+    const hidden = { ...make("b", [down("exit-1", "a")]), hidden: true as const };
+    const levels = [make("a", [up("exit-1", "b")]), hidden];
+    const text = serializeRoute(levels, "b", "demo");
+    expect(text).toContain('"hidden": true');
+    const parsed = parseLevelSet(text);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.levels.map((level) => level.id)).toEqual(["a", "b"]);
+    expect(parsed.levels[1]?.hidden).toBe(true);
+
+    const scenes = buildRouteScenes(parsed.levels);
+    const fromA = scenes.get("a")!;
+    expect(fromA.doors[0]).toBeNull();
+    expect(fromA.openings[0]).toMatchObject({ x0: 1, x1: 0, y0: 1, y1: 0 });
+    expect(scenes.get("b")!.doors[0]?.to).toBe("a");
+    expect(arrive(parsed.levels, scenes, parsed.levels[0]!, { exit: 0, to: "b" }, fromA.start)).toEqual({
+      error: '"b" is hidden.',
+    });
+
+    const game = loadRouteText(text, "demo");
+    expect(game.levels).toHaveLength(2);
+    expect(game.origin).toBe("a");
+    expect(game.scenes.get("a")!.doors[0]).toBeNull();
+    expect(game.scenes.get("a")!.exitZones[0]?.zone).toBeNull();
+  });
+
+  it("toggles hidden on the row without dropping the level, and skips a hidden origin", () => {
+    const store = createEditorStore();
+    store.dispatch({ type: "loadRoute", levels: [make("a", []), make("b", [])], origin: "a" });
+    store.dispatch({ type: "hideLevel", index: 0 });
+    expect(store.getState().library.map((level) => level.id)).toEqual(["a", "b"]);
+    expect(store.getState().level.hidden).toBe(true);
+    expect(originIndexOf(store.getState())).toBe(1);
+    store.dispatch({ type: "hideLevel", index: 0 });
+    expect(store.getState().level.hidden).toBeUndefined();
+    expect(originIndexOf(store.getState())).toBe(0);
   });
 });

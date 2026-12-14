@@ -2,6 +2,13 @@
  * Pure level operations: create, edit helpers, validation, JSON round trip.
  * Nothing here touches React or the DOM.
  */
+import {
+  canonicalRhythm,
+  DEFAULT_CHASE_BOUNDARY,
+  DEFAULT_TEMPO,
+  isWatcherRhythm,
+} from "../notehead/modules/watchers";
+import { VOID_FLOWS } from "../notehead/modules/sim";
 import { isSkyBgId, SKY_BGS } from "../notehead/modules/sky-bgs";
 import {
   DEFAULT_TERRAIN_STYLE_ID,
@@ -9,6 +16,7 @@ import {
   TERRAIN_STYLES,
 } from "../notehead/modules/terrain-styles";
 import { outlineCrossesItself, zonesOverlap } from "./containers";
+import { WATCHER_FACINGS } from "./types";
 import type {
   BorealisSpot,
   ContainerZone,
@@ -24,6 +32,8 @@ import type {
   Selection,
   StoryZone,
   TerrainShape,
+  WatcherFacing,
+  WatcherSpot,
 } from "./types";
 
 const VIEWS: readonly LevelView[] = ["portrait", "landscape", "wide"];
@@ -255,6 +265,39 @@ export function reorderBorealis(
   return { ...level, borealis: next };
 }
 
+// Watchers
+
+export function addWatcher(level: LevelFile, spot: WatcherSpot): LevelFile {
+  return { ...level, watchers: [...(level.watchers ?? []), spot] };
+}
+
+export function patchWatcher(
+  level: LevelFile,
+  id: string,
+  patch: Partial<Omit<WatcherSpot, "id">>,
+): LevelFile {
+  const list = level.watchers ?? [];
+  if (!list.some((w) => w.id === id)) return level;
+  return {
+    ...level,
+    watchers: mapById(list, id, (w) => ({ ...w, ...patch })),
+  };
+}
+
+export function removeWatcher(level: LevelFile, id: string): LevelFile {
+  const list = level.watchers ?? [];
+  const next = list.filter((w) => w.id !== id);
+  if (next.length === list.length) return level;
+  return next.length > 0 ? { ...level, watchers: next } : { ...level, watchers: undefined };
+}
+
+export function watcherById(
+  level: LevelFile,
+  id: string,
+): WatcherSpot | undefined {
+  return level.watchers?.find((w) => w.id === id);
+}
+
 // Enter / exit
 
 /** Id of the entrance a single-`enter` file carries. */
@@ -372,13 +415,17 @@ export function patchExit(
   return {
     ...level,
     exits: mapById(level.exits, id, (e) => {
-      const { to, enter, ...rest } = { ...e, ...patch };
+      const to = "to" in patch ? patch.to : e.to;
+      const route = "route" in patch ? patch.route : e.route;
       // An arrival entrance belongs to one target level: a new target (or none) drops it.
       const retargeted = "to" in patch && patch.to !== e.to && !("enter" in patch);
+      const enter = retargeted ? undefined : "enter" in patch ? patch.enter : e.enter;
+      const { to: _to, enter: _enter, route: _route, ...rest } = { ...e, ...patch };
       return {
         ...rest,
         ...(to !== undefined ? { to } : {}),
-        ...(to !== undefined && enter !== undefined && !retargeted ? { enter } : {}),
+        ...(to !== undefined && enter !== undefined ? { enter } : {}),
+        ...(route !== undefined ? { route } : {}),
       };
     }),
   };
@@ -568,6 +615,8 @@ export function removeSelection(
       }
       return removeStoryZone(level, selection.id);
     }
+    case "watcher":
+      return removeWatcher(level, selection.id);
   }
 }
 
@@ -747,6 +796,9 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
   if (typeof lv.id !== "string" || lv.id.trim() === "") {
     errors.push("id must be a non-empty string");
   }
+  if (lv.hidden !== undefined && lv.hidden !== true) {
+    errors.push("hidden must be true");
+  }
   if (!VIEWS.includes(lv.view as LevelView)) {
     errors.push('view must be "portrait", "landscape" or "wide"');
   }
@@ -816,6 +868,11 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
     if (!KINDS.includes(b.kind as (typeof KINDS)[number])) {
       errors.push(`bands[${i}]: kind must be band, step, block, or void`);
     }
+    if (b.flow !== undefined && !(VOID_FLOWS as readonly unknown[]).includes(b.flow)) {
+      errors.push(`bands[${i}]: flow must be down, up, right, or left`);
+    } else if (b.flow !== undefined && b.kind !== "void") {
+      errors.push(`bands[${i}]: flow is only for a void`);
+    }
   });
 
   const gems = lv.borealis as Record<string, unknown>[];
@@ -847,6 +904,9 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
     if (e.to !== undefined && (typeof e.to !== "string" || e.to.trim() === "")) {
       errors.push(`exits[${i}]: to must be a non-empty level id`);
     }
+    if (e.route !== undefined && typeof e.route !== "string") {
+      errors.push(`exits[${i}]: route must be a string`);
+    }
     if (e.enter !== undefined && (typeof e.enter !== "string" || e.enter.trim() === "")) {
       errors.push(`exits[${i}]: enter must be a non-empty entrance id`);
     }
@@ -875,6 +935,54 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
 
   checkContainers(lv.containers, errors, !opts.draft);
   checkZones(lv.zones, errors, !opts.draft);
+
+  if (lv.tempo !== undefined && (!finite(lv.tempo) || lv.tempo <= 0)) {
+    errors.push("tempo must be a positive number");
+  }
+
+  if (lv.watchers !== undefined) {
+    if (!Array.isArray(lv.watchers)) {
+      errors.push("watchers must be an array");
+    } else {
+      checkIds("watchers", lv.watchers, errors);
+      lv.watchers.forEach((w: unknown, i: number) => {
+        if (!isObject(w)) return void errors.push(`watchers[${i}]: must be an object`);
+        if (!finite(w.x) || !finite(w.y)) {
+          errors.push(`watchers[${i}]: x and y must be numbers`);
+        }
+        if (!(WATCHER_FACINGS as readonly unknown[]).includes(w.facing)) {
+          errors.push(`watchers[${i}]: facing must be 0–7`);
+        }
+        if (w.positions !== undefined) {
+          if (!Array.isArray(w.positions) || w.positions.length === 0) {
+            errors.push(`watchers[${i}]: positions must be a non-empty array`);
+          } else {
+            const bad = w.positions.some(
+              (p) => !(WATCHER_FACINGS as readonly unknown[]).includes(p),
+            );
+            if (bad) {
+              errors.push(`watchers[${i}]: positions must be 0–7`);
+            } else if (!(w.positions as WatcherFacing[]).includes(w.facing as WatcherFacing)) {
+              errors.push(`watchers[${i}]: positions must include facing`);
+            }
+          }
+        }
+        if (w.rhythm !== undefined) {
+          if (!Array.isArray(w.rhythm) || !isWatcherRhythm(w.rhythm)) {
+            errors.push(
+              `watchers[${i}]: rhythm slots must be sixteenth indices 0–3 or beat fractions`,
+            );
+          }
+        }
+        if (
+          w.chaseBoundary !== undefined &&
+          (!finite(w.chaseBoundary) || (w.chaseBoundary as number) <= 0)
+        ) {
+          errors.push(`watchers[${i}]: chaseBoundary must be a positive number`);
+        }
+      });
+    }
+  }
 
   return errors;
 }
@@ -944,6 +1052,7 @@ function clean(lv: LevelSource): LevelFile {
           y0,
           y1,
           kind: "void" as const,
+          ...(b.flow ? { flow: b.flow } : {}),
         };
       }
       return {
@@ -953,6 +1062,7 @@ function clean(lv: LevelSource): LevelFile {
         y: b.y,
         kind: b.kind,
         ...(b.slope !== undefined ? { slope: b.slope } : {}),
+        ...(b.kind === "void" && b.flow ? { flow: b.flow } : {}),
       };
     }),
     borealis: lv.borealis.map((g) => ({
@@ -970,6 +1080,7 @@ function clean(lv: LevelSource): LevelFile {
       y0: e.y0,
       y1: e.y1,
       ...(e.to !== undefined ? { to: e.to } : {}),
+      ...(e.route ? { route: e.route } : {}),
       ...(e.to !== undefined && e.enter !== undefined ? { enter: e.enter } : {}),
     })),
     ...(lv.containers && lv.containers.length > 0
@@ -994,6 +1105,37 @@ function clean(lv: LevelSource): LevelFile {
           })),
         }
       : {}),
+    ...(lv.watchers && lv.watchers.length > 0
+      ? {
+          watchers: lv.watchers.map((w) => {
+            const allEight =
+              !w.positions ||
+              (w.positions.length === 8 &&
+                WATCHER_FACINGS.every((h) => w.positions!.includes(h)));
+            const rhythm = canonicalRhythm(w.rhythm);
+            return {
+              id: w.id,
+              x: w.x,
+              y: w.y,
+              facing: w.facing,
+              ...(!allEight && w.positions
+                ? {
+                    positions: [...new Set(w.positions)].sort(
+                      (a, b) => a - b,
+                    ) as WatcherFacing[],
+                  }
+                : {}),
+              ...(rhythm ? { rhythm } : {}),
+              ...(w.chaseBoundary !== undefined &&
+              w.chaseBoundary !== DEFAULT_CHASE_BOUNDARY
+                ? { chaseBoundary: w.chaseBoundary }
+                : {}),
+            };
+          }),
+        }
+      : {}),
+    ...(lv.hidden ? { hidden: true } : {}),
+    ...(lv.tempo && lv.tempo !== DEFAULT_TEMPO ? { tempo: lv.tempo } : {}),
   };
 }
 
@@ -1114,6 +1256,15 @@ export function validateRoute(levels: readonly LevelFile[], origin?: string): Ro
   }
   for (const level of levels) {
     for (const exit of level.exits) {
+      const routeId = exit.route?.trim() ?? "";
+      if (routeId) {
+        if (!exit.to?.trim()) {
+          errors.push(
+            `${level.id} ${exit.id}: external route "${routeId}" needs a level id`,
+          );
+        }
+        continue;
+      }
       if (exit.to === undefined) continue;
       if (!seen.has(exit.to)) {
         warnings.push(`${level.id} ${exit.id}: goes to "${exit.to}", which is not in the route`);

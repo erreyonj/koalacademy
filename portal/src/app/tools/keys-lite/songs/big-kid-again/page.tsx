@@ -3,7 +3,10 @@ import Link from "next/link";
 import { GlassScreen } from "@/components/GlassScreen";
 import { LedText } from "@/components/LedText";
 import { SongPlayer } from "@/components/keys-lite/SongPlayer";
-import { BIG_KID_AGAIN } from "@/components/keys-lite/songs";
+import {
+  BIG_KID_AGAIN,
+  BIG_KID_AGAIN_LV2,
+} from "@/components/keys-lite/songs/big-kid-again";
 
 export const metadata: Metadata = {
   title: "Big Kid Again",
@@ -26,7 +29,7 @@ export default function BigKidAgainSongPage() {
 
       <div className="section">
         <div className="wrap">
-          <SongPlayer score={BIG_KID_AGAIN} />
+          <SongPlayer score={BIG_KID_AGAIN} advanced={BIG_KID_AGAIN_LV2} />
           <p>
             <Link className="back-link" href="/tools/keys-lite/songs/">
               ← Songs

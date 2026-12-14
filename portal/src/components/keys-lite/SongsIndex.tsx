@@ -1,5 +1,5 @@
 import { KeysLiteCardGrid, type KeysLiteCard } from "./KeysLiteCardGrid";
-import { SONG_SCORES } from "./songs";
+import { SONG_SCORES } from "./songs/catalog";
 
 const SONGS: KeysLiteCard[] = SONG_SCORES.map((song) => ({
   id: song.id,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, RefreshCw, Square, Volume2, VolumeX } from "lucide-react";
+import { Palette, Play, RefreshCw, Square, Volume2, VolumeX } from "lucide-react";
 import { Note } from "tonal";
 import {
   KEY_TOP,
@@ -14,9 +14,11 @@ import {
   type BlackKey,
   type WhiteKey,
 } from "./keyboard";
+import { colorForPitch } from "@/lib/notation/noteColors";
 import { playChord, releaseChord, resumePiano } from "./piano";
 import {
   highlightSongBar,
+  paintSongNotes,
   renderSongStaff,
   type SongMeasureHit,
 } from "./renderSongStaff";
@@ -48,12 +50,22 @@ function pitchesActive(step: SongStep | null): string[] {
   return [step.bass, ...step.chord];
 }
 
-export function SongPlayer({ score }: { score: SongScore }) {
+export function SongPlayer({
+  score,
+  advanced,
+}: {
+  score: SongScore;
+  /** Harder version of the same song. The Lv button switches to it. */
+  advanced?: SongScore;
+}) {
   const [status, setStatus] = useState<PlayStatus>("idle");
   const [stepIndex, setStepIndex] = useState(0);
   const [loop, setLoop] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [labelMode, setLabelMode] = useState<LabelMode>("names");
+  const [colorize, setColorize] = useState(false);
+  const [levelUp, setLevelUp] = useState(false);
+  const activeScore = levelUp && advanced ? advanced : score;
   const [playGen, setPlayGen] = useState(0);
   const [measures, setMeasures] = useState<SongMeasureHit[]>([]);
   const loopRef = useRef(loop);
@@ -62,29 +74,29 @@ export function SongPlayer({ score }: { score: SongScore }) {
   const staffHostRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
 
-  const step = score.steps[stepIndex] ?? null;
-  const activeBar = step ? stepToBar(score.steps, stepIndex) : null;
+  const step = activeScore.steps[stepIndex] ?? null;
+  const activeBar = step ? stepToBar(activeScore.steps, stepIndex) : null;
   const playing = status === "playing";
 
   const whites = useMemo(
     () =>
       whiteKeys(
-        score.keyboard.startLetter,
-        score.keyboard.startOctave,
-        score.keyboard.whiteCount,
+        activeScore.keyboard.startLetter,
+        activeScore.keyboard.startOctave,
+        activeScore.keyboard.whiteCount,
       ),
-    [score.keyboard],
+    [activeScore.keyboard],
   );
   const blacks = useMemo(
     () =>
       blackKeys(
-        score.keyboard.startLetter,
-        score.keyboard.startOctave,
-        score.keyboard.whiteCount,
+        activeScore.keyboard.startLetter,
+        activeScore.keyboard.startOctave,
+        activeScore.keyboard.whiteCount,
       ),
-    [score.keyboard],
+    [activeScore.keyboard],
   );
-  const pianoWidth = viewWidth(score.keyboard.whiteCount);
+  const pianoWidth = viewWidth(activeScore.keyboard.whiteCount);
 
   useEffect(() => {
     const img = new Image();
@@ -95,7 +107,7 @@ export function SongPlayer({ score }: { score: SongScore }) {
     const host = staffHostRef.current;
     if (!host) return;
     let cancelled = false;
-    void renderSongStaff(host, score).then((result) => {
+    void renderSongStaff(host, activeScore).then((result) => {
       if (cancelled) return;
       setMeasures(result.measures);
       highlightSongBar(host, result.measures, activeBar);
@@ -105,13 +117,14 @@ export function SongPlayer({ score }: { score: SongScore }) {
     };
     // activeBar is applied in the highlight effect after the staff exists
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [score]);
+  }, [activeScore]);
 
   useEffect(() => {
     const host = staffHostRef.current;
     if (!host || measures.length === 0) return;
     highlightSongBar(host, measures, activeBar);
-  }, [activeBar, measures]);
+    paintSongNotes(host, stepIndex, colorize);
+  }, [activeBar, measures, stepIndex, colorize]);
 
   useEffect(() => {
     if (activeBar == null || !scrollerRef.current || !measures[activeBar]) return;
@@ -123,15 +136,15 @@ export function SongPlayer({ score }: { score: SongScore }) {
 
   useEffect(() => {
     if (status !== "playing") return;
-    const current = score.steps[stepIndex];
+    const current = activeScore.steps[stepIndex];
     if (!current) {
       setStatus("done");
       return;
     }
-    const holdMs = beatMs(score.bpm) * current.beats;
+    const holdMs = beatMs(activeScore.bpm) * current.beats;
     const id = window.setTimeout(() => {
       const next = stepIndex + 1;
-      if (next >= score.steps.length) {
+      if (next >= activeScore.steps.length) {
         if (loopRef.current) {
           setStepIndex(0);
           setPlayGen((gen) => gen + 1);
@@ -144,7 +157,7 @@ export function SongPlayer({ score }: { score: SongScore }) {
       setPlayGen((gen) => gen + 1);
     }, holdMs);
     return () => window.clearTimeout(id);
-  }, [status, playGen, stepIndex, score.bpm, score.steps]);
+  }, [status, playGen, stepIndex, activeScore.bpm, activeScore.steps]);
 
   useEffect(() => {
     if (status !== "playing" || !soundOn || !step) {
@@ -156,14 +169,14 @@ export function SongPlayer({ score }: { score: SongScore }) {
       releaseChord();
       return;
     }
-    const prev = score.steps[stepIndex - 1];
+    const prev = activeScore.steps[stepIndex - 1];
     const prevPitches = pitchesActive(prev ?? null);
     const same =
       prevPitches.length === pitches.length &&
       prevPitches.every((pitch, index) => samePitch(pitch, pitches[index] ?? ""));
     if (same) return;
     playChord(pitches);
-  }, [status, playGen, step, soundOn, score.steps, stepIndex]);
+  }, [status, playGen, step, soundOn, activeScore.steps, stepIndex]);
 
   useEffect(() => () => releaseChord(), []);
 
@@ -206,18 +219,20 @@ export function SongPlayer({ score }: { score: SongScore }) {
     ? step.rest || step.bass == null
       ? `${step.section} · rest`
       : `${step.section} · ${step.symbol} · LH ${step.bass} · RH ${step.chord.join(" ")}`
-    : `${score.title} · ${score.key} · ${score.bpm} bpm`;
+    : `${activeScore.title} · ${activeScore.key} · ${activeScore.bpm} bpm`;
 
   return (
     <div
       className="song-player scale-hand"
-      data-song={score.id}
+      data-song={activeScore.id}
       data-symbol={step?.symbol ?? "rest"}
       data-step={String(stepIndex)}
-      data-bpm={String(score.bpm)}
+      data-bpm={String(activeScore.bpm)}
       data-loop={loop ? "true" : "false"}
       data-sound={soundOn ? "on" : "off"}
       data-labels={labelMode}
+      data-colorize={colorize ? "on" : "off"}
+      data-level={levelUp ? "2" : "1"}
     >
       <div className="deck-screen">
         <span className="lcd" aria-live="polite">
@@ -226,7 +241,7 @@ export function SongPlayer({ score }: { score: SongScore }) {
       </div>
 
       <div className="song-form-row" role="list">
-        {score.sections.map((section) => {
+        {activeScore.sections.map((section) => {
           const bar = activeBar ?? -1;
           const onSection =
             bar >= section.startBar && bar < section.startBar + section.barCount;
@@ -257,6 +272,7 @@ export function SongPlayer({ score }: { score: SongScore }) {
               width={pianoWidth}
               step={step}
               labelMode={labelMode}
+              colorize={colorize}
             />
             <HandCue
               side="right"
@@ -313,6 +329,34 @@ export function SongPlayer({ score }: { score: SongScore }) {
               {labelMode === "fingers" ? "123" : "A♭"}
             </span>
           </button>
+          <button
+            type="button"
+            className="song-control"
+            aria-label={colorize ? "Colorize on" : "Colorize off"}
+            aria-pressed={colorize}
+            onClick={() => setColorize((on) => !on)}
+          >
+            <Palette aria-hidden="true" />
+          </button>
+          {advanced ? (
+            <button
+              type="button"
+              className="song-control"
+              aria-label={levelUp ? "Level 2" : "Level 1"}
+              aria-pressed={levelUp}
+              onClick={() => {
+                releaseChord();
+                setLevelUp((on) => !on);
+                setStepIndex(0);
+                setStatus("idle");
+                setPlayGen((gen) => gen + 1);
+              }}
+            >
+              <span className="song-control-text" aria-hidden="true">
+                Lv
+              </span>
+            </button>
+          ) : null}
         </div>
       </div>
     </div>
@@ -347,12 +391,14 @@ function SongPiano({
   width,
   step,
   labelMode,
+  colorize,
 }: {
   whites: WhiteKey[];
   blacks: BlackKey[];
   width: number;
   step: SongStep | null;
   labelMode: LabelMode;
+  colorize: boolean;
 }) {
   const resting = Boolean(step?.rest) || step?.bass == null;
   const bass = resting ? null : step?.bass ?? null;
@@ -387,6 +433,7 @@ function SongPiano({
         const pressed = bassHit || chordHit;
         const hand = bassHit ? "bass" : "chord";
         const label = pressed ? labelFor(key.note, hand) : null;
+        const tint = colorize && pressed ? colorForPitch(key.note) : undefined;
         return (
           <g key={key.note}>
             <rect
@@ -401,6 +448,7 @@ function SongPiano({
                 chordHit && "is-chord",
                 pressed && "is-pressed",
               )}
+              style={tint ? { fill: tint } : undefined}
             />
             <text
               x={whiteCenter(key.index)}
@@ -434,6 +482,7 @@ function SongPiano({
         const hand = bassHit ? "bass" : "chord";
         const label =
           pressed && match ? labelFor(match, hand) : null;
+        const tint = colorize && pressed && match ? colorForPitch(match) : undefined;
         return (
           <g key={`black-${key.afterIndex}`}>
             <rect
@@ -448,6 +497,7 @@ function SongPiano({
                 chordHit && "is-chord",
                 pressed && "is-pressed",
               )}
+              style={tint ? { fill: tint } : undefined}
             />
             {label ? (
               <KeyLabel

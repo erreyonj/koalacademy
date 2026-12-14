@@ -3,7 +3,7 @@ import Link from "next/link";
 import { GlassScreen } from "@/components/GlassScreen";
 import { LedText } from "@/components/LedText";
 import { SongPlayer } from "@/components/keys-lite/SongPlayer";
-import { HELLO } from "@/components/keys-lite/songs";
+import { HELLO } from "@/components/keys-lite/songs/hello";
 
 export const metadata: Metadata = {
   title: "Hello",

@@ -31,7 +31,7 @@ export interface FrameGesture {
   borealis: readonly Borealis[];
   /** Floating Note-Tail pickup, when this level has one. */
   noteTail: NoteTail | null;
-  /** Watchers this frame: facing from the level clock, cone lit while the ship is inside. */
+  /** Watchers this frame: scan facing, or the eye toward the ship while chasing. */
   watchers: readonly LiveWatcher[];
   /** Logical height of the slingshot guide line, while that lesson is live. */
   guide: number | null;

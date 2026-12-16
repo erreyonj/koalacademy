@@ -3,14 +3,25 @@ import { addWatcher, createLevel, parseLevel, serializeLevel, validateLevel } fr
 import {
   DEFAULT_CHASE_BOUNDARY,
   facingAt,
+  liveWatchers,
+  nextDownbeat,
   outsideLeash,
   shipInCone,
   spinDegrees,
+  stepWatchers,
+  WATCHER_PURSUE_SPEED,
 } from "../modules/watchers";
 
 const SY = 1600 / 360;
 const SX = 900 / 200;
 const BEAT = 60 / 74;
+
+function toViewGap(
+  home: { x: number; y: number },
+  at: { x: number; y: number },
+): number {
+  return Math.hypot((at.x - home.x) / SX, (at.y - home.y) / SY);
+}
 
 describe("watcher beat clock", () => {
   it("steps on the downbeat and holds through the rest beat", () => {
@@ -59,6 +70,15 @@ describe("watcher beat clock", () => {
     expect(facingAt(spot, BEAT)).toBe(0);
   });
 
+  it("waits for the next downbeat unless the clock is already on one", () => {
+    expect(nextDownbeat(0, 74)).toBe(0);
+    expect(nextDownbeat(BEAT, 74)).toBe(BEAT);
+    expect(nextDownbeat(0.02, 74)).toBe(0.02);
+    expect(nextDownbeat(0.2, 74)).toBeCloseTo(BEAT);
+    expect(nextDownbeat(BEAT + 0.2, 74)).toBeCloseTo(BEAT * 2);
+    expect(nextDownbeat(0.4, undefined)).toBeCloseTo(BEAT);
+  });
+
   it("treats a missing tempo and rhythm as 74 BPM and a quarter note", () => {
     const spot = { facing: 0 as const };
     expect(facingAt(spot, BEAT)).toBe(facingAt(spot, BEAT, 74));
@@ -93,6 +113,55 @@ describe("watcher beat clock", () => {
     };
     expect(shipInCone(spot, 1, ne, "portrait")).toBe(true);
     expect(shipInCone(spot, 0, ne, "portrait")).toBe(false);
+  });
+
+  it("walks the eye toward a ship in the cone until the leash, then home", () => {
+    const spot = {
+      id: "watcher-1",
+      x: 450,
+      y: 800,
+      facing: 0 as const,
+      positions: [0] as const,
+      chaseBoundary: 30,
+    };
+    const ship = { x: 450, y: 800 + 50 * SY };
+    const dt = 10 / WATCHER_PURSUE_SPEED;
+    const chasing = stepWatchers([spot], [], dt, 74, "portrait", 0, ship, false);
+    expect(chasing[0]?.mode).toBe("pursue");
+    expect(chasing[0]?.aim).toBe(0);
+    expect(chasing[0]!.y).toBeGreaterThan(spot.y);
+    expect(chasing[0]!.x).toBeCloseTo(spot.x);
+
+    const gone = { x: 450, y: 800 + 200 * SY };
+    const atEdge = stepWatchers([spot], chasing, 5, 74, "portrait", 0, gone, false);
+    expect(atEdge[0]?.mode).toBe("return");
+    expect(outsideLeash(spot, atEdge[0]!, "portrait")).toBe(false);
+    const edge = toViewGap(spot, atEdge[0]!);
+    expect(edge).toBeCloseTo(30, 0);
+
+    const homeward = stepWatchers([spot], atEdge, dt, 74, "portrait", 0, gone, false);
+    expect(homeward[0]!.y).toBeLessThan(atEdge[0]!.y);
+  });
+
+  it("ignores a cloaked ship and gives up a chase already walking", () => {
+    const spot = {
+      id: "watcher-1",
+      x: 450,
+      y: 800,
+      facing: 0 as const,
+      positions: [0] as const,
+    };
+    const ship = { x: 450, y: 800 + 40 * SY };
+    const hidden = stepWatchers([spot], [], 0.5, 74, "portrait", 0, ship, true);
+    expect(hidden[0]).toMatchObject({ mode: "scan", x: spot.x, y: spot.y });
+    expect(liveWatchers([spot], 74, "portrait", 0, ship, hidden, true)[0]?.alert).toBe(false);
+
+    const chasing = stepWatchers([spot], [], 0.1, 74, "portrait", 0, ship, false);
+    expect(chasing[0]?.mode).toBe("pursue");
+    const dropped = stepWatchers([spot], chasing, 0.05, 74, "portrait", 0, ship, true);
+    expect(dropped[0]?.mode).toBe("return");
+    expect(dropped[0]!.y).toBeLessThan(chasing[0]!.y);
+    expect(liveWatchers([spot], 74, "portrait", 0, ship, dropped, true)[0]?.alert).toBe(false);
   });
 
   it("reports outside the leash in view units", () => {

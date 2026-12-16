@@ -695,8 +695,9 @@ export function Inspector({
             </div>
             <p className="text-[10px] leading-snug text-zinc-500">
               Steps one scan heading per rhythm attack, then holds one beat. The
-              cone lights while the ship is inside it. Leash is the chase radius
-              in view units.
+              cone lights while the ship is inside it, and the watcher walks
+              that way until its body reaches the leash. A cloaked ship is
+              invisible. Leash is the chase radius in view units.
             </p>
           </Section>
         );

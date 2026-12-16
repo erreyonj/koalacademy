@@ -17,7 +17,12 @@ import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { WatcherMark } from "../../notehead/components/WatcherMark";
 import { anachronDt, shipAvatar, watcherAvatar } from "../../notehead/modules/avatar";
-import { DEFAULT_TEMPO, liveWatchers } from "../../notehead/modules/watchers";
+import {
+  DEFAULT_TEMPO,
+  liveWatchers,
+  stepWatchers,
+  type WatcherMotion,
+} from "../../notehead/modules/watchers";
 import { Ship, type ShipLook } from "../../notehead/components/Ship";
 import { ShipDissolve } from "../../notehead/components/ShipDissolve";
 import { TailStick, type TailChoice } from "../../notehead/components/TailStick";
@@ -311,6 +316,7 @@ export function PlaytestView({
   const accRef = useRef(0);
   /** Level clock. Warp scales the ship accumulator, not this. */
   const worldClockRef = useRef(0);
+  const watcherMotionRef = useRef<WatcherMotion[]>([]);
   const [tailRadialOpen, setTailRadialOpen] = useState(false);
   const tailRadialOpenRef = useRef(false);
   const [stealth, setStealth] = useState<StealthState>(idleStealth);
@@ -394,6 +400,7 @@ export function PlaytestView({
     pullRef.current = null;
     accRef.current = 0;
     worldClockRef.current = 0;
+    watcherMotionRef.current = [];
     // Arriving in a level whose Enter point must be caught: make the warp available.
     if (originOf(level)?.mustCatch && !sessionRef.current.anachrometer) {
       dispatch({ type: "session", patch: { anachrometer: true } });
@@ -570,7 +577,8 @@ export function PlaytestView({
         const warping = current.warp !== null;
         const warpScale = warping ? WARP_TIME_SCALE : 1;
         accRef.current += anachronDt(real, warpScale, shipAvatar);
-        worldClockRef.current += anachronDt(real, warpScale, watcherAvatar);
+        const watcherDt = anachronDt(real, warpScale, watcherAvatar);
+        worldClockRef.current += watcherDt;
         while (accRef.current >= FIXED_DT) {
           accRef.current -= FIXED_DT;
           const prevGems = current.borealis;
@@ -656,6 +664,17 @@ export function PlaytestView({
           if (label) noteRef.current = `${label} is back. Try the order again.`;
         }
         stateRef.current = current;
+        const watcherLevel = levels[indexRef.current];
+        watcherMotionRef.current = stepWatchers(
+          watcherLevel?.watchers ?? [],
+          watcherMotionRef.current,
+          watcherDt,
+          watcherLevel?.tempo,
+          watcherLevel?.view ?? "portrait",
+          worldClockRef.current,
+          current.body,
+          stealthRef.current.engaged,
+        );
         publishBankHud();
         const renderState = previewPlaytestSubstep(live, current, accRef.current);
         const whole = renderState.warp
@@ -730,6 +749,7 @@ export function PlaytestView({
       pullRef.current = null;
       accRef.current = 0;
       worldClockRef.current = 0;
+      watcherMotionRef.current = [];
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1026,6 +1046,8 @@ export function PlaytestView({
             level.view,
             frame?.worldClock ?? 0,
             state.body,
+            watcherMotionRef.current,
+            stealth.engaged,
           ).map(
             (w) => {
               const at = toSvg(w.x, w.y, scene.regionId);
@@ -1172,6 +1194,7 @@ export function PlaytestView({
                   if (live) {
                     stateRef.current = createState(live);
                     worldClockRef.current = 0;
+                    watcherMotionRef.current = [];
                   }
                 }}
               >

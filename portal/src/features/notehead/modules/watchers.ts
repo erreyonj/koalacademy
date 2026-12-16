@@ -1,10 +1,16 @@
 /**
- * Watcher beat clock. Each sentry steps one enabled heading per attack of a
- * one-beat rhythm, then holds for one beat and repeats. That clock ignores
- * the Anachrometer: a warp slows the ship only. Slot 0 fires at the start of
- * the rhythm beat, so the authored facing is the editor pose and the wrap
- * target — play leaves it on the first attack. A cone lights while the ship
- * center is inside the same wedge the mark draws. Nothing here spends hull.
+ * Watcher beat clock and pursuit. Each sentry steps one enabled heading per
+ * attack of a one-beat rhythm, then holds for one beat and repeats. That clock
+ * ignores the Anachrometer: a warp slows the ship only. Slot 0 fires at the
+ * start of the rhythm beat, so the authored facing is the editor pose and the
+ * wrap target — play leaves it on the first attack.
+ *
+ * A cone lights while the ship center is inside the same wedge the mark draws.
+ * The eye is the body's forward (local north). A ship in that wedge starts a
+ * chase: the eye turns toward the notehead and the body walks that way until
+ * its center crosses the leash, then it walks home and resumes the scan.
+ * A cloaked ship is not in the cone and cancels a chase already under way.
+ * Nothing here spends hull.
  */
 import type {
   LevelView,
@@ -29,8 +35,10 @@ export const WATCHER_CONE_HALF = (18 * Math.PI) / 180;
 
 export const DEFAULT_TEMPO = 74;
 
-/** Default leash radius in view units. */
+/** Default leash radius in view units. The body center may not cross it. */
 export const DEFAULT_CHASE_BOUNDARY = 80;
+/** View units per second while closing on a ship or walking home. */
+export const WATCHER_PURSUE_SPEED = 40;
 
 /** Editor presets for the chase leash (view units). */
 export const CHASE_BOUNDARY_PRESETS = [80, 100, 120, 140, 160] as const;
@@ -69,10 +77,28 @@ function toViewPoint(x: number, y: number, view: LevelView): { x: number; y: num
   return { x: x / (world.w / size.w), y: size.h - y / (world.h / size.h) };
 }
 
+function fromViewPoint(x: number, y: number, view: LevelView): { x: number; y: number } {
+  const size = VIEW_SIZE[view];
+  const world = worldOfView(view);
+  return { x: x * (world.w / size.w), y: (size.h - y) * (world.h / size.h) };
+}
+
 /** Seconds for one beat at the level tempo. Missing or non-positive → 74 BPM. */
 export function secondsPerBeat(tempo: number | undefined): number {
   const bpm = tempo !== undefined && tempo > 0 ? tempo : DEFAULT_TEMPO;
   return 60 / bpm;
+}
+
+/**
+ * World-clock time of the downbeat the 8th Tail track should start on.
+ * A clock already within 30ms of a beat stays there. Otherwise the next one.
+ */
+export function nextDownbeat(clock: number, tempo: number | undefined): number {
+  const beat = secondsPerBeat(tempo);
+  const t = Number.isFinite(clock) && clock > 0 ? clock : 0;
+  const into = t % beat;
+  if (into < 0.03) return t;
+  return t + (beat - into);
 }
 
 /**
@@ -232,8 +258,25 @@ export function shipInCone(
 }
 
 /**
+ * Eight-way heading whose forward (the eye) is closest to `to` from `from`.
+ * Both points are view space. A zero vector keeps `fallback`.
+ */
+export function facingToward(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  fallback: WatcherFacing = 0,
+): WatcherFacing {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (dx * dx + dy * dy < 1e-8) return fallback;
+  // 0 is north (−y). Clockwise is positive, matching facing 1 = NE.
+  const step = Math.round(Math.atan2(dx, -dy) / (Math.PI / 4));
+  return (((step % 8) + 8) % 8) as WatcherFacing;
+}
+
+/**
  * True when `point` (world) lies outside the leash circle around the watcher
- * origin. Chase ends here and the sentry resyncs to `facingAt`.
+ * origin. A chase ends when the body center crosses this edge.
  */
 export function outsideLeash(
   spot: Pick<WatcherSpot, "x" | "y" | "chaseBoundary">,
@@ -256,22 +299,139 @@ export interface LiveWatcher {
   alert: boolean;
 }
 
-/** Poses for one paint: facing from the clock, cone lit while the ship is inside. */
+/** Where a sentry is between scans. `scan` is the beat clock at the post. */
+export type WatcherMode = "scan" | "pursue" | "return";
+
+export interface WatcherMotion {
+  id: string;
+  /** World position. The post, unless a chase has walked it out. */
+  x: number;
+  y: number;
+  mode: WatcherMode;
+  /** Eye heading while pursuing or walking home. Scan uses the beat clock. */
+  aim: WatcherFacing;
+}
+
+function homeMotion(spot: WatcherSpot): WatcherMotion {
+  return { id: spot.id, x: spot.x, y: spot.y, mode: "scan", aim: spot.facing };
+}
+
+/**
+ * Walk along the eye by at most `step` view units, and not past `limit`.
+ * Both points are view space.
+ */
+function stepAlongEye(
+  from: { x: number; y: number },
+  facing: WatcherFacing,
+  step: number,
+  limit: { x: number; y: number },
+): { x: number; y: number } {
+  const dir = FORWARD[facing];
+  const ahead = (limit.x - from.x) * dir.x + (limit.y - from.y) * dir.y;
+  const travel = Math.min(step, Math.max(0, ahead));
+  return { x: from.x + dir.x * travel, y: from.y + dir.y * travel };
+}
+
+/**
+ * Keep a view point inside the leash. `hit` means the step wanted to cross,
+ * so the body center is now on the edge.
+ */
+function clampToLeash(
+  home: { x: number; y: number },
+  point: { x: number; y: number },
+  radius: number,
+): { at: { x: number; y: number }; hit: boolean } {
+  const dx = point.x - home.x;
+  const dy = point.y - home.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist <= radius || dist === 0) return { at: point, hit: false };
+  return {
+    at: { x: home.x + (dx / dist) * radius, y: home.y + (dy / dist) * radius },
+    hit: true,
+  };
+}
+
+/**
+ * One watcher frame. Scanning uses the beat clock. A ship in the cone starts
+ * a chase along the eye. The chase ends when the body center reaches the
+ * leash or the ship cloaks; either way the sentry walks back to the post
+ * before it will look again.
+ */
+export function stepWatchers(
+  spots: readonly WatcherSpot[],
+  prev: readonly WatcherMotion[],
+  dt: number,
+  tempo: number | undefined,
+  view: LevelView,
+  elapsedSeconds: number,
+  ship: { x: number; y: number },
+  cloaked: boolean,
+): WatcherMotion[] {
+  const step = WATCHER_PURSUE_SPEED * Math.max(0, dt);
+  const shipView = toViewPoint(ship.x, ship.y, view);
+  return spots.map((spot) => {
+    const prior = prev.find((item) => item.id === spot.id) ?? homeMotion(spot);
+    const home = toViewPoint(spot.x, spot.y, view);
+    let mode = prior.mode;
+    let aim = prior.aim;
+    let at = toViewPoint(prior.x, prior.y, view);
+    if (mode === "scan") at = home;
+
+    if (mode === "pursue" && cloaked) mode = "return";
+    if (mode === "scan" && !cloaked) {
+      const facing = facingAt(spot, elapsedSeconds, tempo);
+      if (shipInCone(spot, facing, ship, view)) {
+        mode = "pursue";
+        aim = facing;
+      }
+    }
+
+    if (mode === "pursue") {
+      aim = facingToward(at, shipView, aim);
+      const moved = stepAlongEye(at, aim, step, shipView);
+      const clamped = clampToLeash(home, moved, chaseBoundaryOf(spot));
+      at = clamped.at;
+      if (clamped.hit) mode = "return";
+    } else if (mode === "return") {
+      aim = facingToward(at, home, aim);
+      at = stepAlongEye(at, aim, step, home);
+      if (Math.hypot(at.x - home.x, at.y - home.y) < 0.35) {
+        at = home;
+        mode = "scan";
+      }
+    }
+
+    const world = fromViewPoint(at.x, at.y, view);
+    return { id: spot.id, x: world.x, y: world.y, mode, aim };
+  });
+}
+
+/** Poses for one paint. A cloaked ship never lights the cone. */
 export function liveWatchers(
   spots: readonly WatcherSpot[],
   tempo: number | undefined,
   view: LevelView,
   elapsedSeconds: number,
   ship: { x: number; y: number },
+  motion: readonly WatcherMotion[] = [],
+  cloaked = false,
 ): LiveWatcher[] {
+  const shipView = toViewPoint(ship.x, ship.y, view);
   return spots.map((spot) => {
-    const facing = facingAt(spot, elapsedSeconds, tempo);
+    const run = motion.find((item) => item.id === spot.id);
+    const x = run?.x ?? spot.x;
+    const y = run?.y ?? spot.y;
+    const at = toViewPoint(x, y, view);
+    const home = toViewPoint(spot.x, spot.y, view);
+    let facing = facingAt(spot, elapsedSeconds, tempo);
+    if (run?.mode === "pursue") facing = facingToward(at, shipView, run.aim);
+    else if (run?.mode === "return") facing = facingToward(at, home, run.aim);
     return {
       id: spot.id,
-      x: spot.x,
-      y: spot.y,
+      x,
+      y,
       facing,
-      alert: shipInCone(spot, facing, ship, view),
+      alert: !cloaked && shipInCone({ x, y }, facing, ship, view),
     };
   });
 }

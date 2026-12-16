@@ -68,7 +68,12 @@ import {
   STEALTH_CAP,
   type StealthState,
 } from "../modules/stealth";
-import { DEFAULT_TEMPO, liveWatchers } from "../modules/watchers";
+import {
+  DEFAULT_TEMPO,
+  liveWatchers,
+  stepWatchers,
+  type WatcherMotion,
+} from "../modules/watchers";
 import {
   chartShotSolid,
   previewSubstepSolid,
@@ -350,6 +355,7 @@ export function NoteheadApp() {
    * `tRef`; this one only zeroes when the level itself starts over.
    */
   const worldClockRef = useRef(0);
+  const watcherMotionRef = useRef<WatcherMotion[]>([]);
   const originX = useRef(0);
   const originY = useRef(0);
   const [placeId, setPlaceId] = useState<string>(gameRoute.origin);
@@ -1022,6 +1028,7 @@ export function NoteheadApp() {
       shotPowerRef.current = 0;
       tRef.current = 0;
       worldClockRef.current = 0;
+      watcherMotionRef.current = [];
       setPlaceId(id);
       setRepair(repair);
       setHint(hintForPlace(gameRoute.id, id, slingshotNow()));
@@ -1430,6 +1437,8 @@ export function NoteheadApp() {
           watcherLevel?.view ?? "portrait",
           worldClockRef.current,
           renderBody,
+          watcherMotionRef.current,
+          stealthRef.current.engaged,
         ),
         bandBreak: bandBreakRef.current,
         guide: (() => {
@@ -2218,7 +2227,19 @@ export function NoteheadApp() {
       } else {
         accRef.current = 0;
       }
-      worldClockRef.current += anachronDt(dt, timeScaleRef.current, watcherAvatar);
+      const watcherDt = anachronDt(dt, timeScaleRef.current, watcherAvatar);
+      worldClockRef.current += watcherDt;
+      const watcherLevelNow = routeRef.current.scenes.get(placeRef.current)?.level;
+      watcherMotionRef.current = stepWatchers(
+        watcherLevelNow?.watchers ?? [],
+        watcherMotionRef.current,
+        watcherDt,
+        watcherLevelNow?.tempo,
+        watcherLevelNow?.view ?? "portrait",
+        worldClockRef.current,
+        bodyRef.current,
+        stealthRef.current.engaged,
+      );
       paint();
       raf = window.requestAnimationFrame(loop);
     };

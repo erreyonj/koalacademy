@@ -11,7 +11,11 @@ import {
   hitsVoid,
   SHIP_R,
   VOID_RESCUE_RANGE,
+  VOID_WARN_HULLS,
+  WIDE_HULL_H,
+  WIDE_LOGICAL,
   voidHullGap,
+  voidWarnRange,
   isDockableBand,
   pullForLaunchDegree,
   flyShot,
@@ -166,6 +170,12 @@ describe("void boundary", () => {
     const beside = voidHullGap({ x: 100 - SHIP_R - 500, y: 400 }, [boundary]);
     expect(beside!).toBeGreaterThan(VOID_RESCUE_RANGE);
     expect(voidHullGap({ x: 450, y: 400 }, [LAUNCH_BAND])).toBeNull();
+  });
+
+  it("opens the void warning four drawn hulls before the rescue warp", () => {
+    const extra = VOID_WARN_HULLS * WIDE_HULL_H * WIDE_LOGICAL;
+    expect(voidWarnRange() - VOID_RESCUE_RANGE).toBeCloseTo(extra, 4);
+    expect(extra).toBeGreaterThan(VOID_RESCUE_RANGE * 0.5);
   });
 
   it("hits a vertical void when the ship crosses its edge and misses above it", () => {

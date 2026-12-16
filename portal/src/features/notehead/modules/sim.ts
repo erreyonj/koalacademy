@@ -948,6 +948,17 @@ export function hitsVoid(
 export const VOID_RESCUE_RANGE = 340;
 
 /**
+ * The first void warning fires this many drawn hulls before the rescue warp,
+ * so the captain's line lands while there is still room to turn.
+ */
+export const VOID_WARN_HULLS = 4;
+
+/** Logical gap at which the stairs-zig void CM opens. Rescue stays at {@link VOID_RESCUE_RANGE}. */
+export function voidWarnRange(): number {
+  return VOID_RESCUE_RANGE + VOID_WARN_HULLS * WIDE_HULL_H * WIDE_LOGICAL;
+}
+
+/**
  * Distance from the ship hull to the nearest void segment.
  * Null when the level has no voids. Negative once the hull has crossed the line.
  */

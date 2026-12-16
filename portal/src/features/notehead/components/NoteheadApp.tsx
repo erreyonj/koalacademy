@@ -119,6 +119,7 @@ import {
   hitsVoid,
   VOID_RESCUE_RANGE,
   voidHullGap,
+  voidWarnRange,
   isDockableBand,
   isLandscapeRegion,
   isSlopedStep,
@@ -2056,8 +2057,8 @@ export function NoteheadApp() {
         stopAnachWarp();
         voidRescueRef.current = false;
       }
-      // The first time the ship draws near the white void, the captain names it.
-      // The matching GI is kept for this level's info replay, not played here.
+      // The first void warning opens four drawn hulls before the rescue warp,
+      // so there is time to turn. The matching GI is kept for info replay.
       if (
         placeRef.current === "stairs-zig" &&
         !memoryRef.current.storySeen.includes(STAIRS_VOID_STORY)
@@ -2066,7 +2067,7 @@ export function NoteheadApp() {
           bodyRef.current,
           gameRoute.scenes.get(placeRef.current)?.ledges ?? [],
         );
-        if (gap !== null && gap <= VOID_RESCUE_RANGE) {
+        if (gap !== null && gap <= voidWarnRange()) {
           memoryRef.current = markStorySeen(memoryRef.current, STAIRS_VOID_STORY);
           openInterruptRef.current("stairs-void-enter");
           rememberGi(placeRef.current, interruptsForEvent("stairs-void-tip"));

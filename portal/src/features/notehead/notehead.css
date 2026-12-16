@@ -2357,6 +2357,17 @@
   background: color-mix(in srgb, var(--nh-band) 14%, transparent);
 }
 
+a.nh-advanced-tools {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nh-phone-rules-actions .nh-advanced-tools {
+  width: 100%;
+}
+
 .nh-phone-rules-actions {
   display: flex;
   flex-direction: column;

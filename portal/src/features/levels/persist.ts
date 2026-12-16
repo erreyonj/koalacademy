@@ -51,10 +51,11 @@ export function saveDraft(
   activeIndex: number,
   origin: string | null = null,
   name: string | null = null,
+  key: string = STORAGE_KEY,
 ): void {
   try {
     storage()?.setItem(
-      STORAGE_KEY,
+      key,
       JSON.stringify({
         activeIndex,
         origin,
@@ -67,9 +68,9 @@ export function saveDraft(
   }
 }
 
-export function loadDraft(): Draft | null {
+export function loadDraft(key: string = STORAGE_KEY): Draft | null {
   try {
-    const raw = storage()?.getItem(STORAGE_KEY);
+    const raw = storage()?.getItem(key);
     if (raw) {
       const saved = JSON.parse(raw) as {
         activeIndex?: unknown;
@@ -96,6 +97,7 @@ export function loadDraft(): Draft | null {
         ...(name ? { name } : {}),
       };
     }
+    if (key !== STORAGE_KEY) return null;
     const legacy = storage()?.getItem(LEGACY_STORAGE_KEY);
     if (!legacy) return null;
     const parsed = parseLevel(legacy, { draft: true });

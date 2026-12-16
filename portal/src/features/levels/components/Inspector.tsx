@@ -34,7 +34,7 @@ import {
   watcherById,
 } from "../model";
 import type { EditorState, EditorStore } from "../store";
-import { applySkeleton, CELL_MAX, CELL_MIN, DEFAULT_SKELETON, type SkeletonAlgorithm, type SkeletonOptions } from "../skeleton";
+import { DEFAULT_SKELETON, type SkeletonOptions } from "../skeleton";
 import { copyTerrainSelection, deleteSelection, pasteTerrainClip } from "../tools";
 import { axisOf, DEFAULT_SPAN_VIEW, exitRange, openingFor } from "../tools/gestures";
 import {
@@ -68,6 +68,9 @@ import {
   field,
   select,
 } from "./fields";
+import { EditorExit } from "./EditorExit";
+import { generatedTerrain, TerrainGenerate } from "./TerrainGenerate";
+import { TeacherDrafts } from "./TeacherDrafts";
 
 const KINDS: LedgeKind[] = ["band", "step", "block", "void"];
 
@@ -112,13 +115,8 @@ export function Inspector({
   const terrainLocked = state.layers.terrain.locked;
   const generate = () => {
     if (terrainLocked) return;
-    if (
-      level.terrain.length > 0 &&
-      !window.confirm(`Replace the ${level.terrain.length} terrain shape(s) with a generated skeleton?`)
-    ) {
-      return;
-    }
-    edit(applySkeleton(level, skeleton));
+    const next = generatedTerrain(level, skeleton);
+    if (next) edit(next);
   };
   const [idText, setIdText] = useState(level.id);
   useEffect(() => setIdText(level.id), [level.id]);
@@ -720,7 +718,8 @@ export function Inspector({
   })();
 
   return (
-    <div className="flex h-full w-72 shrink-0 flex-col gap-3 overflow-y-auto border-l border-zinc-800 bg-zinc-950 p-3 text-zinc-100">
+    <div className="flex h-full w-72 shrink-0 flex-col border-l border-zinc-800 bg-zinc-950 text-zinc-100">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
       {state.playing && <PlayGems store={store} state={state} />}
       {/* Level editing is frozen while playing; the section above is not. */}
       <div className={clsx("flex flex-col gap-3", state.playing && "opacity-40")} inert={state.playing}>
@@ -808,48 +807,12 @@ export function Inspector({
       </Section>
 
       <Section title="Generate">
-        <Row label="Algorithm">
-          <select
-            className={select}
-            value={skeleton.algorithm}
-            aria-label="Skeleton algorithm"
-            onChange={(e) => setSkeleton({ ...skeleton, algorithm: e.target.value as SkeletonAlgorithm })}
-          >
-            <option value="cave">cave</option>
-            <option value="rooms">rooms</option>
-          </select>
-        </Row>
-        <NumberField
-          label="Seed"
-          value={skeleton.seed}
-          onCommit={(n) => setSkeleton({ ...skeleton, seed: Math.trunc(n) })}
+        <TerrainGenerate
+          skeleton={skeleton}
+          onSkeleton={setSkeleton}
+          terrainLocked={terrainLocked}
+          onGenerate={generate}
         />
-        <button
-          type="button"
-          className={button}
-          title="Pick a new seed"
-          onClick={() => setSkeleton({ ...skeleton, seed: Math.floor(Math.random() * 100000) })}
-        >
-          Random seed
-        </button>
-        <NumberField
-          label="Cell size"
-          value={skeleton.cell}
-          onCommit={(n) => setSkeleton({ ...skeleton, cell: Math.min(CELL_MAX, Math.max(CELL_MIN, n)) })}
-        />
-        <button
-          type="button"
-          className={button}
-          disabled={terrainLocked}
-          title={
-            terrainLocked
-              ? "Unlock the terrain layer to generate"
-              : "Replace the terrain with a generated skeleton (one undo step)"
-          }
-          onClick={generate}
-        >
-          Generate terrain
-        </button>
       </Section>
 
       <Section title="Route">
@@ -1093,7 +1056,11 @@ export function Inspector({
         {level.enters.length === 0 && <p className="text-xs text-zinc-400">No enter point yet.</p>}
         {level.exits.length === 0 && <p className="text-xs text-zinc-400">No exit yet.</p>}
       </Section>
+
+      <TeacherDrafts store={store} />
       </div>
+      </div>
+      <EditorExit live={false} />
     </div>
   );
 }

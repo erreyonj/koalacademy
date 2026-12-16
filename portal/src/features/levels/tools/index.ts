@@ -48,6 +48,8 @@ export interface HostEnv {
   /** Pick radius in view units, already scaled for zoom. */
   tolerance: number;
   mods?: Partial<Mods>;
+  /** When set, letter keys only switch to these tools. */
+  tools?: readonly ToolId[];
 }
 
 export function makeCtx(store: EditorStore, env: HostEnv): ToolCtx {
@@ -184,7 +186,7 @@ export function handleKey(store: EditorStore, env: HostEnv, e: KeyInput): boolea
 
   if (!e.altKey) {
     const target = TOOL_ORDER.find((id) => TOOLS[id].hotkey === lower);
-    if (target) {
+    if (target && (!env.tools || env.tools.includes(target))) {
       switchTool(store, env, target);
       return true;
     }

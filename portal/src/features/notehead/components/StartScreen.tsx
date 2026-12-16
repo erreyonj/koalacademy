@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Lock } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import type { DifficultyId } from "../modules/sim";
 
 const RULES_INTERVAL_MS = 5200;
@@ -147,16 +147,13 @@ export function StartScreen({ difficulty, onDifficulty, onBegin }: Props) {
         </div>
 
         <div className="nh-start-footer">
-          <button
-            type="button"
-            className="nh-lock-tools"
-            aria-disabled="true"
-            data-testid="advanced-tools-lock"
-            title="Advanced tools coming soon"
+          <a
+            className="nh-ghost-btn nh-advanced-tools"
+            href="/tools/games/notehead/workshop/"
+            data-testid="advanced-tools"
           >
-            <Lock size={15} aria-hidden="true" />
-            <span>Advanced Tools · Locked</span>
-          </button>
+            Advanced Tools
+          </a>
 
           <div className="nh-start-actions">
             <button
@@ -178,6 +175,13 @@ export function StartScreen({ difficulty, onDifficulty, onBegin }: Props) {
             <h2 className="nh-start-brand">Notehead</h2>
             <RulesCarousel lines={START_RULES} />
             <div className="nh-phone-rules-actions">
+              <a
+                className="nh-ghost-btn nh-advanced-tools"
+                href="/tools/games/notehead/workshop/"
+                data-testid="phone-advanced-tools"
+              >
+                Advanced Tools
+              </a>
               <button
                 type="button"
                 className="nh-primary-btn"

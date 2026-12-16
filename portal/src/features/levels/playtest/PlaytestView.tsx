@@ -106,6 +106,7 @@ import {
   advance,
   canEngageWarp,
   chartShot,
+  collectedClear,
   createState,
   engageWarpState,
   fire,
@@ -283,11 +284,14 @@ export function PlaytestView({
   dispatch,
   onExit,
   routeId = null,
+  completeOnCollect = false,
 }: {
   levels: readonly LevelFile[];
   startIndex: number;
   /** The route's name, for the events table the game reads level intervals from. */
   routeId?: string | null;
+  /** Workshop: the clear screen appears once three Borealis are collected. */
+  completeOnCollect?: boolean;
   session: PlaySession;
   dispatch: (action: Action) => void;
   onExit: () => void;
@@ -354,6 +358,8 @@ export function PlaytestView({
   // The loop and handlers read the latest scene and session without re-subscribing.
   const sceneRef = useRef(scene);
   const sessionRef = useRef(session);
+  const completeOnCollectRef = useRef(completeOnCollect);
+  completeOnCollectRef.current = completeOnCollect;
   const [frame, setFrame] = useState<Frame | null>(null);
 
   useEffect(() => {
@@ -681,6 +687,9 @@ export function PlaytestView({
           );
           const label = questsRef.current.get(ticked.regenerated[0]!)?.label;
           if (label) noteRef.current = `${label} is back. Try the order again.`;
+        }
+        if (completeOnCollectRef.current && collectedClear(current)) {
+          current = { ...current, cleared: true, notice: null };
         }
         stateRef.current = current;
         const watcherLevel = levels[indexRef.current];

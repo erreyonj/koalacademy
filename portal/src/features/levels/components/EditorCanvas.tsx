@@ -77,6 +77,8 @@ const HINTS: Record<string, string> = {
   band: "Drag to draw a ledge. Drag a void up or down to stand it along an edge. A void's grain follows the stroke: right points down, left points up, up points right, down points left. Drag an end to resize (Shift tilts a horizontal band). Drag the body to move it. Kind 'void' is a boundary: touching it destroys the ship and retries the level.",
   "borealis-place":
     "Click to place the next gem. Drag to move. Shift-drag onto another gem to reorder. Press R to draw containers.",
+  "borealis-sequence":
+    "Click to place the next orb: C, then E, then G. Three is the set. Drag to move one.",
   "borealis-draw":
     "Click to add corners of a container. Click the first corner or press Enter to close it. Drag a corner to move it, click an edge to add one, drag inside to move the zone. Containers must not overlap. Press R to place gems.",
   zones:
@@ -84,6 +86,9 @@ const HINTS: Record<string, string> = {
   "enter-exit-enter":
     "Click empty space to add an entrance, drag out to aim its launch velocity. Drag an entrance to move it. The origin is where Play starts; an exit can arrive at any of them. Press E for exits.",
   "enter-exit-exit": "Click near the top, right, or bottom edge, drag along it to set the span. Press E for enter.",
+  "enter-exit-simple-enter": "Click to place the entrance. Drag it to move it. Press E for the exit.",
+  "enter-exit-simple-exit":
+    "Click near the top, right, or bottom edge and drag along it to set the exit. One exit. Press E for the entrance.",
   watcher:
     "Click to place a Watcher facing up. Drag to move. Set facing in the inspector. The cone shows coverage only — no detection yet.",
 };
@@ -368,9 +373,11 @@ export function EditorCanvas({
   const { layers, selection } = state;
   const hintKey =
     state.tool === "enter-exit"
-      ? `enter-exit-${state.options.enterExit.mode}`
+      ? `enter-exit-${state.options.enterExit.simple ? "simple-" : ""}${state.options.enterExit.mode}`
       : state.tool === "borealis"
-        ? `borealis-${state.options.borealis.mode === "draw" ? "draw" : "place"}`
+        ? state.options.borealis.sequence?.length
+          ? "borealis-sequence"
+          : `borealis-${state.options.borealis.mode === "draw" ? "draw" : "place"}`
         : state.tool === "terrain"
           ? `terrain-${state.options.terrain?.mode ?? "points"}`
           : state.tool;

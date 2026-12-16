@@ -112,6 +112,51 @@ describe("borealis tool", () => {
     expect(h.level.borealis).toHaveLength(1);
   });
 
+  it("places C, E, then G and refuses a fourth", () => {
+    const h = harness();
+    h.store.dispatch({
+      type: "options",
+      options: {
+        ...defaultOptions(),
+        borealis: { pitch: "C4", mode: "place", sequence: ["C4", "E4", "G4"] },
+      },
+    });
+    place(h, [
+      [40, 280],
+      [100, 200],
+      [60, 120],
+      [20, 40],
+    ]);
+    expect(h.level.borealis.map((gem) => gem.pitch)).toEqual(["C4", "E4", "G4"]);
+    h.key("r");
+    expect(h.state.options.borealis.mode).toBe("place");
+    const [first, , third] = h.level.borealis;
+    h.drag({ x: third!.x, y: third!.y }, { x: first!.x, y: first!.y }, { shift: true });
+    expect(h.level.borealis.map((gem) => gem.id)).toEqual(["gem-1", "gem-2", "gem-3"]);
+  });
+
+  it("fills the missing pitch after one orb is deleted", () => {
+    const h = harness();
+    h.store.dispatch({
+      type: "options",
+      options: {
+        ...defaultOptions(),
+        borealis: { pitch: "C4", mode: "place", sequence: ["C4", "E4", "G4"] },
+      },
+    });
+    place(h, [
+      [40, 280],
+      [100, 200],
+      [60, 120],
+    ]);
+    const middle = h.level.borealis[1]!;
+    h.click({ x: middle.x, y: middle.y });
+    h.key("Backspace");
+    expect(h.level.borealis.map((gem) => gem.pitch)).toEqual(["C4", "G4"]);
+    h.click(v(20, 40));
+    expect(h.level.borealis.map((gem) => gem.pitch)).toEqual(["C4", "G4", "E4"]);
+  });
+
   it("does nothing while the layer is locked", () => {
     const h = harness();
     h.store.dispatch({ type: "layer", layer: "borealis", patch: { locked: true } });

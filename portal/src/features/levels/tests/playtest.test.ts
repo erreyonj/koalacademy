@@ -19,6 +19,7 @@ import {
   advance,
   buildScene,
   chartShot,
+  collectedClear,
   createState,
   fire,
   playBlocker,
@@ -83,7 +84,16 @@ describe("playBlocker / buildScene", () => {
     expect(playBlocker(createLevel())).toBe("Place an enter point first.");
     expect(playBlocker(level({ exit: false }))).toBe("Add an exit first.");
     expect(playBlocker(level())).toBeNull();
-    expect(buildScene(level({ exit: false }))).toBeNull();
+    expect(buildScene(level({ exit: false }))).not.toBeNull();
+    expect(playBlocker(level({ exit: false }), { requireExit: false })).toBeNull();
+  });
+
+  it("clears a workshop run only when three Borealis are collected", () => {
+    expect(collectedClear({ collected: 3, total: 3, cleared: false })).toBe(true);
+    expect(collectedClear({ collected: 2, total: 3, cleared: false })).toBe(false);
+    expect(collectedClear({ collected: 1, total: 1, cleared: false })).toBe(false);
+    expect(collectedClear({ collected: 0, total: 0, cleared: false })).toBe(false);
+    expect(collectedClear({ collected: 3, total: 3, cleared: true })).toBe(false);
   });
 
   it("refuses a level whose ship flies out an exit before landing", () => {

@@ -316,6 +316,26 @@ export interface Database {
         Args: { p_code: string; p_id: string };
         Returns: undefined;
       };
+      notehead_workshop_roster: {
+        Args: { p_pin: string; p_class: string };
+        Returns: { id: string; name: string }[];
+      };
+      notehead_draft_save: {
+        Args: { p_pin: string; p_class: string; p_student: string; p_route: Record<string, unknown> };
+        Returns: undefined;
+      };
+      notehead_draft_get: {
+        Args: { p_pin: string; p_class: string; p_student: string };
+        Returns: Record<string, unknown> | null;
+      };
+      notehead_drafts_for_teacher: {
+        Args: { p_code: string; p_class: string };
+        Returns: { student_id: string; name: string; updated_at: string }[];
+      };
+      notehead_draft_for_teacher: {
+        Args: { p_code: string; p_student: string };
+        Returns: Record<string, unknown> | null;
+      };
       staff_decode_placement: {
         Args: { p_difficulty: string; p_elapsed_sec: number };
         Returns: { beaten: number; total: number }[];

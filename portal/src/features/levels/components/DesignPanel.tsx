@@ -129,7 +129,7 @@ function Option({
 const LIST = "flex max-h-48 flex-col gap-1 overflow-y-auto pr-0.5";
 
 /**
- * Design menus for the level: background video, terrain style, SFX (not built
+ * Design menus for the level: parallax sky, terrain style, SFX (not built
  * yet). Choices are stored on the level file by catalog id. Open sections are
  * owned by the sidebar so the Design collapse header can tint violet.
  */
@@ -141,6 +141,8 @@ export function DesignPanel({
   onApplyTerrain,
   applyTerrainDisabled,
   applyTerrainTitle,
+  sections = ["background", "terrain", "sfx"],
+  showApplyAll = true,
 }: {
   level: LevelFile;
   open: ReadonlySet<DesignSectionId>;
@@ -150,13 +152,18 @@ export function DesignPanel({
   onApplyTerrain: () => void;
   applyTerrainDisabled: boolean;
   applyTerrainTitle: string;
+  /** Which menus to show. */
+  sections?: readonly DesignSectionId[];
+  showApplyAll?: boolean;
 }) {
   const skyId = level.sky ?? DEFAULT_SKY_ID;
   const styleId = resolveTerrainStyleId(level.terrainStyle);
   const [preview, setPreview] = useState<string | null>(null);
 
+  const show = new Set(sections);
   return (
     <div data-testid="design-panel" className="flex flex-col gap-1">
+      {show.has("background") && (
       <div>
         <Header
           open={open.has("background")}
@@ -165,7 +172,7 @@ export function DesignPanel({
           onToggle={() => onToggle("background")}
         />
         {open.has("background") && (
-          <ul role="listbox" aria-label="Background videos" className={clsx(LIST, "mt-1")}>
+          <ul role="listbox" aria-label="Backgrounds" className={clsx(LIST, "mt-1")}>
             {SKY_BGS.map((bg) => (
               <Option
                 key={bg.id}
@@ -178,7 +185,9 @@ export function DesignPanel({
           </ul>
         )}
       </div>
+      )}
 
+      {show.has("terrain") && (
       <div>
         <Header
           open={open.has("terrain")}
@@ -207,20 +216,24 @@ export function DesignPanel({
               ))}
             </ul>
             <Swatch style={preview ?? styleId} />
-            <button
-              type="button"
-              data-testid="design-terrain-apply-all"
-              disabled={applyTerrainDisabled}
-              title={applyTerrainTitle}
-              onClick={onApplyTerrain}
-              className="w-full rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 hover:bg-zinc-700 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-zinc-800"
-            >
-              Apply to all
-            </button>
+            {showApplyAll && (
+              <button
+                type="button"
+                data-testid="design-terrain-apply-all"
+                disabled={applyTerrainDisabled}
+                title={applyTerrainTitle}
+                onClick={onApplyTerrain}
+                className="w-full rounded border border-zinc-700 bg-zinc-800 px-2 py-1 text-xs text-zinc-100 hover:bg-zinc-700 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-zinc-800"
+              >
+                Apply to all
+              </button>
+            )}
           </div>
         )}
       </div>
+      )}
 
+      {show.has("sfx") && (
       <div>
         <Header
           open={open.has("sfx")}
@@ -236,6 +249,7 @@ export function DesignPanel({
           </ul>
         )}
       </div>
+      )}
     </div>
   );
 }

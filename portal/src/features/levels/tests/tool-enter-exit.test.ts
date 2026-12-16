@@ -203,6 +203,22 @@ describe("enter/exit tool: exit mode", () => {
     expect(h.level.exits.map((e) => e.id)).toEqual(["exit-1", "exit-2"]);
   });
 
+  it("the workshop tool keeps a single entrance and a single exit", () => {
+    const h = harness();
+    h.store.dispatch({
+      type: "options",
+      options: { ...h.state.options, enterExit: { mode: "enter", simple: true } },
+    });
+    h.tool("enter-exit");
+    h.click(v(100, 300));
+    h.click(v(140, 240));
+    expect(h.level.enters).toHaveLength(1);
+    h.key("e");
+    h.click(v(100, 6));
+    h.click(v(40, 6));
+    expect(h.level.exits).toHaveLength(1);
+  });
+
   it("is one undo step per exit", () => {
     const h = harness();
     exitMode(h);

@@ -3329,6 +3329,11 @@ button.lesson-toolbar-item {
   max-height: 14.5rem;
 }
 
+.song-player[data-solo="right"] .song-staff-host g.vf-stavenote[data-song-hand="bass"],
+.song-player[data-solo="left"] .song-staff-host g.vf-stavenote[data-song-hand="chord"] {
+  opacity: 0.28;
+}
+
 .song-piano-gutter {
   display: grid;
   grid-template-columns: minmax(5rem, 11%) minmax(0, 1fr) minmax(5rem, 11%);

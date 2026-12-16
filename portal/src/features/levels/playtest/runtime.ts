@@ -172,13 +172,22 @@ export const SHATTER_FRAMES = Math.max(1, Math.round(SHATTER_S / FIXED_DT));
 /** Frames of hands-off flight checked for a free ride out an exit (10 s). */
 const UNATTENDED_FRAMES = 600;
 
-/** Level problems that are visible without flying it. */
+/** Level problems that are visible without flying it. An exit is not one of them. */
 function staticBlocker(level: LevelFile): string | null {
   const errors = validateLevel(level);
   if (errors.length > 0) return errors[0]!;
   if (level.enters.length === 0) return "Place an enter point first.";
-  if (level.exits.length === 0) return "Add an exit first.";
   return null;
+}
+
+/**
+ * Workshop clear: the three authored Borealis are in hand. Fewer than three
+ * never clears, so an empty level does not finish on the first frame.
+ */
+export function collectedClear(
+  state: Pick<PlaytestState, "collected" | "total" | "cleared">,
+): boolean {
+  return !state.cleared && state.total >= 3 && state.collected >= state.total;
 }
 
 /**
@@ -201,9 +210,13 @@ export function exitsUnattended(level: LevelFile): boolean {
 }
 
 /** Why a level cannot be played yet, or null when it can. */
-export function playBlocker(level: LevelFile): string | null {
+export function playBlocker(
+  level: LevelFile,
+  opts?: { requireExit?: boolean },
+): string | null {
   const fixed = staticBlocker(level);
   if (fixed) return fixed;
+  if (opts?.requireExit !== false && level.exits.length === 0) return "Add an exit first.";
   // A `mustCatch` Enter point declares this on purpose: the player catches the
   // ship with an Anachrometer warp, so the hands-off flight is not a defect.
   if (!originOf(level)?.mustCatch && exitsUnattended(level)) {

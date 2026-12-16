@@ -203,9 +203,9 @@ describe("events table", () => {
 describe("level design fields", () => {
   it("registers a level's sky and terrain style with its region", () => {
     const base = getRoute().levels[0]!;
-    const level = { ...base, id: "design-fields", sky: "motion-1", terrainStyle: "flash" };
+    const level = { ...base, id: "design-fields", sky: "ion", terrainStyle: "flash" };
     registerScene(buildLevelScene(level));
-    expect(regionData("design-fields")?.sky).toBe("motion-1");
+    expect(regionData("design-fields")?.sky).toBe("ion");
     expect(regionData("design-fields")?.terrainStyle).toBe("flash");
 
     // The route's own levels may set a design; strip it for the "absent" case.

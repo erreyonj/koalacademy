@@ -945,7 +945,18 @@ export function hitsVoid(
  * Easy void rescue: auto-engage the Anachrometer when the hull is this close
  * to a void boundary (logical units). Farther out, flight is unchanged.
  */
-export const VOID_RESCUE_RANGE = 340;
+export const VOID_RESCUE_RANGE = 357;
+
+/**
+ * The first void warning fires this many drawn hulls before the rescue warp,
+ * so the captain's line lands while there is still room to turn.
+ */
+export const VOID_WARN_HULLS = 4;
+
+/** Logical gap at which the stairs-zig void CM opens. Rescue stays at {@link VOID_RESCUE_RANGE}. */
+export function voidWarnRange(): number {
+  return VOID_RESCUE_RANGE + VOID_WARN_HULLS * WIDE_HULL_H * WIDE_LOGICAL;
+}
 
 /**
  * Distance from the ship hull to the nearest void segment.

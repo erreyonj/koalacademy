@@ -4,6 +4,7 @@ import { BorealisMark } from "./Borealis";
 import { ExitMark } from "./ExitZone";
 import { NoteTailMark } from "./NoteTailMark";
 import { WatcherMark } from "./WatcherMark";
+import { WatcherAbsorbShots, WatcherFlightShots } from "./WatcherShots";
 import { SceneFrame } from "./SceneFrame";
 import { Ship, type ShipLook } from "./Ship";
 import { ShipBreach } from "./ShipBreach";
@@ -203,6 +204,7 @@ export function LevelArt({
           />
         );
       })}
+      <WatcherFlightShots shots={gesture.shots} regionId={regionId} />
       {zones.map((zone, index) => (
         <ExitMark key={index} zone={zone} lit />
       ))}
@@ -245,6 +247,14 @@ export function LevelArt({
           regionId={regionId}
         />
       )}
+      <WatcherAbsorbShots
+        shots={gesture.shots}
+        cx={ship.x}
+        cy={ship.y}
+        regionId={regionId}
+        rx={rx}
+        ry={ry}
+      />
     </SceneFrame>
   );
 }

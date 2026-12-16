@@ -58,6 +58,14 @@ export function collectedSince(before: readonly Borealis[], after: readonly Bore
  * Fold newly collected gems into the bank. `levelChallenge` is the events-table
  * interval for this level, or null when that level has none.
  */
+/** The note a correct, in-order gather should flash in the interval indicator. */
+export interface CollectedNotePulse {
+  index: number;
+  pitch: PitchName;
+  /** The order that note belongs to, so a different interval on screen stays still. */
+  pitches: readonly PitchName[];
+}
+
 export function creditGems(opts: {
   bank: PlayBank;
   levelId: string;
@@ -65,11 +73,12 @@ export function creditGems(opts: {
   defs: ReadonlyMap<string, ContainerQuest>;
   questByGem: ReadonlyMap<string, string>;
   levelChallenge: IntervalChallenge | null;
-}): { bank: PlayBank; notice: string | null } {
+}): { bank: PlayBank; notice: string | null; pulse: CollectedNotePulse | null } {
   let tonation = opts.bank.tonation;
   let quests = opts.bank.quests;
   let attempt = opts.bank.attempt;
   let notice: string | null = null;
+  let pulse: CollectedNotePulse | null = null;
   for (const gem of opts.gems) {
     const questId = opts.questByGem.get(gemKey(opts.levelId, gem.id));
     const quest = questId ? opts.defs.get(questId) : undefined;
@@ -81,10 +90,13 @@ export function creditGems(opts: {
       } else if (fed.result === "progress") {
         const got = questStateOf(quests, quest.id).attempt.collected.length;
         notice = `${quest.label} ${got}/${quest.pitches.length}`;
+        pulse = { index: got - 1, pitch: gem.pitch, pitches: quest.pitches };
       } else if (fed.result === "success") {
         const before = tonation.value;
         tonation = awardIfNew(tonation, questAwardKey(quest.id), quest.payout);
         notice = lockedNote(quest.label, quest.payout, before, tonation.value);
+        const got = questStateOf(quests, quest.id).attempt.collected.length;
+        pulse = { index: got - 1, pitch: gem.pitch, pitches: quest.pitches };
       }
       continue;
     }
@@ -95,13 +107,15 @@ export function creditGems(opts: {
       notice = "Out of order — no Tonation this visit. Leave and return to regen.";
     } else if (result.kind === "progress") {
       notice = `${opts.levelChallenge.label} ${attempt.collected.length}/${opts.levelChallenge.pitches.length}`;
+      pulse = { index: attempt.collected.length - 1, pitch: gem.pitch, pitches: opts.levelChallenge.pitches };
     } else if (result.kind === "success") {
       const before = tonation.value;
       tonation = awardIfNew(tonation, opts.levelId, opts.levelChallenge.payout);
       notice = lockedNote(opts.levelChallenge.label, opts.levelChallenge.payout, before, tonation.value);
+      pulse = { index: attempt.collected.length - 1, pitch: gem.pitch, pitches: opts.levelChallenge.pitches };
     }
   }
-  return { bank: { tonation, quests, attempt }, notice };
+  return { bank: { tonation, quests, attempt }, notice, pulse };
 }
 
 /** Keep a typed toolbar value without dropping the keys already earned. */

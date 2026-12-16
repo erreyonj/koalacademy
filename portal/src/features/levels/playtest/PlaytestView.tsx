@@ -12,14 +12,27 @@ import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
 import { RegionFade, useRegionFade } from "../../notehead/components/RegionFade";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
-import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
+import { LevelSky } from "../../notehead/components/Sky";
+import { skyTheme } from "../../notehead/modules/sky-bgs";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { WatcherMark } from "../../notehead/components/WatcherMark";
+import { WatcherAbsorbShots, WatcherFlightShots } from "../../notehead/components/WatcherShots";
 import { anachronDt, shipAvatar, watcherAvatar } from "../../notehead/modules/avatar";
-import { liveWatchers } from "../../notehead/modules/watchers";
+import {
+  resolveTempo,
+  liveWatchers,
+  nextDownbeat,
+  stepWatcherShots,
+  stepWatchers,
+  watcherTouchesShip,
+  WATCHER_TOUCH_GRACE,
+  type WatcherMotion,
+  type WatcherShot,
+} from "../../notehead/modules/watchers";
 import { Ship, type ShipLook } from "../../notehead/components/Ship";
 import { ShipDissolve } from "../../notehead/components/ShipDissolve";
+import { TailStick, type TailChoice } from "../../notehead/components/TailStick";
 import { Trajectory } from "../../notehead/components/Trajectory";
 import { VoidRibbon } from "../../notehead/components/VoidRibbon";
 import { WarpBand } from "../../notehead/components/WarpBand";
@@ -29,7 +42,23 @@ import {
   followWarpBand,
   wholePulseAmount,
 } from "../../notehead/modules/anachrometer";
+import {
+  alignStealthMetronome,
+  playHullHit,
+  startStealthMetronome,
+  stopStealthMetronome,
+} from "../../notehead/modules/audio";
 import { REST_GLOW } from "../../notehead/modules/momentum";
+import { settingsStore } from "../../notehead/modules/settings";
+import {
+  STEALTH_CAP,
+  disengageStealth,
+  idleStealth,
+  stealthOpacity,
+  stepStealth,
+  toggleStealth,
+  type StealthState,
+} from "../../notehead/modules/stealth";
 import {
   cameraStart,
   cameraZoomedOut,
@@ -69,6 +98,7 @@ import { originOf } from "../model";
 import type { Action, PlaySession } from "../store";
 import type { LevelFile, Pt } from "../types";
 import { cursorAction } from "./cursor";
+import type { NotePulse } from "../../notehead/components/IntervalHud";
 import { PlayHud, type PlayInterval } from "./PlayHud";
 import { arrive, buildRouteScenes, enterLevel, reenterLevel } from "./route";
 import { handoffNotice, handoffOf } from "../../notehead/routes/switch";
@@ -76,6 +106,7 @@ import {
   advance,
   canEngageWarp,
   chartShot,
+  collectedClear,
   createState,
   engageWarpState,
   fire,
@@ -115,12 +146,22 @@ interface Frame {
   cam: CameraWindow | null;
   /** Level clock for avatars that ignore the Anachrometer. */
   worldClock: number;
+  shots: readonly WatcherShot[];
+}
+
+function shotFrameKey(shots: readonly WatcherShot[]): string {
+  let key = "";
+  for (const shot of shots) {
+    key += `${shot.id}:${shot.phase}:${shot.x.toFixed(1)},${shot.y.toFixed(1)};`;
+  }
+  return key;
 }
 
 function sameRestingFrame(prev: Frame, next: Frame): boolean {
   if (prev.whole !== next.whole || prev.pull !== next.pull || prev.worldClock !== next.worldClock) {
     return false;
   }
+  if (shotFrameKey(prev.shots) !== shotFrameKey(next.shots)) return false;
   if (prev.cam?.x !== next.cam?.x || prev.cam?.y !== next.cam?.y || prev.cam?.w !== next.cam?.w) {
     return false;
   }
@@ -186,9 +227,15 @@ function previewPlaytestSubstep(
   return { ...state, body: subBody, warp: subWarp, clock: state.clock + dt };
 }
 
-function lookFor(state: PlaytestState, whole: number): ShipLook {
+function lookFor(
+  state: PlaytestState,
+  whole: number,
+  stealth: StealthState,
+  stealthClock: number,
+): ShipLook {
   const { vx, vy } = state.body;
   const speed = Math.hypot(vx, vy);
+  const still = settingsStore.get().reduceMotion;
   const glow =
     speed < 60
       ? REST_GLOW
@@ -198,7 +245,15 @@ function lookFor(state: PlaytestState, whole: number): ShipLook {
           lift: Math.max(-1, Math.min(1, vy / 620)),
           energy: Math.min(1, speed / 1500),
         };
-  return { glow, clock: state.clock, still: false, whole };
+  return {
+    glow,
+    clock: state.clock,
+    still,
+    whole,
+    stealthAlpha: stealth.engaged
+      ? stealthOpacity(stealthClock, still)
+      : undefined,
+  };
 }
 
 /**
@@ -229,11 +284,14 @@ export function PlaytestView({
   dispatch,
   onExit,
   routeId = null,
+  completeOnCollect = false,
 }: {
   levels: readonly LevelFile[];
   startIndex: number;
   /** The route's name, for the events table the game reads level intervals from. */
   routeId?: string | null;
+  /** Workshop: the clear screen appears once three Borealis are collected. */
+  completeOnCollect?: boolean;
   session: PlaySession;
   dispatch: (action: Action) => void;
   onExit: () => void;
@@ -254,6 +312,8 @@ export function PlaytestView({
     note: null,
     regen: {},
   });
+  const notePulseSeqRef = useRef(0);
+  const [notePulse, setNotePulse] = useState<NotePulse | null>(null);
   const [index, setIndex] = useState(startIndex);
   const regionFade = useRegionFade();
   const level = levels[index] ?? levels[startIndex]!;
@@ -268,16 +328,22 @@ export function PlaytestView({
   const outer = outerRect(view);
 
   const svgRef = useRef<SVGSVGElement>(null);
-  const skyHostRef = useRef<HTMLDivElement>(null);
-  const skyFrameRef = useRef({ left: 0, top: 0, w: 0, h: 0 });
-  const [htmlSky, setHtmlSky] = useState(false);
-  const [skyFrame, setSkyFrame] = useState({ left: 0, top: 0, w: 0, h: 0 });
-  useEffect(() => setHtmlSky(needsHtmlSky()), []);
   const stateRef = useRef<PlaytestState | null>(null);
   const pullRef = useRef<Pull | null>(null);
   const accRef = useRef(0);
   /** Level clock. Warp scales the ship accumulator, not this. */
   const worldClockRef = useRef(0);
+  const watcherMotionRef = useRef<WatcherMotion[]>([]);
+  const watcherShotsRef = useRef<WatcherShot[]>([]);
+  const watcherClockPrevRef = useRef(0);
+  const watcherTouchGraceRef = useRef(0);
+  const [runHull, setRunHull] = useState(session.hull);
+  const [tailRadialOpen, setTailRadialOpen] = useState(false);
+  const tailRadialOpenRef = useRef(false);
+  const [stealth, setStealth] = useState<StealthState>(idleStealth);
+  const [armedTail, setArmedTail] = useState<TailChoice | null>(null);
+  const stealthRef = useRef<StealthState>(idleStealth());
+  const stealthClockRef = useRef(0);
   const chartCacheRef = useRef<{
     scene: PlaytestScene;
     key: string;
@@ -292,56 +358,9 @@ export function PlaytestView({
   // The loop and handlers read the latest scene and session without re-subscribing.
   const sceneRef = useRef(scene);
   const sessionRef = useRef(session);
+  const completeOnCollectRef = useRef(completeOnCollect);
+  completeOnCollectRef.current = completeOnCollect;
   const [frame, setFrame] = useState<Frame | null>(null);
-
-  // WebKit paints a foreignObject video above the level. Keep the sky in HTML
-  // under this SVG, fitted to the playable frame as the camera moves.
-  useEffect(() => {
-    if (!htmlSky) return;
-    const svg = svgRef.current;
-    const host = skyHostRef.current;
-    if (!svg || !host) return;
-    const apply = (next: { left: number; top: number; w: number; h: number }) => {
-      host.style.transform = `translate(${next.left}px, ${next.top}px)`;
-      host.style.width = `${next.w}px`;
-      host.style.height = `${next.h}px`;
-      skyFrameRef.current = next;
-    };
-    const sync = () => {
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return;
-      const origin = svg.getBoundingClientRect();
-      const map = (x: number, y: number) => {
-        const p = svg.createSVGPoint();
-        p.x = x;
-        p.y = y;
-        return p.matrixTransform(ctm);
-      };
-      const a = map(0, 0);
-      const b = map(size.w, size.h);
-      const next = {
-        left: a.x - origin.left,
-        top: a.y - origin.top,
-        w: Math.max(0, b.x - a.x),
-        h: Math.max(0, b.y - a.y),
-      };
-      const prev = skyFrameRef.current;
-      if (
-        Math.abs(prev.left - next.left) <= 0.5 &&
-        Math.abs(prev.top - next.top) <= 0.5 &&
-        Math.abs(prev.w - next.w) <= 0.5 &&
-        Math.abs(prev.h - next.h) <= 0.5
-      ) {
-        return;
-      }
-      apply(next);
-      setSkyFrame(next);
-    };
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(svg);
-    return () => ro.disconnect();
-  }, [htmlSky, frame, size.w, size.h]);
 
   useEffect(() => {
     sceneRef.current = scene;
@@ -356,13 +375,18 @@ export function PlaytestView({
     pullRef.current = null;
     accRef.current = 0;
     worldClockRef.current = 0;
+    watcherMotionRef.current = [];
+    watcherShotsRef.current = [];
+    watcherClockPrevRef.current = 0;
+    watcherTouchGraceRef.current = 0;
+    syncTailMusicClock();
     // Arriving in a level whose Enter point must be caught: make the warp available.
     if (originOf(level)?.mustCatch && !sessionRef.current.anachrometer) {
       dispatch({ type: "session", patch: { anachrometer: true } });
     }
     setFrame(
       stateRef.current
-        ? { state: stateRef.current, whole: 0, pull: null, cam: null, worldClock: 0 }
+        ? { state: stateRef.current, whole: 0, pull: null, cam: null, worldClock: 0, shots: [] }
         : null,
     );
   }, [base, index, level.id]);
@@ -387,6 +411,11 @@ export function PlaytestView({
         pendingRef.current = { id: next.id };
         indexRef.current = target;
         setIndex(target);
+        if (tailMusicOnRef.current) {
+          alignStealthMetronome(resolveTempo(next.tempo));
+        } else if (tailMusicAtRef.current !== null) {
+          tailMusicAtRef.current = 0;
+        }
       }
       let nextState = make(changed ? scene : (sceneRef.current ?? scene));
       if (changed) {
@@ -407,6 +436,77 @@ export function PlaytestView({
     regionFade.play(commit);
     return "fade";
   }
+
+  const publishStealth = (next: StealthState) => {
+    const prev = stealthRef.current;
+    stealthRef.current = next;
+    if (
+      prev.engaged !== next.engaged ||
+      Math.floor(prev.gauge) !== Math.floor(next.gauge)
+    ) {
+      setStealth(next);
+    }
+  };
+
+  const tailMusicOnRef = useRef(false);
+  const tailMusicAtRef = useRef<number | null>(null);
+
+  const syncTailMusicClock = () => {
+    if (tailMusicOnRef.current) {
+      alignStealthMetronome(resolveTempo(levels[indexRef.current]?.tempo));
+    } else if (tailMusicAtRef.current !== null) {
+      tailMusicAtRef.current = 0;
+    }
+  };
+
+  const startTailMusic = () => {
+    if (tailMusicOnRef.current) return;
+    tailMusicOnRef.current = true;
+    tailMusicAtRef.current = null;
+    startStealthMetronome(resolveTempo(levels[indexRef.current]?.tempo));
+  };
+  const startTailMusicRef = useRef(startTailMusic);
+  startTailMusicRef.current = startTailMusic;
+
+  const armTail = (tail: TailChoice) => {
+    setArmedTail(tail);
+    if (tail === "eighth") {
+      if (tailMusicOnRef.current || tailMusicAtRef.current !== null) return;
+      tailMusicAtRef.current = nextDownbeat(
+        worldClockRef.current,
+        resolveTempo(levels[indexRef.current]?.tempo),
+      );
+      return;
+    }
+    tailMusicAtRef.current = null;
+    if (!tailMusicOnRef.current) return;
+    tailMusicOnRef.current = false;
+    stopStealthMetronome();
+  };
+  const publishStealthRef = useRef(publishStealth);
+  publishStealthRef.current = publishStealth;
+
+  const openTailRadial = () => {
+    if (tailRadialOpenRef.current) return;
+    if (pullRef.current) return;
+    tailRadialOpenRef.current = true;
+    setTailRadialOpen(true);
+  };
+  const closeTailRadial = () => {
+    if (!tailRadialOpenRef.current) return;
+    tailRadialOpenRef.current = false;
+    setTailRadialOpen(false);
+  };
+  const engageTail = (tail: TailChoice) => {
+    stealthClockRef.current = 0;
+    if (tail === "none") {
+      if (stealthRef.current.engaged) publishStealth(disengageStealth(stealthRef.current));
+      return;
+    }
+    publishStealth(toggleStealth(stealthRef.current));
+  };
+
+  useEffect(() => () => stopStealthMetronome(), []);
 
   // Added Borealis join, move or leave the running flight without a reset.
   useEffect(() => {
@@ -435,6 +535,15 @@ export function PlaytestView({
       levelChallenge: route ? (eventsFor(route, level.id).tonation ?? null) : null,
     });
     bankRef.current = credited.bank;
+    if (credited.pulse) {
+      notePulseSeqRef.current += 1;
+      setNotePulse({
+        id: notePulseSeqRef.current,
+        index: credited.pulse.index,
+        pitch: credited.pulse.pitch,
+        pitches: credited.pulse.pitches,
+      });
+    }
     if (credited.notice) noteRef.current = credited.notice;
     const value = bankRef.current.tonation.value;
     if (sessionRef.current.tonation !== value) {
@@ -472,15 +581,29 @@ export function PlaytestView({
         raf = window.requestAnimationFrame(loop);
         return;
       }
+      if (tailRadialOpenRef.current) {
+        last = now;
+        raf = window.requestAnimationFrame(loop);
+        return;
+      }
       const real = Math.min(MAX_FRAME, (now - last) / 1000);
       last = now;
       const live = sceneRef.current;
       let current = stateRef.current;
       if (current && live) {
+        if (stealthRef.current.engaged || stealthRef.current.gauge < STEALTH_CAP) {
+          if (stealthRef.current.engaged) stealthClockRef.current += real;
+          publishStealthRef.current(stepStealth(stealthRef.current, real));
+        }
         const warping = current.warp !== null;
         const warpScale = warping ? WARP_TIME_SCALE : 1;
         accRef.current += anachronDt(real, warpScale, shipAvatar);
-        worldClockRef.current += anachronDt(real, warpScale, watcherAvatar);
+        const watcherDt = anachronDt(real, warpScale, watcherAvatar);
+        worldClockRef.current += watcherDt;
+        const tailMusicAt = tailMusicAtRef.current;
+        if (tailMusicAt !== null && worldClockRef.current >= tailMusicAt) {
+          startTailMusicRef.current();
+        }
         while (accRef.current >= FIXED_DT) {
           accRef.current -= FIXED_DT;
           const prevGems = current.borealis;
@@ -565,7 +688,54 @@ export function PlaytestView({
           const label = questsRef.current.get(ticked.regenerated[0]!)?.label;
           if (label) noteRef.current = `${label} is back. Try the order again.`;
         }
+        if (completeOnCollectRef.current && collectedClear(current)) {
+          current = { ...current, cleared: true, notice: null };
+        }
         stateRef.current = current;
+        const watcherLevel = levels[indexRef.current];
+        const watcherSpots = watcherLevel?.watchers ?? [];
+        const watcherView = watcherLevel?.view ?? "portrait";
+        watcherMotionRef.current = stepWatchers(
+          watcherSpots,
+          watcherMotionRef.current,
+          watcherDt,
+          watcherLevel?.tempo,
+          watcherView,
+          worldClockRef.current,
+          current.body,
+          stealthRef.current.engaged,
+        );
+        const reach = hullRadii(live.regionId);
+        const hullRadius = Math.max(reach.rx, reach.ry);
+        const shotStep = stepWatcherShots(
+          watcherSpots,
+          watcherMotionRef.current,
+          watcherShotsRef.current,
+          watcherDt,
+          watcherLevel?.tempo,
+          watcherView,
+          worldClockRef.current,
+          watcherClockPrevRef.current,
+          current.body,
+          hullRadius,
+        );
+        watcherShotsRef.current = shotStep.shots;
+        watcherClockPrevRef.current = worldClockRef.current;
+        let watcherHits = shotStep.hits;
+        const shipBody = current.body;
+        const touching = watcherMotionRef.current.some((motion) =>
+          watcherTouchesShip(motion, shipBody, watcherView, hullRadius),
+        );
+        if (touching && worldClockRef.current >= watcherTouchGraceRef.current) {
+          watcherHits += 1;
+          watcherTouchGraceRef.current = worldClockRef.current + WATCHER_TOUCH_GRACE;
+        }
+        if (watcherHits > 0) {
+          current = { ...current, hardHits: current.hardHits + watcherHits };
+          stateRef.current = current;
+          setRunHull((hull) => Math.max(0, hull - watcherHits));
+          playHullHit();
+        }
         publishBankHud();
         const renderState = previewPlaytestSubstep(live, current, accRef.current);
         const whole = renderState.warp
@@ -599,6 +769,7 @@ export function PlaytestView({
           pull: pullRef.current,
           cam,
           worldClock: worldClockRef.current,
+          shots: watcherShotsRef.current,
         };
         setFrame((prev) =>
           prev && sameRestingFrame(prev, nextFrame) ? prev : nextFrame,
@@ -627,6 +798,10 @@ export function PlaytestView({
         dispatch({ type: "session", patch: { tonation: 0 } });
         publishBankHud();
         if (indexRef.current !== startIndex) {
+          setRunHull(sessionRef.current.hull);
+          watcherShotsRef.current = [];
+          watcherClockPrevRef.current = 0;
+          watcherTouchGraceRef.current = 0;
           switchLevel(startIndex, (scene) => ({
             ...enterLevel(scene, prev, scene.start),
             resets: prev.resets + 1,
@@ -640,6 +815,12 @@ export function PlaytestView({
       pullRef.current = null;
       accRef.current = 0;
       worldClockRef.current = 0;
+      watcherMotionRef.current = [];
+      watcherShotsRef.current = [];
+      watcherClockPrevRef.current = 0;
+      watcherTouchGraceRef.current = 0;
+      setRunHull(sessionRef.current.hull);
+      syncTailMusicClock();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -663,6 +844,7 @@ export function PlaytestView({
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     if (regionFade.holding()) return;
+    if (tailRadialOpenRef.current) return;
     if (e.button !== 0 || !scene || session.borealisTool) return;
     const cam = camRef.current;
     if (cam && cam.scene === scene && cameraZoomedOut(cam.state)) {
@@ -781,6 +963,14 @@ export function PlaytestView({
       : null;
   const regenSeconds =
     interval?.source === "container" ? (bankHud.regen[interval.id] ?? null) : null;
+  const shownPulse =
+    notePulse &&
+    interval &&
+    notePulse.pitches &&
+    notePulse.pitches.length === interval.pitches.length &&
+    notePulse.pitches.every((pitch, i) => pitch === interval.pitches[i])
+      ? notePulse
+      : null;
 
   return (
     <div
@@ -791,29 +981,6 @@ export function PlaytestView({
       data-level-id={level.id}
     >
       <div className="notehead-region-stage">
-      {htmlSky && (
-        <div
-          ref={skyHostRef}
-          className="editor-sky-host pointer-events-none absolute overflow-hidden"
-          aria-hidden="true"
-          style={{
-            left: 0,
-            top: 0,
-            width: skyFrame.w,
-            height: skyFrame.h,
-            transform: `translate(${skyFrame.left}px, ${skyFrame.top}px)`,
-          }}
-        >
-          <VideoSky
-            layer
-            crossfade={false}
-            skyId={level.sky}
-            portrait={view === "portrait"}
-            width={size.w}
-            height={size.h}
-          />
-        </div>
-      )}
       <svg
         ref={svgRef}
         data-testid="playtest-canvas"
@@ -833,32 +1000,14 @@ export function PlaytestView({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        {htmlSky ? (
-          <>
-            <rect x={outer.x0} y={outer.y0} width={outer.x1 - outer.x0} height={-outer.y0} fill="#05080f" />
-            <rect x={outer.x0} y={size.h} width={outer.x1 - outer.x0} height={outer.y1 - size.h} fill="#05080f" />
-            <rect x={outer.x0} y={0} width={-outer.x0} height={size.h} fill="#05080f" />
-            <rect x={size.w} y={0} width={outer.x1 - size.w} height={size.h} fill="#05080f" />
-          </>
-        ) : (
-          <>
-            <rect
-              x={outer.x0}
-              y={outer.y0}
-              width={outer.x1 - outer.x0}
-              height={outer.y1 - outer.y0}
-              fill="#05080f"
-            />
-            <rect x={0} y={0} width={size.w} height={size.h} fill="#0b111d" />
-            <VideoSky
-              crossfade={false}
-              skyId={level.sky}
-              portrait={view === "portrait"}
-              width={size.w}
-              height={size.h}
-            />
-          </>
-        )}
+        <rect
+          x={outer.x0}
+          y={outer.y0}
+          width={outer.x1 - outer.x0}
+          height={outer.y1 - outer.y0}
+          fill={skyTheme(level.sky).top}
+        />
+        <LevelSky width={size.w} height={size.h} seedKey={level.id} skyId={level.sky} />
 
         <g pointerEvents="none">
           {preview.ledges.map((ledge) => {
@@ -935,6 +1084,8 @@ export function PlaytestView({
             level.view,
             frame?.worldClock ?? 0,
             state.body,
+            watcherMotionRef.current,
+            stealth.engaged,
           ).map(
             (w) => {
               const at = toSvg(w.x, w.y, scene.regionId);
@@ -950,6 +1101,8 @@ export function PlaytestView({
               );
             },
           )}
+
+          <WatcherFlightShots shots={frame?.shots ?? []} regionId={scene.regionId} />
 
           {level.exits.map((exit) => {
             if (!exit.route?.trim() && levels.some((entry) => entry.id === exit.to && entry.hidden)) {
@@ -968,7 +1121,14 @@ export function PlaytestView({
               rx={hull.rx}
               ry={hull.ry}
               regionId={scene.regionId}
-              glow={lookFor(state, frame?.whole ?? 0).glow}
+              glow={
+                lookFor(
+                  state,
+                  frame?.whole ?? 0,
+                  stealth,
+                  stealthClockRef.current,
+                ).glow
+              }
               testId="play-warp-band"
             />
           )}
@@ -1021,13 +1181,35 @@ export function PlaytestView({
               cy={ship.y}
               rx={hull.rx}
               ry={hull.ry}
-              look={lookFor(state, frame?.whole ?? 0)}
+              look={lookFor(
+                state,
+                frame?.whole ?? 0,
+                stealth,
+                stealthClockRef.current,
+              )}
               testId="playtest-ship"
               regionId={scene.regionId}
             />
           )}
+          <WatcherAbsorbShots
+            shots={frame?.shots ?? []}
+            cx={ship.x}
+            cy={ship.y}
+            regionId={scene.regionId}
+            rx={hull.rx}
+            ry={hull.ry}
+          />
         </g>
       </svg>
+      <TailStick
+        variant="overlay"
+        open={tailRadialOpen}
+        engaged={stealth.engaged}
+        onLockOpen={openTailRadial}
+        onClose={closeTailRadial}
+        onArm={armTail}
+        onEngage={engageTail}
+      />
       <RegionFade phase={regionFade.phase} />
       </div>
 
@@ -1038,6 +1220,10 @@ export function PlaytestView({
         interval={interval}
         bankNote={bankHud.note}
         regenSeconds={regenSeconds}
+        stealth={stealth}
+        armedTail={armedTail}
+        hullNow={runHull}
+        notePulse={shownPulse}
       />
 
       {state.cleared && (
@@ -1052,6 +1238,7 @@ export function PlaytestView({
                 type="button"
                 className="rounded border border-zinc-600 bg-zinc-800 px-3 py-1 text-sm hover:bg-zinc-700"
                 onClick={() => {
+                  setRunHull(session.hull);
                   if (index !== startIndex) {
                     switchLevel(startIndex, (scene) => createState(scene));
                     return;
@@ -1060,6 +1247,12 @@ export function PlaytestView({
                   if (live) {
                     stateRef.current = createState(live);
                     worldClockRef.current = 0;
+                    watcherMotionRef.current = [];
+                    watcherShotsRef.current = [];
+                    watcherClockPrevRef.current = 0;
+                    watcherTouchGraceRef.current = 0;
+                    setRunHull(sessionRef.current.hull);
+                    syncTailMusicClock();
                   }
                 }}
               >

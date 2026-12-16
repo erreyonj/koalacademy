@@ -31,11 +31,12 @@ export const enterExitTool: EditorTool = {
 
   onPointerDown(ctx, p) {
     if (!ctx.canEdit("enterExit")) return;
+    const simple = ctx.state.options.enterExit.simple === true;
 
     if (ctx.state.options.enterExit.mode === "enter") {
       const hit = findEnter(ctx.level, p, ctx.tolerance);
       if (hit) startDrag(ctx, hit, p);
-      else beginEnterAim(ctx, p);
+      else if (!(simple && ctx.level.enters.length > 0)) beginEnterAim(ctx, p);
       return;
     }
 
@@ -44,6 +45,7 @@ export const enterExitTool: EditorTool = {
       startDrag(ctx, hit, p);
       return;
     }
+    if (simple && ctx.level.exits.length > 0) return;
     const facing = edgeFor(ctx, p);
     if (facing) beginExitCreate(ctx, p, facing);
   },
@@ -58,10 +60,11 @@ export const enterExitTool: EditorTool = {
 
   onKey(ctx, e) {
     if (e.key.toLowerCase() !== "e") return false;
-    const mode = ctx.state.options.enterExit.mode === "enter" ? "exit" : "enter";
+    const enterExit = ctx.state.options.enterExit;
+    const mode = enterExit.mode === "enter" ? "exit" : "enter";
     ctx.dispatch({
       type: "options",
-      options: { ...ctx.state.options, enterExit: { mode } },
+      options: { ...ctx.state.options, enterExit: { ...enterExit, mode } },
     });
     return true;
   },
@@ -71,13 +74,17 @@ export const enterExitTool: EditorTool = {
     if (!hover || gesture) return null;
     const view = ctx.level.view;
 
+    const simple = options.enterExit.simple === true;
+
     if (options.enterExit.mode === "enter") {
       const v = toView(view, ctx.snap(hover));
       if (findEnter(ctx.level, hover, ctx.tolerance)) return null;
+      if (simple && ctx.level.enters.length > 0) return null;
       const text = ctx.level.enters.length === 0 ? "enter" : "+ entrance";
       return group(dot("ring", v, { r: 5, filled: false }), label("e", { x: v.x, y: v.y - 8 }, text));
     }
 
+    if (simple && ctx.level.exits.length > 0) return null;
     const facing = edgeFor(ctx, hover);
     if (!facing) return null;
     const axis = axisOf(facing);

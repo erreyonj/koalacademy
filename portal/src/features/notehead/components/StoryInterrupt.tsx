@@ -36,6 +36,7 @@ export function StoryInterrupt({
   onDismiss: () => void;
 }) {
   const isGi = interrupt.kind === "gi";
+  const held = Boolean(interrupt.hold);
   const [lineIndex, setLineIndex] = useState(0);
   const [shown, setShown] = useState("");
   const [complete, setComplete] = useState(false);
@@ -123,6 +124,7 @@ export function StoryInterrupt({
   }, []);
 
   const finish = useCallback(() => {
+    if (held) return;
     if (isGi) {
       if (leaving) return;
       setLeaving(true);
@@ -133,10 +135,10 @@ export function StoryInterrupt({
       return;
     }
     onDismissRef.current();
-  }, [isGi, leaving]);
+  }, [held, isGi, leaving]);
 
   const advance = useCallback(() => {
-    if (leaving) return;
+    if (held || leaving) return;
     if (!complete) {
       if (typeTimerRef.current !== null) {
         window.clearInterval(typeTimerRef.current);
@@ -151,7 +153,7 @@ export function StoryInterrupt({
       return;
     }
     finish();
-  }, [complete, fullText, lineIndex, interrupt.lines.length, finish, leaving]);
+  }, [complete, fullText, lineIndex, interrupt.lines.length, finish, held, leaving]);
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
@@ -198,6 +200,7 @@ export function StoryInterrupt({
       aria-modal="true"
       tabIndex={0}
       data-testid="notehead-cutscene"
+      data-hold={interrupt.hold ?? undefined}
       onPointerDown={onPointer}
       onKeyDown={onKeyDownBox}
     >
@@ -215,7 +218,7 @@ export function StoryInterrupt({
           <p className="notehead-cutscene-prompt" aria-hidden="true">
             {complete ? "tap to continue" : ""}
           </p>
-        ) : lineIndex === 0 ? (
+        ) : lineIndex === 0 && !held ? (
           <p
             className={`notehead-gi-prompt${giPromptOn ? " is-on" : ""}`}
             data-testid="gi-prompt"

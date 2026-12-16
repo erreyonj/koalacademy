@@ -102,7 +102,7 @@ export const BIG_KID_AGAIN: SongScore = {
   description:
     "Four-bar chord loop in C. Left hand plays the bottom note — thumb on every bass note, finger 2 on the low F.",
   href: "/tools/keys-lite/songs/big-kid-again/",
-  bpm: 76,
+  bpm: 76.5,
   key: "C",
   timeSignature: "4/4",
   bassOnTreble: true,

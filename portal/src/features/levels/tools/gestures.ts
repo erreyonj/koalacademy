@@ -210,7 +210,7 @@ export function startDrag(ctx: ToolCtx, hit: Hit, p: Pt): boolean {
         gesture: {
           kind: "borealis-move",
           id: hit.id,
-          reorder: ctx.mods.shift,
+          reorder: ctx.mods.shift && !ctx.state.options.borealis.sequence?.length,
           origin: { x: gem.x, y: gem.y },
         },
       });

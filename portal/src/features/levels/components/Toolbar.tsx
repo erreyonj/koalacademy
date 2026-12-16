@@ -26,6 +26,7 @@ import {
 } from "../store";
 import { clampTonation } from "../../notehead/modules/tonation";
 import { TOOLS, TOOL_ORDER, handleKey, switchTool } from "../tools";
+import { WORKSHOP_TOOLS } from "../workshop";
 import { playBlocker } from "../playtest/runtime";
 import type { LayerId } from "../types";
 import { DesignPanel, type DesignSectionId } from "./DesignPanel";
@@ -216,11 +217,15 @@ function TonationField({ value, onCommit }: { value: number; onCommit: (n: numbe
 export function Toolbar({
   store,
   state,
+  variant = "author",
 }: {
   store: EditorStore;
   state: EditorState;
+  /** Workshop hides the authoring desk and plays without an exit. */
+  variant?: "author" | "workshop";
 }) {
-  const env = { tolerance: 3 };
+  const workshop = variant === "workshop";
+  const env = { tolerance: 3, tools: workshop ? WORKSHOP_TOOLS : undefined };
   const { options } = state;
   // The check flies the level, so skip it mid-gesture and only redo it when the level changes.
   const { level, base, playing } = state;
@@ -233,8 +238,8 @@ export function Toolbar({
         ? "Every level already uses this terrain"
         : "Set every level in the route to this terrain";
   const blocker = useMemo(
-    () => (playing || base ? null : playBlocker(level)),
-    [level, base, playing],
+    () => (playing || base ? null : playBlocker(level, { requireExit: state.requireExit })),
+    [level, base, playing, state.requireExit],
   );
 
   const [menus, setMenus] = useState<Record<SidebarMenu, boolean>>({
@@ -244,7 +249,7 @@ export function Toolbar({
     enemies: true,
   });
   const [designOpen, setDesignOpen] = useState<ReadonlySet<DesignSectionId>>(
-    () => new Set(["background"]),
+    () => new Set(variant === "workshop" ? ["background", "terrain"] : ["background"]),
   );
 
   const toggleMenu = (id: SidebarMenu) =>
@@ -324,7 +329,7 @@ export function Toolbar({
             testId="menu-tools"
           >
             <div className="flex flex-col gap-1" role="toolbar" aria-label="Level tools">
-              {TOOL_ORDER.map((id: ToolId, index) => {
+              {(workshop ? WORKSHOP_TOOLS : TOOL_ORDER).map((id: ToolId, index) => {
                 const tool = TOOLS[id];
                 const active = state.tool === id;
                 return (
@@ -357,6 +362,12 @@ export function Toolbar({
         <Panel shown={state.playing} from="right" testId="panel-play">
           <h2 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Playtest</h2>
           <div className="flex flex-col gap-1" role="toolbar" aria-label="Playtest tools">
+            {workshop && (
+              <p className="text-[10px] leading-snug text-zinc-500">
+                Collect the three Borealis, C then E then G, to clear the level.
+              </p>
+            )}
+            {!workshop && (<>
             <ToggleRow
               shown={state.playing}
               index={0}
@@ -427,6 +438,7 @@ export function Toolbar({
                 onCommit={(tonation) => store.dispatch({ type: "session", patch: { tonation } })}
               />
             </label>
+            </>)}
           </div>
         </Panel>
       </div>
@@ -495,7 +507,9 @@ export function Toolbar({
         testId="menu-layers"
       >
         <ul className="flex flex-col gap-1">
-          {LAYERS.map(({ id, label }) => {
+          {LAYERS.filter(
+            ({ id }) => !workshop || id === "terrain" || id === "band" || id === "borealis" || id === "enterExit",
+          ).map(({ id, label }) => {
             const layer = state.layers[id];
             const engaged = !layer.visible || layer.locked;
             return (
@@ -551,10 +565,12 @@ export function Toolbar({
           onApplyTerrain={() => store.dispatch({ type: "applyTerrain", style: level.terrainStyle })}
           applyTerrainDisabled={!canApplyTerrain}
           applyTerrainTitle={applyTerrainTitle}
+          sections={workshop ? ["background", "terrain"] : undefined}
+          showApplyAll={!workshop}
         />
       </MenuBlock>
 
-      <MenuBlock
+      {!workshop && <MenuBlock
         id="enemies"
         title="Enemies"
         open={menus.enemies}
@@ -580,12 +596,14 @@ export function Toolbar({
             <span className="font-mono text-[10px] uppercase text-zinc-400">place</span>
           </button>
         </div>
-      </MenuBlock>
+      </MenuBlock>}
 
       </div>
 
       <p className="mt-auto text-[10px] leading-snug text-zinc-500">
-        Pan: Space-drag or middle-drag. Zoom: wheel, or the Zoom button for pinch. Ship shows the hull size. Ctrl/Cmd+Z undoes.
+        {workshop
+          ? "Pan: Space-drag or middle-drag. Zoom: wheel. Ctrl/Cmd+Z undoes."
+          : "Pan: Space-drag or middle-drag. Zoom: wheel, or the Zoom button for pinch. Ship shows the hull size. Ctrl/Cmd+Z undoes."}
       </p>
     </div>
   );

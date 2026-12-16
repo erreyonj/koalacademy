@@ -1,6 +1,7 @@
 /**
- * Whether this browser has finished the tutorial once. Exit 4 on the stairs
- * loops back into the level until then, and leaves for Watchers after.
+ * Whether this browser has finished the tutorial once. The stairs exit that
+ * leads to Watchers does not read this: it stays a loop until this run has
+ * the 8th Tail.
  */
 const KEY = "notehead.tutorial-complete";
 

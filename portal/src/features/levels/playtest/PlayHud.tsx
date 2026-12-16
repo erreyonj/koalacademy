@@ -2,6 +2,12 @@
 
 import { TONATION_CAP, HULL_MAX, type PlaySession } from "../store";
 import type { PitchName } from "../types";
+import {
+  STEALTH_CAP,
+  stealthHud,
+  type StealthState,
+} from "../../notehead/modules/stealth";
+import { useNotePulse, type NotePulse } from "../../notehead/components/IntervalHud";
 import type { PlaytestState } from "./runtime";
 
 /** The interval the HUD asks for, and where it comes from. */
@@ -37,8 +43,8 @@ export function statusLine(state: PlaytestState, session: PlaySession): string {
 /**
  * The game's HUD, driven by the playtest. Tonation is the session bank:
  * collecting fills it with the game's rules, and the toolbar can still set it.
- * Hull stays a display value. Reuses the game's classes so it reads like the
- * real thing.
+ * Hull starts as the session value. A playtest run can pass `hullNow` so a
+ * hit drops a pip without writing that back to the saved session.
  */
 export function PlayHud({
   state,
@@ -47,6 +53,10 @@ export function PlayHud({
   interval = null,
   bankNote = null,
   regenSeconds = null,
+  stealth = null,
+  armedTail = null,
+  hullNow,
+  notePulse = null,
 }: {
   state: PlaytestState;
   session: PlaySession;
@@ -58,8 +68,19 @@ export function PlayHud({
   regenSeconds?: number | null;
   /** True when more than one level is in play, so Shift+R restarts the route. */
   inRoute?: boolean;
+  /** 8th Tail cloak gauge, when the stick has engaged it. */
+  stealth?: StealthState | null;
+  /** Tail marked on the stick. A metered tail shows its meter before engage. */
+  armedTail?: string | null;
+  /** Pips for this run. Absent uses the session hull. */
+  hullNow?: number;
+  /** The note just gathered in order, when it belongs to the interval on screen. */
+  notePulse?: NotePulse | null;
 }) {
   const badge = warpBadge(state, session);
+  const shownPulseId = useNotePulse(notePulse);
+  const stealthMeter = stealth ? stealthHud(armedTail, stealth) : null;
+  const hullShown = hullNow ?? session.hull;
   return (
     <div
       className="pointer-events-none absolute left-3 top-3 z-[2] max-w-[calc(100%-1.5rem)] rounded bg-zinc-950/80 px-3 py-2"
@@ -86,13 +107,32 @@ export function PlayHud({
             />
           </div>
         </div>
+        {stealthMeter !== null ? (
+          <div
+            className="notehead-stealth"
+            role="meter"
+            aria-label="Stealth"
+            aria-valuemin={0}
+            aria-valuemax={STEALTH_CAP}
+            aria-valuenow={Math.round(stealthMeter)}
+            data-testid="play-hud-stealth"
+          >
+            <span>stealth</span>
+            <div className="notehead-stealth-track">
+              <div
+                className="notehead-stealth-fill"
+                style={{ width: `${(stealthMeter / STEALTH_CAP) * 100}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
         <div
           className="notehead-hull"
           role="meter"
           aria-label="Hull"
           aria-valuemin={0}
           aria-valuemax={HULL_MAX}
-          aria-valuenow={session.hull}
+          aria-valuenow={hullShown}
           data-testid="play-hud-hull"
         >
           <span>hull</span>
@@ -101,7 +141,7 @@ export function PlayHud({
               <span
                 key={index}
                 className={
-                  index < session.hull
+                  index < hullShown
                     ? "notehead-hull-pip is-on"
                     : "notehead-hull-pip"
                 }
@@ -134,7 +174,27 @@ export function PlayHud({
       >
         {interval ? (
           <>
-            interval: {interval.pitches.length > 0 ? interval.pitches.join(" → ") : "no Borealis inside"}{" "}
+            interval:{" "}
+            {interval.pitches.length > 0
+              ? interval.pitches.map((pitch, index) => {
+                  const pulsing =
+                    notePulse != null &&
+                    notePulse.id === shownPulseId &&
+                    notePulse.index === index &&
+                    notePulse.pitch === pitch;
+                  return (
+                    <span key={pulsing ? `pulse-${notePulse.id}` : `${pitch}-${index}`}>
+                      {index > 0 ? " → " : null}
+                      <span
+                        className={`notehead-interval-note${pulsing ? " is-note-pulse" : ""}`}
+                        data-note-pulse={pulsing ? "true" : undefined}
+                      >
+                        {pitch}
+                      </span>
+                    </span>
+                  );
+                })
+              : "no Borealis inside"}{" "}
             <span className="text-zinc-500">
               ({interval.label}, pays {interval.payout}
               {regenSeconds != null ? `, resets in ${regenSeconds}s` : ""}

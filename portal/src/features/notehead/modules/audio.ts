@@ -6,6 +6,7 @@
 
 import { resolveAsset } from "../../games/asset-preload";
 import { effectiveLevels, settingsStore } from "./settings";
+import { DEFAULT_TEMPO } from "./watchers";
 
 let audioCtx: AudioContext | null = null;
 let climbOsc: OscillatorNode | null = null;
@@ -121,11 +122,91 @@ export function stopAmbience(): void {
   syncAmbience();
 }
 
+/**
+ * 8th Tail metronome: a 115 BPM loop stretched to the level tempo. Lives on
+ * the music channel so mute / music-off / volume cover it with the theme.
+ */
+const STEALTH_METRONOME_SRC = new URL(
+  "../assets/audio/music/8thTail-metronome-loop-115.wav",
+  import.meta.url,
+).href;
+const STEALTH_METRONOME_BPM = 115;
+const STEALTH_METRONOME_VOLUME = 0.55;
+let stealthMetronome: HTMLAudioElement | null = null;
+let stealthMetronomeWanted = false;
+let stealthMetronomeTempo = DEFAULT_TEMPO;
+
+function musicScale(): number {
+  const settings = settingsStore.get();
+  if (settings.muteAll || !settings.musicOn) return 0;
+  return settings.musicVolume;
+}
+
+function syncStealthMetronome(): void {
+  if (typeof window === "undefined") return;
+  const level = musicScale();
+  if (!stealthMetronomeWanted || level === 0) {
+    stealthMetronome?.pause();
+    return;
+  }
+  if (!stealthMetronome) {
+    stealthMetronome = new Audio(resolveAsset(STEALTH_METRONOME_SRC));
+    stealthMetronome.loop = true;
+    stealthMetronome.preload = "auto";
+  }
+  const bpm = Math.max(stealthMetronomeTempo, DEFAULT_TEMPO);
+  stealthMetronome.playbackRate = bpm / STEALTH_METRONOME_BPM;
+  stealthMetronome.volume = Math.min(1, STEALTH_METRONOME_VOLUME * level);
+  if (!stealthMetronome.paused) return;
+  resume();
+  void stealthMetronome.play().catch(() => {
+    /* autoplay / gesture gates — ignore */
+  });
+}
+
+/** Loop the 8th Tail click track at the level BPM. Safe to call twice. */
+export function startStealthMetronome(tempo: number): void {
+  stealthMetronomeWanted = true;
+  stealthMetronomeTempo = tempo >= DEFAULT_TEMPO ? tempo : DEFAULT_TEMPO;
+  syncStealthMetronome();
+}
+
+/** Keep the click track in time when the ship changes levels. */
+export function setStealthMetronomeTempo(tempo: number): void {
+  stealthMetronomeTempo = tempo >= DEFAULT_TEMPO ? tempo : DEFAULT_TEMPO;
+  if (stealthMetronome) {
+    stealthMetronome.playbackRate =
+      stealthMetronomeTempo / STEALTH_METRONOME_BPM;
+  }
+}
+
+/**
+ * Put the click loop back on its first beat and match the level tempo.
+ * Call when the world clock restarts at 0, so the track and the level share a downbeat.
+ */
+export function alignStealthMetronome(tempo: number): void {
+  stealthMetronomeTempo = tempo >= DEFAULT_TEMPO ? tempo : DEFAULT_TEMPO;
+  if (!stealthMetronome) return;
+  stealthMetronome.playbackRate = stealthMetronomeTempo / STEALTH_METRONOME_BPM;
+  try {
+    stealthMetronome.currentTime = 0;
+  } catch {
+    // Ignore seek errors before the buffer is ready.
+  }
+  if (stealthMetronomeWanted) syncStealthMetronome();
+}
+
+export function stopStealthMetronome(): void {
+  stealthMetronomeWanted = false;
+  stealthMetronome?.pause();
+}
+
 // Settings changes reach sounds that are already playing.
 if (typeof window !== "undefined") {
   settingsStore.subscribe(() => {
     if (sfxBus) sfxBus.gain.value = sfxScale();
     syncAmbience();
+    syncStealthMetronome();
   });
 }
 
@@ -478,8 +559,8 @@ async function loadTypeGlitchBuffers(
 
 /** The original stock glitch texture, as before the Eleven pass. */
 const IDLE_FLASH_SRC = TYPE_GLITCH_SRCS[0];
-/** Gain for the idle HUD flash attract cue: 45% of the 0.36 Eleven ping. */
-const IDLE_FLASH_VOLUME = 0.16;
+/** Gain for the idle HUD flash attract cue, 15% under the previous 0.16. */
+const IDLE_FLASH_VOLUME = 0.136;
 
 /** Glitch texture while the idle chrome flash marches across the HUD. */
 export function playIdleFlash(): void {
@@ -725,7 +806,7 @@ export const THEME_SRC = new URL(
 ).href;
 
 /**
- * Everything the game plays besides the theme and sky video, for the boot
+ * Everything the game plays besides the theme, for the boot
  * screen to download up front. `group` is the checklist heading.
  */
 export const AUDIO_PRELOAD: readonly {

@@ -5,11 +5,13 @@
 import {
   canonicalRhythm,
   DEFAULT_CHASE_BOUNDARY,
+  DEFAULT_IN_RANGE,
   DEFAULT_TEMPO,
+  MIN_TEMPO,
   isWatcherRhythm,
 } from "../notehead/modules/watchers";
 import { VOID_FLOWS } from "../notehead/modules/sim";
-import { isSkyBgId, SKY_BGS } from "../notehead/modules/sky-bgs";
+import { DEFAULT_SKY_ID, isLegacySkyId, isSkyBgId, SKY_BGS } from "../notehead/modules/sky-bgs";
 import {
   DEFAULT_TERRAIN_STYLE_ID,
   isTerrainStyleId,
@@ -946,8 +948,8 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
   checkContainers(lv.containers, errors, !opts.draft);
   checkZones(lv.zones, errors, !opts.draft);
 
-  if (lv.tempo !== undefined && (!finite(lv.tempo) || lv.tempo <= 0)) {
-    errors.push("tempo must be a positive number");
+  if (lv.tempo !== undefined && (!finite(lv.tempo) || lv.tempo < MIN_TEMPO)) {
+    errors.push(`tempo must be at least ${MIN_TEMPO}`);
   }
 
   if (lv.watchers !== undefined) {
@@ -989,6 +991,12 @@ export function validateLevel(input: unknown, opts: ParseOptions = {}): string[]
           (!finite(w.chaseBoundary) || (w.chaseBoundary as number) <= 0)
         ) {
           errors.push(`watchers[${i}]: chaseBoundary must be a positive number`);
+        }
+        if (
+          w.inRange !== undefined &&
+          (!finite(w.inRange) || (w.inRange as number) <= 0)
+        ) {
+          errors.push(`watchers[${i}]: inRange must be a positive number`);
         }
       });
     }
@@ -1040,7 +1048,7 @@ function clean(lv: LevelSource): LevelFile {
     version: 1,
     id: lv.id,
     view: lv.view,
-    ...(lv.sky ? { sky: lv.sky } : {}),
+    ...(lv.sky && lv.sky !== DEFAULT_SKY_ID && !isLegacySkyId(lv.sky) ? { sky: lv.sky } : {}),
     ...(lv.terrainStyle && lv.terrainStyle !== DEFAULT_TERRAIN_STYLE_ID
       ? { terrainStyle: lv.terrainStyle }
       : {}),
@@ -1140,6 +1148,9 @@ function clean(lv: LevelSource): LevelFile {
               ...(w.chaseBoundary !== undefined &&
               w.chaseBoundary !== DEFAULT_CHASE_BOUNDARY
                 ? { chaseBoundary: w.chaseBoundary }
+                : {}),
+              ...(w.inRange !== undefined && w.inRange !== DEFAULT_IN_RANGE
+                ? { inRange: w.inRange }
                 : {}),
             };
           }),

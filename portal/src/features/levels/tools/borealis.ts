@@ -19,12 +19,27 @@ import {
 import { cancelDrag, continueDrag, finishDrag, startDrag } from "./gestures";
 import { dot, group, label, polyline } from "./svg";
 import type { EditorTool, ToolCtx } from "./types";
-import type { Pt } from "../types";
+import type { PitchName, Pt } from "../types";
 
 const ZONE = "#8fe3c0";
 
+/** Pitches the tool will still place, in order. Null when the set is closed. */
+function nextSequencePitch(
+  have: readonly { pitch: string }[],
+  sequence: readonly PitchName[],
+): PitchName | null {
+  if (have.length >= sequence.length) return null;
+  const used = new Set(have.map((gem) => gem.pitch));
+  return sequence.find((pitch) => !used.has(pitch)) ?? null;
+}
+
+function sequenceOf(ctx: ToolCtx): readonly PitchName[] | null {
+  const sequence = ctx.state.options.borealis.sequence;
+  return sequence && sequence.length > 0 ? sequence : null;
+}
+
 function drawing(ctx: ToolCtx): boolean {
-  return ctx.state.options.borealis.mode === "draw";
+  return !sequenceOf(ctx) && ctx.state.options.borealis.mode === "draw";
 }
 
 /** The container outline in progress, if this tool owns the draft. */
@@ -156,6 +171,11 @@ export const borealisTool: EditorTool = {
       startDrag(ctx, hit, p);
       return;
     }
+    const sequence = sequenceOf(ctx);
+    const pitch = sequence
+      ? nextSequencePitch(ctx.level.borealis, sequence)
+      : ctx.state.options.borealis.pitch;
+    if (!pitch) return;
     const at = ctx.snap(p);
     const id = nextId("gem", ctx.level.borealis);
     ctx.dispatch({
@@ -164,7 +184,7 @@ export const borealisTool: EditorTool = {
         id,
         x: at.x,
         y: at.y,
-        pitch: ctx.state.options.borealis.pitch,
+        pitch,
       }),
     });
     ctx.dispatch({ type: "select", selection: { kind: "borealis", id } });
@@ -194,6 +214,7 @@ export const borealisTool: EditorTool = {
         return true;
       }
     }
+    if (sequenceOf(ctx) && e.key.toLowerCase() === "r" && !e.altKey) return true;
     if (e.key.toLowerCase() !== "r" || e.altKey) return false;
     if (points) ctx.dispatch({ type: "draft", draft: null });
     cancelDrag(ctx);
@@ -233,11 +254,17 @@ export const borealisTool: EditorTool = {
       );
     }
 
-    const { pitch } = ctx.state.options.borealis;
+    const sequence = sequenceOf(ctx);
+    const pitch = sequence
+      ? nextSequencePitch(ctx.level.borealis, sequence)
+      : ctx.state.options.borealis.pitch;
+    const note = pitch
+      ? `${ctx.level.borealis.length + 1} · ${sequence ? pitch.replace(/[0-9]/g, "") : pitch}`
+      : `${sequence?.length ?? 0} orbs`;
     return group(
       dot("ring", v, { r: 5, filled: false }),
       dot("core", v, { r: 1.4 }),
-      label("n", { x: v.x, y: v.y - 8 }, `${ctx.level.borealis.length + 1} · ${pitch}`),
+      label("n", { x: v.x, y: v.y - 8 }, note),
     );
   },
 

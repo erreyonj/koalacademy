@@ -27,6 +27,11 @@ export interface ShipLook {
    * to white then back to black; drives hull fill and the center hole.
    */
   whole: number;
+  /**
+   * 8th Tail cloak. When set, the whole ship group uses this opacity (pulse
+   * computed by the host so a pause freezes the pose).
+   */
+  stealthAlpha?: number;
 }
 
 /** Solid black hull → white as the Anachrometer bleach peaks. */
@@ -79,12 +84,17 @@ export function Ship({
   const holeRx = rx * 0.42 * whole;
   const holeRy = ry * 0.36 * whole;
 
+  const stealthAlpha =
+    look.stealthAlpha !== undefined ? look.stealthAlpha : 1;
+
   return (
     <g
       className="notehead-ship-group"
       transform={`translate(${cx.toFixed(2)} ${(cy + seat - ry).toFixed(2)})`}
+      opacity={stealthAlpha}
       pointerEvents="none"
       data-whole={whole.toFixed(2)}
+      data-stealth={look.stealthAlpha !== undefined ? "1" : "0"}
     >
       <defs>
         <linearGradient id="nh-ship-rim" gradientUnits="userSpaceOnUse" {...axis}>

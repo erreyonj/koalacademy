@@ -18,7 +18,7 @@ That makes sense as **early scaffolding** (one glowing “next” target, one he
 
 - Keep **Tonation** as ship jargon for the *phrase* (pair with plain theory labels).
 - Keep **Borealis** as energy / spatial visits.
-- Treat **Note-Tails** as an **ability kit** where each Tail unlocks a verb *and* a level structure family — duration still flavors how long the Captain owns control, but pedagogy rides on the region type (staff lanes, sticky diagonals, beat-synced mazes), not gem order alone.
+- Treat **Note-Tails** as an **ability kit** where each Tail unlocks a verb *and* a level structure family — duration still flavors how long the Captain owns control, but pedagogy rides on the region type (staff lanes, sticky diagonals, beat-synced mazes, and the Sixteenth’s fight-back pulse), not gem order alone.
 - **Deprecate** “Tonation chains” as a difficulty / timed-gather mode (see §4).
 
 ---
@@ -114,7 +114,8 @@ Hollow Knight / Metroid pattern: encounter lock → earn verb → teach room →
 | Charged / long time ownership | **Whole / Anachrometer** | Current slingshot + warp regions (intervals / arpeggios) |
 | Sticky cling / sustained contact | **Half** | Diagonal-launch caves; cling to terrain between pulls |
 | Lane commit / beat pulse | **Quarter** | Staff-line “Temple Run” lanes (line vs space) |
-| Short stealth bursts | **Eighth / Sixteenth** | Beat-synced sentry mazes (normal vs advanced subdivision) |
+| Short stealth bursts | **Eighth** | Beat-synced sentry mazes |
+| Chargeable energy pulse | **Sixteenth** | Fight back: stun pursuers, reflect shots |
 
 **Failure mode:** If tails only unlock “the next Borealis order chain,” they feel like keys. Each Tail must change the **verb** and open **new geometry**.
 
@@ -167,7 +168,7 @@ Framing:
 | **Quarter** | Quad-directional movement; commit to a lane | **Staff-lane runner** (Temple Run–style): lines vs spaces as lanes; stay on the correct staff position to collect / interact with the target note | **Staff reading** — line vs space, step vs skip as lane changes, contour as lane sequence | High concept; needs lane prototype |
 | **Half** | Ship **sticky to terrain**; cling / slide; diagonal launches between cling surfaces | Similar caves / cliffs to current route, but challenges require **diagonal aim** and cling resets instead of soft-band-only play | **Open** — strongest candidates below; needs a pick | Medium — verb clear, pedagogy thin |
 | **Eighth** | Short **stealth bursts** (subdivision-length invuln / quiet window) | **Maze** with stationary sentries; enemy patrols / turns on predetermined, **beat-synced** intervals (quarter turns, half-circle arcs, etc.) | **Pulse + subdivision** — move in the holes between beats; hear the enemy “meter” | Medium — needs maze engineering |
-| **Sixteenth** | Advanced form of eighth: tighter burst window / denser patrol grid | Same maze family, harder subdivision | **Faster subdivision / denser meter** | Medium — unlock after eighth fluency |
+| **Sixteenth** | **Fight back:** charge an energy pulse, then release. Stuns enemy ships that are in pursuit and reflects an incoming projectile. Upgradeable and customizable later | Combat layer on the existing chase — not a second stealth maze | **Open** — charge reads as a held build; the release is the attack accent | Working — first attack verb; kit grows over the game |
 
 ### Half — musical attachment candidates (pick later)
 
@@ -180,12 +181,20 @@ Half’s cling verb is strong; the classroom hook is not locked yet. Candidates 
 
 Recommend prototyping (1) or (3) first; (2) and (4) need clearer UI affordances.
 
-### Eighth / Sixteenth — maze notes
+### Eighth — maze notes
 
 - Sentries are **readable meters**, not aggro AI: telegraph turn on a fixed subdivision so students can count.
-- Eighth burst ≈ one eighth of cover; Sixteenth ≈ half that window or twice the patrol density.
+- Eighth burst ≈ one eighth of cover.
 - Musical win condition should include **hearing** the patrol (click / pitch on each sentry step), not only seeing cones.
 - Mazes are a new terrain family — expect separate art, collision, and beat tables from the portrait slingshot route.
+
+### Sixteenth — fight-back notes
+
+- Today the game is maze, avoid, collect. The Sixteenth is the first way the ship **fights back**.
+- Verb: a **chargeable energy pulse**. Hold to charge, release to fire.
+- A hit **stuns enemy ships that are in pursuit** and **reflects a projectile** back.
+- Not a tighter Eighth. Stealth stays on the Eighth; the Sixteenth is its own verb.
+- The pulse is a kit: it can be **upgraded and customized** later. This entry is only the first form.
 
 ### Quarter — staff-lane notes
 
@@ -243,7 +252,7 @@ Live in code / `GAME_SPEC.md` (supersedes earlier “any-order-for-exit-only” 
 - [ ] Quarter: line vs space lesson explicit; lane = staff position.
 - [ ] Half: lock one musical attachment (sustain, slur, harmonic interval, or tie) before building a full cave.
 - [ ] Eighth: sentry steps audible on a fixed subdivision; burst length matches the named value.
-- [ ] Sixteenth: same maze grammar, denser meter — teach as “twice as fast,” not a new verb.
+- [ ] Sixteenth: chargeable pulse stuns a pursuer and reflects a shot — teach as fight-back, not a faster Eighth.
 
 ---
 
@@ -288,7 +297,7 @@ Sandbox beat-jumps can leave launch-enter CM visible on later beats; treat as de
 | --- | --- | --- |
 | Half musical hook | Sustain (1) or harmonic interval (3) | Classroom playtest of cling + audio |
 | Quarter orientation | Portrait staff (vertical = pitch) vs landscape Temple Run | Tablet readability prototype |
-| Eighth unlock order | Eighth after first Whole arc (`8thTail`); Sixteenth later | Maze prototype before Sixteenth art |
+| Eighth unlock order | Eighth after first Whole arc (`8thTail`); Sixteenth is the later fight-back kit, not a denser maze | Maze prototype for Eighth; pulse prototype before Sixteenth upgrades |
 | Borealis on non-Whole levels | Optional / reskin per family (lane orbs, maze cells) | Don’t force slingshot gem rules into staff/maze |
 | Difficulty without chains | HP + aim + Tail-local density | New StartScreen lines |
 
@@ -296,4 +305,4 @@ Sandbox beat-jumps can leave launch-enter CM visible on later beats; treat as de
 
 ## Bottom line
 
-Notehead is a strong **Metroidvania + spatial Melody Maker** hybrid. Today Borealis does three jobs that Celeste, BotW, and Chrome Music Lab deliberately separate. Split **Tonation (phrase)** from **Borealis (energy/visits)**, deprecate timed **Tonation chains**, and treat Note-Tails as an **ability + level-family kit**: Whole = Anachrometer intervals/arpeggios; Quarter = staff-lane reading; Half = sticky diagonal caves (musical hook TBD); Eighth/Sixteenth = beat-synced stealth mazes. Duration still flavors control; pedagogy lives in the region grammar each Tail unlocks.
+Notehead is a strong **Metroidvania + spatial Melody Maker** hybrid. Today Borealis does three jobs that Celeste, BotW, and Chrome Music Lab deliberately separate. Split **Tonation (phrase)** from **Borealis (energy/visits)**, deprecate timed **Tonation chains**, and treat Note-Tails as an **ability + level-family kit**: Whole = Anachrometer intervals/arpeggios; Quarter = staff-lane reading; Half = sticky diagonal caves (musical hook TBD); Eighth = beat-synced stealth mazes; Sixteenth = a chargeable energy pulse that stuns pursuers and reflects shots. Duration still flavors control; pedagogy lives in the region grammar each Tail unlocks.

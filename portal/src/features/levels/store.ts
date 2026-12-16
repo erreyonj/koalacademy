@@ -83,9 +83,17 @@ export interface EditorOptions {
   /** Grid in view units. 0 is off. */
   grid: number;
   band: { kind: Ledge["kind"] };
-  /** Pitch the next placed Borealis gets, and whether the tool places gems or draws containers. */
-  borealis: { pitch: PitchName; mode: "place" | "draw" };
-  enterExit: { mode: "enter" | "exit" };
+  /**
+   * Pitch the next placed Borealis gets, and whether the tool places gems or
+   * draws containers. `sequence`, when set, places only those pitches in
+   * order and turns container drawing off.
+   */
+  borealis: { pitch: PitchName; mode: "place" | "draw"; sequence?: readonly PitchName[] };
+  /**
+   * `simple` is the workshop tool: one entrance and one exit. A second click
+   * does not add another.
+   */
+  enterExit: { mode: "enter" | "exit"; simple?: boolean };
   /** How the Terrain tool draws: click vertices, freehand stroke, or erase. */
   terrain: { mode: TerrainMode };
 }
@@ -178,6 +186,11 @@ export interface EditorState {
    * be pasted into another level of the route. Not part of undo.
    */
   terrainClip: TerrainClip | null;
+  /**
+   * The full editor refuses Play until the level has an exit. The workshop
+   * clears by collecting Borealis, so it turns this off.
+   */
+  requireExit: boolean;
   /** Playtest is running. The level is read-only until it stops. */
   playing: boolean;
   /** Library index of the level the running playtest began on. */
@@ -278,6 +291,7 @@ export function createState(level: LevelFile = createLevel()): EditorState {
     hover: null,
     layers: defaultLayers(),
     options: defaultOptions(),
+    requireExit: true,
     playing: false,
     playFrom: 0,
     play: defaultSession(),
@@ -647,7 +661,13 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       if (!action.on) return { ...state, playing: false, play: defaultSession() };
       // Only a settled, playable level can run.
       const from = action.from === "origin" ? originIndexOf(state) : state.activeIndex;
-      if (state.base || state.gesture || playBlocker(state.library[from]!)) return state;
+      if (
+        state.base ||
+        state.gesture ||
+        playBlocker(state.library[from]!, { requireExit: state.requireExit })
+      ) {
+        return state;
+      }
       // A level whose Enter point must be caught is unplayable without the warp.
       const play = defaultSession();
       if (originOf(state.library[from]!)?.mustCatch) play.anachrometer = true;
@@ -680,8 +700,9 @@ export interface EditorStore {
 
 export function createEditorStore(
   level: LevelFile = createLevel(),
+  patch?: Partial<EditorState>,
 ): EditorStore {
-  let state = createState(level);
+  let state: EditorState = { ...createState(level), ...patch };
   const listeners = new Set<() => void>();
   return {
     getState: () => state,

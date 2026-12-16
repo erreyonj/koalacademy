@@ -8,6 +8,30 @@ const FADE_MS = 140;
 const SPIN_MS = 220;
 const LOCK_STEP_MS = 110;
 const SCRAMBLE_MS = 50;
+/** How long a correctly gathered note stays in its white pulse. */
+export const NOTE_PULSE_MS = 720;
+
+/** One note of the interval that was just gathered in order. */
+export interface NotePulse {
+  id: number;
+  index: number;
+  pitch: PitchName;
+  /** The order this note belongs to. A different interval on screen does not flash. */
+  pitches?: readonly PitchName[];
+}
+
+/** The pulse id currently on screen, cleared after {@link NOTE_PULSE_MS}. */
+export function useNotePulse(pulse: NotePulse | null): number {
+  const [shownId, setShownId] = useState(0);
+  const pulseId = pulse?.id ?? 0;
+  useEffect(() => {
+    if (pulseId === 0) return;
+    setShownId(pulseId);
+    const timer = window.setTimeout(() => setShownId(0), NOTE_PULSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [pulseId]);
+  return shownId;
+}
 
 function prefersReducedMotion(): boolean {
   return (
@@ -25,11 +49,14 @@ export function IntervalHud({
   pitches,
   regen,
   accent,
+  pulse = null,
   onPlay,
 }: {
   pitches: readonly PitchName[];
   regen: number | null;
   accent: boolean;
+  /** The note just gathered in order. It pulses white, then returns to the band. */
+  pulse?: NotePulse | null;
   onPlay: (pitches: readonly PitchName[]) => void;
 }) {
   const targetKey = pitches.join(",");
@@ -87,6 +114,7 @@ export function IntervalHud({
     };
   }, [mode, display]);
 
+  const shownPulseId = useNotePulse(pulse);
   const label =
     pitches.length >= 2 ? `Interval ${pitches.join(" ")}` : "Interval";
 
@@ -112,15 +140,29 @@ export function IntervalHud({
           const glyph = lockedIn
             ? letter
             : CIPHER_LETTERS[(tick + index * 2) % CIPHER_LETTERS.length];
+          const pulsing =
+            pulse != null &&
+            pulse.id === shownPulseId &&
+            pulse.index === index &&
+            pitches[index] === pulse.pitch &&
+            (pulse.pitches == null ||
+              (pulse.pitches.length === pitches.length &&
+                pulse.pitches.every((note, i) => note === pitches[i])));
           return (
             <span key={`${pitch}-${index}`} className="notehead-interval-slot">
               {index > 0 ? (
                 <span className="notehead-interval-sep">→</span>
               ) : null}
               <strong
-                className={
-                  lockedIn ? undefined : "notehead-interval-glyph is-scrambling"
-                }
+                key={pulsing ? `pulse-${pulse.id}` : `note-${index}`}
+                className={[
+                  "notehead-interval-note",
+                  lockedIn ? "" : "notehead-interval-glyph is-scrambling",
+                  pulsing ? "is-note-pulse" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                data-note-pulse={pulsing ? "true" : undefined}
               >
                 {glyph}
                 {lockedIn && octave ? <sub>{octave}</sub> : null}

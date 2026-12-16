@@ -340,6 +340,34 @@
   transition: width 0.2s ease-out;
 }
 
+/* Soft creamsicle cloak meter beside Tonation. */
+.notehead-stealth {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f6c08a;
+}
+
+.notehead-stealth-track {
+  width: 5.5rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, #f6c08a 28%, transparent);
+  overflow: hidden;
+}
+
+.notehead-stealth-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #f6c08a;
+  box-shadow: 0 0 0.55em color-mix(in srgb, #f6c08a 55%, transparent);
+  transition: width 0.2s ease-out;
+}
+
 .notehead-interval-btn {
   appearance: none;
   border: 0;
@@ -1243,6 +1271,53 @@
   }
 }
 
+.notehead-watcher-shot {
+  fill: #f7fbff;
+}
+
+.notehead-watcher-shot-grain,
+.notehead-watcher-absorb-grain {
+  fill: #f4f8ff;
+}
+
+.notehead-watcher-shot-grain {
+  animation: notehead-watcher-grain 200ms linear both;
+}
+
+.notehead-watcher-absorb-grain {
+  animation: notehead-watcher-absorb 200ms ease-in both;
+}
+
+@keyframes notehead-watcher-grain {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--nh-shot-x), var(--nh-shot-y)) scale(0.35);
+  }
+}
+
+@keyframes notehead-watcher-absorb {
+  0% {
+    opacity: 0.95;
+    transform: translate(var(--nh-shot-x), var(--nh-shot-y)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-watcher-shot-grain,
+  .notehead-watcher-absorb-grain {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+
 .notehead-borealis {
   pointer-events: none;
   opacity: 0.95;
@@ -1588,7 +1663,7 @@
   color: #ffffff;
 }
 
-/* Held while the interval-direction GI is on screen: the idle-flash look, persistent. */
+/* Interval-direction GI, and the beat after it until the display is tapped and heard. */
 .notehead-interval-btn.is-gi-pulse {
   background: color-mix(in srgb, var(--nh-band) 28%, transparent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--nh-band) 55%, transparent);
@@ -1602,6 +1677,41 @@
 @media (prefers-reduced-motion: reduce) {
   .notehead-interval-btn.is-gi-pulse {
     animation: none;
+  }
+}
+
+/* The note just gathered in order: a white flash, then back to the band. */
+.notehead-interval-note {
+  color: var(--nh-band);
+}
+
+.notehead-interval-note.is-note-pulse {
+  animation: notehead-interval-note-pulse 0.72s ease-out;
+}
+
+@keyframes notehead-interval-note-pulse {
+  0% {
+    color: var(--nh-band);
+    text-shadow: none;
+    opacity: 1;
+  }
+  32% {
+    color: #ffffff;
+    text-shadow: 0 0 0.65em #ffffff;
+    opacity: 1;
+  }
+  100% {
+    color: var(--nh-band);
+    text-shadow: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-interval-note.is-note-pulse {
+    animation: none;
+    color: #ffffff;
+    opacity: 1;
   }
 }
 
@@ -1631,6 +1741,215 @@
  * white and flashing after PULL_HINT_IDLE_MS of no input.
  * (Phone = the same breakpoint the rest of the game uses.)
  */
+/*
+ * Note-Tail stick: pull down past the lock to open a soft gray select
+ * overlay. The ship stays readable through a spotlight hole in the veil.
+ */
+.nh-tail-stick {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  color: #ffffff;
+  touch-action: none;
+  user-select: none;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: lowercase;
+}
+
+.nh-tail-stick--gutter {
+  top: 50%;
+  right: calc(100% + 0.15rem);
+  transform: translateY(-50%);
+}
+
+.nh-tail-stick--overlay {
+  top: 50%;
+  left: 0.55rem;
+  transform: translateY(-50%);
+}
+
+.nh-tail-stick.is-pulling .nh-tail-stick-knob {
+  transform: translateY(var(--nh-tail-pull, 0px));
+}
+
+.nh-tail-stick-knob {
+  appearance: none;
+  border: 1px solid color-mix(in srgb, #9fd4ff 55%, transparent);
+  background: color-mix(in srgb, #0b111d 78%, #9fd4ff);
+  color: inherit;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 999px;
+  padding: 0.35rem;
+  cursor: grab;
+  box-shadow: 0 0 0.65em color-mix(in srgb, #9fd4ff 28%, transparent);
+  transition: transform 0.12s ease-out, border-color 0.2s ease, background 0.2s ease,
+    box-shadow 0.2s ease, color 0.2s ease;
+}
+
+.nh-tail-stick.is-pulling .nh-tail-stick-knob {
+  cursor: grabbing;
+  transition: none;
+}
+
+.nh-tail-stick.is-engaged .nh-tail-stick-knob {
+  border-color: #f6c08a;
+  background: color-mix(in srgb, #0b111d 70%, #f6c08a);
+  box-shadow: 0 0 0.75em color-mix(in srgb, #f6c08a 40%, transparent);
+  color: #f6c08a;
+}
+
+.nh-tail-stick-hint {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.nh-tail-stick.is-open {
+  z-index: 41;
+}
+
+.nh-tail-stick.is-armed .nh-tail-stick-knob {
+  border-color: color-mix(in srgb, #f6c08a 70%, #9fd4ff);
+  box-shadow: 0 0 0.55em color-mix(in srgb, #f6c08a 35%, transparent);
+}
+
+.nh-tail-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background:
+    radial-gradient(
+      circle 7.5rem at var(--nh-tail-spot-x, 50%) var(--nh-tail-spot-y, 45%),
+      transparent 0%,
+      transparent 42%,
+      color-mix(in srgb, #6b7280 18%, transparent) 58%,
+      color-mix(in srgb, #4b5563 52%, transparent) 100%
+    ),
+    color-mix(in srgb, #6b7280 42%, transparent);
+  backdrop-filter: blur(1.5px) saturate(0.85);
+  -webkit-backdrop-filter: blur(1.5px) saturate(0.85);
+  animation: nh-tail-veil-in 0.28s ease-out;
+  touch-action: none;
+}
+
+@keyframes nh-tail-veil-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nh-tail-veil {
+    animation: none;
+  }
+
+  .nh-tail-stick-knob,
+  .nh-tail-icon {
+    transition: none;
+  }
+}
+
+.nh-tail-fan {
+  position: fixed;
+  z-index: 41;
+  width: 0;
+  height: 0;
+  pointer-events: auto;
+}
+
+.nh-tail-fan-disk {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 9.5rem;
+  height: 16rem;
+  transform: translateY(-50%);
+  border-radius: 0 999px 999px 0;
+  background: #354a57;
+  box-shadow: 0 0.4rem 1.6rem color-mix(in srgb, #000 45%, transparent);
+}
+
+.nh-tail-icon {
+  appearance: none;
+  position: absolute;
+  width: 3.15rem;
+  height: 3.15rem;
+  margin: -1.575rem 0 0 -1.575rem;
+  border-radius: 999px;
+  border: 2px solid #e8e8ea;
+  background: rgb(95, 82, 152);
+  color: #4b5563;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 0.2rem 0.7rem color-mix(in srgb, #000 40%, transparent);
+  transition: left 0.18s ease, top 0.18s ease, border-color 0.2s ease,
+    background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.nh-tail-icon-art {
+  width: 2.2rem;
+  height: 2.2rem;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.nh-tail-icon-art img {
+  display: block;
+  max-width: none;
+}
+
+.nh-tail-icon-fit {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.nh-tail-icon.is-unknown {
+  background: #2a3340;
+  color: #c5ccd6;
+  border-style: dashed;
+}
+
+.nh-tail-icon.is-unknown.is-current {
+  background: #3a4454;
+  color: #f6c08a;
+  border-style: solid;
+}
+
+.nh-tail-icon-unknown {
+  width: 2.2rem;
+  height: 2.2rem;
+  display: block;
+  pointer-events: none;
+}
+
+.nh-tail-icon.is-current {
+  border-color: #f6c08a;
+  background: #fff6ec;
+  box-shadow: 0 0 0.85rem color-mix(in srgb, #f6c08a 55%, transparent);
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  .nh-tail-stick--gutter {
+    right: auto;
+    left: 0.45rem;
+    top: auto;
+    bottom: 18%;
+    transform: none;
+  }
+}
+
 .notehead-pull-hint {
   position: absolute;
   display: flex;
@@ -2036,6 +2355,17 @@
 
 .nh-ghost-btn:hover {
   background: color-mix(in srgb, var(--nh-band) 14%, transparent);
+}
+
+a.nh-advanced-tools {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nh-phone-rules-actions .nh-advanced-tools {
+  width: 100%;
 }
 
 .nh-phone-rules-actions {

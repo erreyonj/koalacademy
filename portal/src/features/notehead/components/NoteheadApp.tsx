@@ -16,6 +16,7 @@ import { GameMenu } from "./menu/GameMenu";
 import { resolveAsset } from "@/features/games/asset-preload";
 import { useGameShell } from "@/features/games/GameFullscreenShell";
 import { PullHint } from "./PullHint";
+import { TailStick, type TailChoice } from "./TailStick";
 import {
   canWarp,
   followWarpBand,
@@ -34,10 +35,13 @@ import {
   setAimTone,
   setClimb,
   THEME_SRC,
+  alignStealthMetronome,
   startAmbience,
   startAnachWarp,
+  startStealthMetronome,
   stopAmbience,
   stopAnachWarp,
+  stopStealthMetronome,
 } from "../modules/audio";
 import {
   type Borealis,
@@ -55,7 +59,27 @@ import {
   TAIL_EIGHTH_ID,
 } from "../modules/note-tail";
 import { anachronDt, shipAvatar, watcherAvatar } from "../modules/avatar";
-import { liveWatchers } from "../modules/watchers";
+import {
+  disengageStealth,
+  idleStealth,
+  stealthHud,
+  stealthOpacity,
+  stepStealth,
+  toggleStealth,
+  STEALTH_CAP,
+  type StealthState,
+} from "../modules/stealth";
+import {
+  resolveTempo,
+  liveWatchers,
+  nextDownbeat,
+  stepWatcherShots,
+  stepWatchers,
+  watcherTouchesShip,
+  WATCHER_TOUCH_GRACE,
+  type WatcherMotion,
+  type WatcherShot,
+} from "../modules/watchers";
 import {
   chartShotSolid,
   previewSubstepSolid,
@@ -104,8 +128,10 @@ import {
   aimFromPull,
   fromSvgPoint,
   hitsVoid,
+  hullRadii,
   VOID_RESCUE_RANGE,
   voidHullGap,
+  voidWarnRange,
   isDockableBand,
   isLandscapeRegion,
   isSlopedStep,
@@ -159,6 +185,7 @@ import {
   collectInQuest,
   collectedGemIds,
   emptyRouteQuests,
+  questStateOf,
   questAwardKey,
   questIdsByGem,
   regenSecondsLeft,
@@ -170,9 +197,9 @@ import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../route
 import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
 import { arrive, loopBack, matchDeparture, type Departure } from "../routes/runtime";
 import { exitLeaves, switchRoute } from "../routes/switch";
-import { IntervalHud } from "./IntervalHud";
+import { IntervalHud, type NotePulse } from "./IntervalHud";
 import { NoteTailSpec } from "./NoteTailSpec";
-import { markTutorialComplete, tutorialComplete } from "../modules/tutorial-progress";
+import { markTutorialComplete } from "../modules/tutorial-progress";
 import { LevelComplete } from "./LevelComplete";
 import {
   buildLevelReport,
@@ -244,7 +271,7 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-level-complete";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-tail-stick, .nh-level-complete";
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -332,10 +359,16 @@ export function NoteheadApp() {
    * `tRef`; this one only zeroes when the level itself starts over.
    */
   const worldClockRef = useRef(0);
+  const watcherMotionRef = useRef<WatcherMotion[]>([]);
+  const watcherShotsRef = useRef<WatcherShot[]>([]);
+  /** World clock at the previous watcher step, so a shot fires once per onset. */
+  const watcherClockPrevRef = useRef(0);
+  /** World clock before another body overlap can spend hull. */
+  const watcherTouchGraceRef = useRef(0);
   const originX = useRef(0);
   const originY = useRef(0);
   const [placeId, setPlaceId] = useState<string>(gameRoute.origin);
-  const [, setRepair] = useState<ShipRepair>(emptyRepair());
+  const [repair, setRepair] = useState<ShipRepair>(emptyRepair());
   const [difficulty, setDifficulty] = useState<DifficultyId>("easy");
   const [hp, setHp] = useState(maxHp("easy"));
   const [tonationValue, setTonationValue] = useState(0);
@@ -350,6 +383,12 @@ export function NoteheadApp() {
   const [intervalView, setIntervalView] = useState(intervalHudView(intervalMemRef.current));
   const intervalViewRef = useRef(intervalView);
   intervalViewRef.current = intervalView;
+  /** A correct gather waiting until this frame's interval chip is known. */
+  const pendingNotePulseRef = useRef<{ index: number; pitch: PitchName } | null>(null);
+  const notePulseSeqRef = useRef(0);
+  const [notePulse, setNotePulse] = useState<NotePulse | null>(null);
+  /** After the interval-direction GI, keep the display ring flashing until it is played. */
+  const [intervalCue, setIntervalCue] = useState(false);
   const [hint, setHint] = useState(() =>
     hintForPlace(
       gameRoute.id,
@@ -362,6 +401,9 @@ export function NoteheadApp() {
   const screenPhaseRef = useRef<ScreenPhase>("start");
   const [activeInterrupt, setActiveInterrupt] =
     useState<StoryInterruptData | null>(null);
+  /** The interval gate is up: flight, menu, and dismiss keys stay locked. */
+  const intervalHoldRef = useRef(false);
+  intervalHoldRef.current = activeInterrupt?.hold === "interval";
   const settings = useSettings();
   const levels = effectiveLevels(settings);
   const settingsRef = useRef(settings);
@@ -369,6 +411,14 @@ export function NoteheadApp() {
   const shell = useGameShell();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuOpenRef = useRef(false);
+  const [tailRadialOpen, setTailRadialOpen] = useState(false);
+  const tailRadialOpenRef = useRef(false);
+  const [stealth, setStealth] = useState<StealthState>(idleStealth);
+  /** Tail marked on the stick. A metered tail shows its meter before engage. */
+  const [armedTail, setArmedTail] = useState<TailChoice | null>(null);
+  const stealthRef = useRef<StealthState>(idleStealth());
+  /** Played-time clock for the cloak pulse; freezes while the sim is held. */
+  const stealthClockRef = useRef(0);
   const [tailSpecOpen, setTailSpecOpen] = useState(false);
   const tailSpecOpenRef = useRef(false);
   const visitRef = useRef(emptyVisit(""));
@@ -388,6 +438,8 @@ export function NoteheadApp() {
     false,
     THEME_VOLUME,
   );
+  const themeFadeRef = useRef<number | null>(null);
+  const themeFadingRef = useRef(false);
 
   // The loaded track is an object URL: free it when it is replaced or we leave.
   useEffect(() => {
@@ -397,8 +449,15 @@ export function NoteheadApp() {
     };
   }, [track]);
 
-  // The mix is the source of truth for loudness (mute included).
+  /** 8th Tail click track is the bed. The theme stays paused until that tail is unarmed. */
+  const tailMusicOnRef = useRef(false);
+  /** World-clock time to start the click track. Null while it is not waiting. */
+  const tailMusicAtRef = useRef<number | null>(null);
+
+  // The mix is the source of truth for loudness (mute included), except while
+  // a theme fade or the 8th Tail track is driving the bed.
   useEffect(() => {
+    if (themeFadingRef.current || tailMusicOnRef.current) return;
     music.setVolume(levels.music);
   }, [levels.music, music.setVolume]);
 
@@ -408,7 +467,9 @@ export function NoteheadApp() {
     if (musicOnSeenRef.current === settings.musicOn) return;
     musicOnSeenRef.current = settings.musicOn;
     if (!settings.musicOn) music.pause();
-    else if (screenPhaseRef.current === "play") music.resume();
+    else if (screenPhaseRef.current === "play" && !tailMusicOnRef.current) {
+      music.resume();
+    }
   }, [settings.musicOn, music.pause, music.resume]);
 
   // A new track starts as soon as it is loaded, if a run is under way.
@@ -416,7 +477,11 @@ export function NoteheadApp() {
   useEffect(() => {
     if (trackSrcSeenRef.current === track?.src) return;
     trackSrcSeenRef.current = track?.src;
-    if (settingsRef.current.musicOn && screenPhaseRef.current === "play") {
+    if (
+      settingsRef.current.musicOn &&
+      screenPhaseRef.current === "play" &&
+      !tailMusicOnRef.current
+    ) {
       music.resume();
     }
   }, [track?.src, music.resume]);
@@ -426,11 +491,143 @@ export function NoteheadApp() {
     if (settingsRef.current.musicOn) music.start();
   };
 
+  const clearThemeFade = () => {
+    if (themeFadeRef.current !== null) {
+      window.clearInterval(themeFadeRef.current);
+      themeFadeRef.current = null;
+    }
+    themeFadingRef.current = false;
+  };
+
+  /** Drop the theme quickly when the 8th Tail track takes the bed. */
+  const fadeThemeOut = () => {
+    clearThemeFade();
+    themeFadingRef.current = true;
+    const start = effectiveLevels(settingsStore.get()).music;
+    if (start <= 0) {
+      music.pause();
+      themeFadingRef.current = false;
+      return;
+    }
+    const began = performance.now();
+    const FADE_MS = 280;
+    themeFadeRef.current = window.setInterval(() => {
+      const t = Math.min(1, (performance.now() - began) / FADE_MS);
+      music.setVolume(start * (1 - t));
+      if (t >= 1) {
+        clearThemeFade();
+        music.pause();
+        music.setVolume(0);
+      }
+    }, 16);
+  };
+
+  /** Bring the theme back after the 8th Tail is unarmed. */
+  const fadeThemeIn = () => {
+    clearThemeFade();
+    if (!settingsRef.current.musicOn) return;
+    themeFadingRef.current = true;
+    music.setVolume(0);
+    music.resume();
+    const target = effectiveLevels(settingsStore.get()).music;
+    if (target <= 0) {
+      themeFadingRef.current = false;
+      return;
+    }
+    const began = performance.now();
+    const FADE_MS = 420;
+    themeFadeRef.current = window.setInterval(() => {
+      const t = Math.min(1, (performance.now() - began) / FADE_MS);
+      music.setVolume(target * t);
+      if (t >= 1) {
+        clearThemeFade();
+        music.setVolume(target);
+      }
+    }, 16);
+  };
+
+  const publishStealth = (next: StealthState) => {
+    const prev = stealthRef.current;
+    stealthRef.current = next;
+    if (
+      prev.engaged !== next.engaged ||
+      Math.floor(prev.gauge) !== Math.floor(next.gauge)
+    ) {
+      setStealth(next);
+    }
+  };
+
+  const currentTempo = () =>
+    resolveTempo(routeRef.current.scenes.get(placeRef.current)?.level.tempo);
+
+  /** The click track takes over on a downbeat. Arming only schedules that. */
+  const startTailMusic = () => {
+    if (tailMusicOnRef.current) return;
+    tailMusicOnRef.current = true;
+    tailMusicAtRef.current = null;
+    startStealthMetronome(currentTempo());
+    fadeThemeOut();
+  };
+  const startTailMusicRef = useRef(startTailMusic);
+  startTailMusicRef.current = startTailMusic;
+
+  const armTail = (tail: TailChoice) => {
+    setArmedTail(tail);
+    if (tail === "eighth") {
+      if (tailMusicOnRef.current || tailMusicAtRef.current !== null) return;
+      tailMusicAtRef.current = nextDownbeat(
+        worldClockRef.current,
+        currentTempo(),
+      );
+      return;
+    }
+    tailMusicAtRef.current = null;
+    if (!tailMusicOnRef.current) return;
+    tailMusicOnRef.current = false;
+    stopStealthMetronome();
+    fadeThemeIn();
+  };
+
+  const openTailRadial = () => {
+    if (tailRadialOpenRef.current) return;
+    if (screenPhaseRef.current !== "play") return;
+    if (menuOpenRef.current || cutsceneOpenRef.current) return;
+    if (phaseRef.current === "pulling") return;
+    tailRadialOpenRef.current = true;
+    setTailRadialOpen(true);
+    setClimb(null);
+    setAimTone(null);
+  };
+
+  const closeTailRadial = () => {
+    if (!tailRadialOpenRef.current) return;
+    tailRadialOpenRef.current = false;
+    setTailRadialOpen(false);
+  };
+
+  const engageTail = (tail: TailChoice) => {
+    stealthClockRef.current = 0;
+    resume();
+    if (tail === "none") {
+      if (stealthRef.current.engaged) publishStealth(disengageStealth(stealthRef.current));
+      return;
+    }
+    publishStealth(toggleStealth(stealthRef.current));
+  };
+
+  useEffect(() => () => clearThemeFade(), []);
+
+  const publishStealthRef = useRef(publishStealth);
+  publishStealthRef.current = publishStealth;
+
+  useEffect(() => () => stopStealthMetronome(), []);
+
   const openMenu = () => {
     // A pull in progress is not interrupted.
     if (
       menuOpenRef.current ||
       tailSpecOpenRef.current ||
+      tailRadialOpenRef.current ||
       levelCompleteRef.current ||
       phaseRef.current === "pulling"
     ) {
@@ -512,6 +709,7 @@ export function NoteheadApp() {
       // Esc belongs to a dialog that is already open (Leave game?).
       if (document.querySelector("[role='alertdialog']")) return;
       if (tailSpecOpenRef.current || levelCompleteRef.current) return;
+      if (intervalHoldRef.current) return;
       toggleMenuRef.current();
     };
     window.addEventListener("keydown", onKey);
@@ -554,6 +752,9 @@ export function NoteheadApp() {
     intervalMemRef.current = emptyIntervalHud();
     intervalViewRef.current = intervalHudView(intervalMemRef.current);
     setIntervalView(intervalViewRef.current);
+    setIntervalCue(false);
+    pendingNotePulseRef.current = null;
+    setNotePulse(null);
     tonationTeachShownRef.current = false;
     giReplayRef.current = new Map();
     setGiReplayVersion(0);
@@ -569,7 +770,7 @@ export function NoteheadApp() {
   };
 
   const rememberGi = (levelId: string, batch: readonly StoryInterruptData[]) => {
-    const tips = batch.filter((item) => item.kind === "gi");
+    const tips = batch.filter((item) => item.kind === "gi" && !item.hold);
     if (tips.length === 0) return;
     const prev = giReplayRef.current.get(levelId) ?? [];
     giReplayRef.current.set(levelId, [...prev, ...tips]);
@@ -639,11 +840,51 @@ export function NoteheadApp() {
     promoteInterrupt(tips, false);
   };
 
+  /** Show the zone's interval on the HUD so the gate can be tapped while the sim is paused. */
+  const revealIntervalHud = () => {
+    const scene = routeRef.current.scenes.get(placeRef.current);
+    const level = scene?.level;
+    const body = bodyRef.current;
+    const container = level ? zoneAt(level, body) : null;
+    let quest = container ? questDefsRef.current.get(container.id) : undefined;
+    if (!quest && level) {
+      const story = storyZoneAt(level, body);
+      const gem = story
+        ? level.borealis.find((entry) => storyZoneAt(level, entry)?.id === story.id)
+        : undefined;
+      const questId = gem
+        ? questByGemRef.current.get(gemKey(placeRef.current, gem.id))
+        : undefined;
+      quest = questId ? questDefsRef.current.get(questId) : undefined;
+    }
+    const pitches = quest ? intervalHudPitches(questChallenge(quest)) : null;
+    if (!pitches) return;
+    intervalMemRef.current = stepIntervalHud(
+      intervalMemRef.current,
+      pitches,
+      null,
+      0,
+    );
+    const view = intervalHudView(intervalMemRef.current);
+    intervalViewRef.current = view;
+    setIntervalView(view);
+    const hudId = quest?.id ?? null;
+    if (hudId && zoneHudRef.current.id !== hudId) {
+      zoneHudRef.current = { id: hudId, regen: null };
+      setZoneHud(zoneHudRef.current);
+    }
+  };
+
   const dismissInterrupt = () => {
+    // The stairs interval tip asks for a tap. Keep the ring on after the card closes.
+    if (activeInterrupt?.accent === "interval" && !activeInterrupt.hold) {
+      setIntervalCue(true);
+    }
     const next = interruptQueueRef.current[0];
     if (next) {
       interruptQueueRef.current = interruptQueueRef.current.slice(1);
       cutsceneOpenRef.current = true;
+      if (next.hold === "interval") revealIntervalHud();
       setActiveInterrupt(next);
       return;
     }
@@ -833,6 +1074,15 @@ export function NoteheadApp() {
       shotPowerRef.current = 0;
       tRef.current = 0;
       worldClockRef.current = 0;
+      watcherMotionRef.current = [];
+      watcherShotsRef.current = [];
+      watcherClockPrevRef.current = 0;
+      watcherTouchGraceRef.current = 0;
+      if (tailMusicOnRef.current) {
+        alignStealthMetronome(resolveTempo(scene?.level.tempo));
+      } else if (tailMusicAtRef.current !== null) {
+        tailMusicAtRef.current = 0;
+      }
       setPlaceId(id);
       setRepair(repair);
       setHint(hintForPlace(gameRoute.id, id, slingshotNow()));
@@ -942,7 +1192,8 @@ export function NoteheadApp() {
       const scene = gameRoute.scenes.get(placeRef.current);
       if (!scene) return false;
       const leaving = scene.level.exits[departure.exit];
-      const plan = exitLeaves(leaving, tutorialComplete());
+      const eighthGathered = repairRef.current.tails.includes("eighth");
+      const plan = exitLeaves(leaving, eighthGathered);
       if (plan.kind === "loop") {
         const arrival = loopBack(scene, plan.enter);
         if (arrival.kind !== "enter") {
@@ -1241,7 +1492,10 @@ export function NoteheadApp() {
           watcherLevel?.view ?? "portrait",
           worldClockRef.current,
           renderBody,
+          watcherMotionRef.current,
+          stealthRef.current.engaged,
         ),
+        shots: watcherShotsRef.current,
         bandBreak: bandBreakRef.current,
         guide: (() => {
           const lesson = slingshotNow();
@@ -1251,6 +1505,13 @@ export function NoteheadApp() {
         clearance: clearanceBelow(renderBody, live),
         sting: stingRef.current,
         celebrate: performance.now() < celebrateUntilRef.current,
+        stealth: stealthRef.current.engaged,
+        stealthAlpha: stealthRef.current.engaged
+          ? stealthOpacity(
+              stealthClockRef.current,
+              settingsRef.current.reduceMotion,
+            )
+          : 1,
       };
       view.frame(sample, regionById(regionId), gesture);
     };
@@ -1597,6 +1858,10 @@ export function NoteheadApp() {
       );
       questsRef.current = fed.quests;
       syncTonationHud();
+      if (fed.result === "progress" || fed.result === "success") {
+        const index = questStateOf(fed.quests, quest.id).attempt.collected.length - 1;
+        pendingNotePulseRef.current = { index, pitch: gem.pitch };
+      }
       if (fed.result === "fail") {
         visitRef.current.intervalFails += 1;
         setHint(
@@ -1682,6 +1947,19 @@ export function NoteheadApp() {
         intervalViewRef.current = nextView;
         setIntervalView(nextView);
       }
+      const pending = pendingNotePulseRef.current;
+      if (pending) {
+        pendingNotePulseRef.current = null;
+        if (nextView.visible && nextView.pitches[pending.index] === pending.pitch) {
+          notePulseSeqRef.current += 1;
+          setNotePulse({
+            id: notePulseSeqRef.current,
+            index: pending.index,
+            pitch: pending.pitch,
+            pitches: nextView.pitches,
+          });
+        }
+      }
     };
 
     /** Whether the entrance the ship arrived at must be caught with a warp. */
@@ -1728,6 +2006,12 @@ export function NoteheadApp() {
         const result = applyCollect(challenge, attemptRef.current, gem.pitch);
         attemptRef.current = result.attempt;
         syncTonationHud();
+        if (result.kind === "progress" || result.kind === "success") {
+          pendingNotePulseRef.current = {
+            index: result.attempt.collected.length - 1,
+            pitch: gem.pitch,
+          };
+        }
         if (result.kind === "fail") {
           visitRef.current.intervalFails += 1;
           setHint(
@@ -1818,7 +2102,11 @@ export function NoteheadApp() {
       if (!last) last = ts;
       const dt = Math.min(0.05, (ts - last) / 1000);
       last = ts;
-      if (cutsceneOpenRef.current || menuOpenRef.current) {
+      if (
+        cutsceneOpenRef.current ||
+        menuOpenRef.current ||
+        tailRadialOpenRef.current
+      ) {
         paint();
         raf = window.requestAnimationFrame(loop);
         return;
@@ -1840,6 +2128,10 @@ export function NoteheadApp() {
         paint();
         raf = window.requestAnimationFrame(loop);
         return;
+      }
+      if (stealthRef.current.engaged || stealthRef.current.gauge < STEALTH_CAP) {
+        if (stealthRef.current.engaged) stealthClockRef.current += dt;
+        publishStealthRef.current(stepStealth(stealthRef.current, dt));
       }
       // Enter stories wait for the arrival to finish: the ship has seated.
       // A `mustCatch` Enter point never seats by itself, so its story opens in flight.
@@ -1895,8 +2187,8 @@ export function NoteheadApp() {
         stopAnachWarp();
         voidRescueRef.current = false;
       }
-      // The first time the ship draws near the white void, the captain names it.
-      // The matching GI is kept for this level's info replay, not played here.
+      // The first void warning opens four drawn hulls before the rescue warp,
+      // so there is time to turn. The matching GI is kept for info replay.
       if (
         placeRef.current === "stairs-zig" &&
         !memoryRef.current.storySeen.includes(STAIRS_VOID_STORY)
@@ -1905,7 +2197,7 @@ export function NoteheadApp() {
           bodyRef.current,
           gameRoute.scenes.get(placeRef.current)?.ledges ?? [],
         );
-        if (gap !== null && gap <= VOID_RESCUE_RANGE) {
+        if (gap !== null && gap <= voidWarnRange()) {
           memoryRef.current = markStorySeen(memoryRef.current, STAIRS_VOID_STORY);
           openInterruptRef.current("stairs-void-enter");
           rememberGi(placeRef.current, interruptsForEvent("stairs-void-tip"));
@@ -2014,7 +2306,71 @@ export function NoteheadApp() {
       } else {
         accRef.current = 0;
       }
-      worldClockRef.current += anachronDt(dt, timeScaleRef.current, watcherAvatar);
+      const watcherDt = anachronDt(dt, timeScaleRef.current, watcherAvatar);
+      worldClockRef.current += watcherDt;
+      const watcherLevelNow = routeRef.current.scenes.get(placeRef.current)?.level;
+      const watcherSpots = watcherLevelNow?.watchers ?? [];
+      const watcherView = watcherLevelNow?.view ?? "portrait";
+      watcherMotionRef.current = stepWatchers(
+        watcherSpots,
+        watcherMotionRef.current,
+        watcherDt,
+        watcherLevelNow?.tempo,
+        watcherView,
+        worldClockRef.current,
+        bodyRef.current,
+        stealthRef.current.engaged,
+      );
+      const hull = hullRadii(placeRef.current);
+      const hullRadius = Math.max(hull.rx, hull.ry);
+      const shotStep = stepWatcherShots(
+        watcherSpots,
+        watcherMotionRef.current,
+        watcherShotsRef.current,
+        watcherDt,
+        watcherLevelNow?.tempo,
+        watcherView,
+        worldClockRef.current,
+        watcherClockPrevRef.current,
+        bodyRef.current,
+        hullRadius,
+      );
+      watcherShotsRef.current = shotStep.shots;
+      watcherClockPrevRef.current = worldClockRef.current;
+      let watcherHits = shotStep.hits;
+      const touching =
+        phaseRef.current !== "breach" &&
+        phaseRef.current !== "dissolve" &&
+        watcherMotionRef.current.some((motion) =>
+          watcherTouchesShip(motion, bodyRef.current, watcherView, hullRadius),
+        );
+      if (touching && worldClockRef.current >= watcherTouchGraceRef.current) {
+        watcherHits += 1;
+        watcherTouchGraceRef.current = worldClockRef.current + WATCHER_TOUCH_GRACE;
+      }
+      if (
+        watcherHits > 0 &&
+        phaseRef.current !== "breach" &&
+        phaseRef.current !== "dissolve" &&
+        hullEnabled(difficultyRef.current)
+      ) {
+        const prevHp = hpRef.current;
+        let nextHp = prevHp;
+        for (let i = 0; i < watcherHits; i++) {
+          nextHp = applyLandingHit(nextHp, difficultyRef.current);
+        }
+        if (nextHp !== prevHp) {
+          stingRef.current = 1;
+          playHullHit();
+          setHull(nextHp);
+          if (nextHp <= 0) handleHullBreach(prevHp, nextHp);
+          else teachHullDamage(prevHp, nextHp);
+        }
+      }
+      const tailMusicAt = tailMusicAtRef.current;
+      if (tailMusicAt !== null && worldClockRef.current >= tailMusicAt) {
+        startTailMusicRef.current();
+      }
       paint();
       raf = window.requestAnimationFrame(loop);
     };
@@ -2057,7 +2413,13 @@ export function NoteheadApp() {
     }
     if (screenPhaseRef.current !== "play") return;
     if (regionFadeRef.current.holding()) return;
-    if (cutsceneOpenRef.current || menuOpenRef.current) return;
+    if (
+      cutsceneOpenRef.current ||
+      menuOpenRef.current ||
+      tailRadialOpenRef.current
+    ) {
+      return;
+    }
     if (phaseRef.current === "sparkle" || phaseRef.current === "breach" || phaseRef.current === "dissolve") return;
     // The overview is open. This tap only brings the camera back to the ship.
     if (viewRef.current?.zoomedOut()) {
@@ -2274,6 +2636,8 @@ export function NoteheadApp() {
     return () => window.removeEventListener("pointerdown", onWindowDown);
   }, []);
 
+  const stealthMeter = stealthHud(armedTail, stealth);
+
   return (
     <div
       ref={pageRef}
@@ -2341,6 +2705,27 @@ export function NoteheadApp() {
               />
             </div>
           </div>
+          {stealthMeter !== null && (
+            <div
+              className="notehead-stealth"
+              role="meter"
+              aria-label="Stealth"
+              aria-valuemin={0}
+              aria-valuemax={STEALTH_CAP}
+              aria-valuenow={Math.round(stealthMeter)}
+              data-testid="stealth-bar"
+            >
+              <span>stealth</span>
+              <div className="notehead-stealth-track">
+                <div
+                  className="notehead-stealth-fill"
+                  style={{
+                    width: `${(stealthMeter / STEALTH_CAP) * 100}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
           {hullEnabled(difficulty) && (
             <div
               className={`notehead-hull${activeInterrupt?.accent === "hull" ? " is-gi-pulse" : ""}`}
@@ -2372,13 +2757,21 @@ export function NoteheadApp() {
             <IntervalHud
               pitches={intervalView.pitches}
               regen={zoneQuest ? zoneHud.regen : null}
-              accent={activeInterrupt?.accent === "interval"}
+              pulse={notePulse}
+              accent={
+                activeInterrupt?.accent === "interval" ||
+                activeInterrupt?.hold === "interval" ||
+                intervalCue
+              }
               onPlay={(pitches) => {
+                const gating = activeInterrupt?.hold === "interval";
+                setIntervalCue(false);
                 resume();
                 startMusic();
                 pitches.forEach((pitch, index) => {
                   window.setTimeout(() => playPitch(pitch), index * 280);
                 });
+                if (gating) dismissInterrupt();
               }}
             />
           ) : null}
@@ -2388,9 +2781,22 @@ export function NoteheadApp() {
             className="notehead-scene"
             ref={hostRef}
           />
+          {screenPhase !== "start" && repair.tails.includes("eighth") ? (
+            <TailStick
+              variant="gutter"
+              open={tailRadialOpen}
+              engaged={stealth.engaged}
+              onLockOpen={openTailRadial}
+              onClose={closeTailRadial}
+              onArm={armTail}
+              onEngage={engageTail}
+            />
+          ) : null}
           {screenPhase !== "start" && settings.pullHints ? (
             <>
-              <PullHint side="left" variant="gutter" />
+              {repair.tails.includes("eighth") ? null : (
+                <PullHint side="left" variant="gutter" />
+              )}
               <PullHint side="right" variant="gutter" />
               <PullHint variant="center" />
             </>

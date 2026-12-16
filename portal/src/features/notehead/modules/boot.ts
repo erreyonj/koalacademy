@@ -1,48 +1,26 @@
 /**
- * What Notehead needs on disk before the first frame: the sky video for the
- * route's levels (in this device's orientation), the theme, the space
- * atmosphere and every sound effect. The boot screen downloads these so the
- * run starts with video and audio already playing.
+ * What Notehead needs on disk before the first frame: the theme, the space
+ * atmosphere and every sound effect. The sky is drawn, so nothing is downloaded
+ * for it. The boot screen fetches these so the run starts with audio already
+ * playing.
  */
 import {
   preloadAssets,
   type PreloadItem,
   type PreloadSnapshot,
 } from "../../games/asset-preload";
-import { getRoute } from "../routes/registry";
 import { AUDIO_PRELOAD, THEME_SRC } from "./audio";
-import { resolveSkyId, SKY_BGS } from "./sky-bgs";
-import { skySource } from "./sky-clips";
-
-/** The route the game plays. */
-export const BOOT_ROUTE_ID = "keno-tutorial";
 
 export const BOOT_GROUPS = [
-  "Sky video",
   "Music",
   "Atmosphere",
   "Sound effects",
 ] as const;
 
-function isPortrait(): boolean {
-  return typeof window !== "undefined" && window.innerHeight > window.innerWidth;
-}
-
-/** Big files first (video, music, atmosphere), small effects after. */
-export function noteheadBootItems(portrait = isPortrait()): PreloadItem[] {
-  const skyIds = [
-    ...new Set(getRoute(BOOT_ROUTE_ID).levels.map((level) => resolveSkyId(level.sky))),
-  ];
-  const sky = skyIds.map<PreloadItem>((id) => ({
-    id: `sky-${id}`,
-    label: SKY_BGS.find((bg) => bg.id === id)?.label ?? id,
-    group: "Sky video",
-    src: skySource(id, portrait).src,
-    kind: "video",
-  }));
+/** Music and atmosphere first, small effects after. A file is listed once. */
+export function noteheadBootItems(): PreloadItem[] {
   const [ambience, ...effects] = AUDIO_PRELOAD;
-  return [
-    ...sky,
+  const items: PreloadItem[] = [
     {
       id: "theme",
       label: "Theme music",
@@ -53,6 +31,12 @@ export function noteheadBootItems(portrait = isPortrait()): PreloadItem[] {
     { ...ambience!, kind: "audio" },
     ...effects.map<PreloadItem>((item) => ({ ...item, kind: "audio" })),
   ];
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (seen.has(item.src)) return false;
+    seen.add(item.src);
+    return true;
+  });
 }
 
 export function preloadNotehead(

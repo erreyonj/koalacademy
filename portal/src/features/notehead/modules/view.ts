@@ -1,7 +1,7 @@
 import type { Borealis } from "./borealis";
 import type { NoteTail } from "./note-tail";
 import type { Ledge, Region, ShotSample } from "./sim";
-import type { LiveWatcher } from "./watchers";
+import type { LiveWatcher, WatcherShot } from "./watchers";
 
 export type GesturePhase =
   | "idle"
@@ -31,8 +31,10 @@ export interface FrameGesture {
   borealis: readonly Borealis[];
   /** Floating Note-Tail pickup, when this level has one. */
   noteTail: NoteTail | null;
-  /** Watchers this frame: facing from the level clock, cone lit while the ship is inside. */
+  /** Watchers this frame: scan facing, or the eye toward the ship while chasing. */
   watchers: readonly LiveWatcher[];
+  /** Rectangles in flight, miss stipple, and hull absorptions. */
+  shots: readonly WatcherShot[];
   /** Logical height of the slingshot guide line, while that lesson is live. */
   guide: number | null;
   /**
@@ -49,6 +51,13 @@ export interface FrameGesture {
    * pickup can celebrate while flight keeps integrating.
    */
   celebrate: boolean;
+  /** 8th Tail cloak is up. */
+  stealth: boolean;
+  /**
+   * Opacity for the ship group while cloaked. The host advances the pulse
+   * clock only while play is running, so a pause freezes the pose.
+   */
+  stealthAlpha: number;
 }
 
 /** SVG offset for the band and ship while the player is dragging. */

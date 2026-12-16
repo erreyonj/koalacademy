@@ -11,7 +11,8 @@ import { clsx } from "clsx";
 import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
-import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
+import { LevelSky } from "../../notehead/components/Sky";
+import { skyTheme } from "../../notehead/modules/sky-bgs";
 import { HULL_VIEW_R } from "../../notehead/modules/sim";
 import { VoidRibbon } from "../../notehead/components/VoidRibbon";
 import { BorealisMark } from "../../notehead/components/Borealis";
@@ -76,6 +77,8 @@ const HINTS: Record<string, string> = {
   band: "Drag to draw a ledge. Drag a void up or down to stand it along an edge. A void's grain follows the stroke: right points down, left points up, up points right, down points left. Drag an end to resize (Shift tilts a horizontal band). Drag the body to move it. Kind 'void' is a boundary: touching it destroys the ship and retries the level.",
   "borealis-place":
     "Click to place the next gem. Drag to move. Shift-drag onto another gem to reorder. Press R to draw containers.",
+  "borealis-sequence":
+    "Click to place the next orb: C, then E, then G. Three is the set. Drag to move one.",
   "borealis-draw":
     "Click to add corners of a container. Click the first corner or press Enter to close it. Drag a corner to move it, click an edge to add one, drag inside to move the zone. Containers must not overlap. Press R to place gems.",
   zones:
@@ -83,6 +86,9 @@ const HINTS: Record<string, string> = {
   "enter-exit-enter":
     "Click empty space to add an entrance, drag out to aim its launch velocity. Drag an entrance to move it. The origin is where Play starts; an exit can arrive at any of them. Press E for exits.",
   "enter-exit-exit": "Click near the top, right, or bottom edge, drag along it to set the span. Press E for enter.",
+  "enter-exit-simple-enter": "Click to place the entrance. Drag it to move it. Press E for the exit.",
+  "enter-exit-simple-exit":
+    "Click near the top, right, or bottom edge and drag along it to set the exit. One exit. Press E for the entrance.",
   watcher:
     "Click to place a Watcher facing up. Drag to move. Set facing in the inspector. The cone shows coverage only — no detection yet.",
 };
@@ -128,61 +134,7 @@ export function EditorCanvas({
   }, [level.view, zoomKey]);
 
   const size = viewSizeOf(level.view);
-  const [htmlSky, setHtmlSky] = useState(false);
-  useEffect(() => setHtmlSky(needsHtmlSky()), []);
-  // HTML sky under the SVG on WebKit only. Synced to the playable frame so it
-  // pans and zooms with the viewBox. Chromium keeps foreignObject (no resize flicker).
-  const [skyFrame, setSkyFrame] = useState({ left: 0, top: 0, w: 0, h: 0 });
-  const skyFrameRef = useRef(skyFrame);
-  skyFrameRef.current = skyFrame;
-  const skyHostRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!htmlSky) return;
-    const svg = svgRef.current;
-    const host = skyHostRef.current;
-    if (!svg || !host) return;
-    const apply = (next: { left: number; top: number; w: number; h: number }) => {
-      // Transform-only updates avoid layout feedback with the SVG.
-      host.style.transform = `translate(${next.left}px, ${next.top}px)`;
-      host.style.width = `${next.w}px`;
-      host.style.height = `${next.h}px`;
-      skyFrameRef.current = next;
-    };
-    const sync = () => {
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return;
-      const origin = svg.getBoundingClientRect();
-      const map = (x: number, y: number) => {
-        const p = svg.createSVGPoint();
-        p.x = x;
-        p.y = y;
-        return p.matrixTransform(ctm);
-      };
-      const a = map(0, 0);
-      const b = map(size.w, size.h);
-      const next = {
-        left: a.x - origin.left,
-        top: a.y - origin.top,
-        w: Math.max(0, b.x - a.x),
-        h: Math.max(0, b.y - a.y),
-      };
-      const prev = skyFrameRef.current;
-      if (
-        Math.abs(prev.left - next.left) <= 0.05 &&
-        Math.abs(prev.top - next.top) <= 0.05 &&
-        Math.abs(prev.w - next.w) <= 0.05 &&
-        Math.abs(prev.h - next.h) <= 0.05
-      ) {
-        return;
-      }
-      apply(next);
-      setSkyFrame(next);
-    };
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(svg);
-    return () => ro.disconnect();
-  }, [htmlSky, box.x, box.y, box.w, box.h, size.w, size.h]);
+  const sky = skyTheme(level.sky);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -421,9 +373,11 @@ export function EditorCanvas({
   const { layers, selection } = state;
   const hintKey =
     state.tool === "enter-exit"
-      ? `enter-exit-${state.options.enterExit.mode}`
+      ? `enter-exit-${state.options.enterExit.simple ? "simple-" : ""}${state.options.enterExit.mode}`
       : state.tool === "borealis"
-        ? `borealis-${state.options.borealis.mode === "draw" ? "draw" : "place"}`
+        ? state.options.borealis.sequence?.length
+          ? "borealis-sequence"
+          : `borealis-${state.options.borealis.mode === "draw" ? "draw" : "place"}`
         : state.tool === "terrain"
           ? `terrain-${state.options.terrain?.mode ?? "points"}`
           : state.tool;
@@ -469,31 +423,6 @@ export function EditorCanvas({
         overflow: "hidden",
       }}
     >
-      {/* WebKit only: under-SVG HTML sky. Chromium uses foreignObject inside the SVG. */}
-      {htmlSky && (
-        <div
-          ref={skyHostRef}
-          className="editor-sky-host pointer-events-none absolute overflow-hidden"
-          aria-hidden="true"
-          style={{
-            left: 0,
-            top: 0,
-            width: skyFrame.w,
-            height: skyFrame.h,
-            transform: `translate(${skyFrame.left}px, ${skyFrame.top}px)`,
-            willChange: "transform",
-          }}
-        >
-          <VideoSky
-            layer
-            crossfade={false}
-            skyId={level.sky}
-            portrait={level.view === "portrait"}
-            width={size.w}
-            height={size.h}
-          />
-        </div>
-      )}
       <svg
         ref={svgRef}
         data-testid="level-canvas"
@@ -507,11 +436,10 @@ export function EditorCanvas({
         onPointerCancel={onPointerUp}
         onContextMenu={(e) => e.preventDefault()}
       >
-        {/* Bleed outside the frame. Frame fill is clear when the HTML sky sits under the SVG. */}
-        <rect x={outer.x0} y={outer.y0} width={outer.x1 - outer.x0} height={-outer.y0} fill="#05080f" />
-        <rect x={outer.x0} y={size.h} width={outer.x1 - outer.x0} height={outer.y1 - size.h} fill="#05080f" />
-        <rect x={outer.x0} y={0} width={-outer.x0} height={size.h} fill="#05080f" />
-        <rect x={size.w} y={0} width={outer.x1 - size.w} height={size.h} fill="#05080f" />
+        <rect x={outer.x0} y={outer.y0} width={outer.x1 - outer.x0} height={-outer.y0} fill={sky.top} />
+        <rect x={outer.x0} y={size.h} width={outer.x1 - outer.x0} height={outer.y1 - size.h} fill={sky.top} />
+        <rect x={outer.x0} y={0} width={-outer.x0} height={size.h} fill={sky.top} />
+        <rect x={size.w} y={0} width={outer.x1 - size.w} height={size.h} fill={sky.top} />
         <rect
           x={outer.x0}
           y={outer.y0}
@@ -522,22 +450,7 @@ export function EditorCanvas({
           strokeWidth={0.6}
           strokeDasharray="2 2"
         />
-        <rect
-          x={0}
-          y={0}
-          width={size.w}
-          height={size.h}
-          fill={htmlSky ? "none" : "#0b111d"}
-        />
-        {!htmlSky && (
-          <VideoSky
-            crossfade={false}
-            skyId={level.sky}
-            portrait={level.view === "portrait"}
-            width={size.w}
-            height={size.h}
-          />
-        )}
+        <LevelSky width={size.w} height={size.h} seedKey={level.id} skyId={level.sky} />
         {gridPath && <path d={gridPath} stroke="#7f93ad" strokeWidth={0.12} opacity={0.35} fill="none" />}
 
         {/* Voids paint under the rock. Handles and labels stay with the other bands. */}

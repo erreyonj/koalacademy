@@ -4,6 +4,7 @@ import { TONATION_CAP, HULL_MAX, type PlaySession } from "../store";
 import type { PitchName } from "../types";
 import {
   STEALTH_CAP,
+  stealthHud,
   type StealthState,
 } from "../../notehead/modules/stealth";
 import type { PlaytestState } from "./runtime";
@@ -52,6 +53,7 @@ export function PlayHud({
   bankNote = null,
   regenSeconds = null,
   stealth = null,
+  armedTail = null,
 }: {
   state: PlaytestState;
   session: PlaySession;
@@ -65,8 +67,11 @@ export function PlayHud({
   inRoute?: boolean;
   /** 8th Tail cloak gauge, when the stick has engaged it. */
   stealth?: StealthState | null;
+  /** Tail marked on the stick. A metered tail shows its meter before engage. */
+  armedTail?: string | null;
 }) {
   const badge = warpBadge(state, session);
+  const stealthMeter = stealth ? stealthHud(armedTail, stealth) : null;
   return (
     <div
       className="pointer-events-none absolute left-3 top-3 z-[2] max-w-[calc(100%-1.5rem)] rounded bg-zinc-950/80 px-3 py-2"
@@ -93,21 +98,21 @@ export function PlayHud({
             />
           </div>
         </div>
-        {stealth && (stealth.engaged || stealth.gauge > 0) ? (
+        {stealthMeter !== null ? (
           <div
             className="notehead-stealth"
             role="meter"
             aria-label="Stealth"
             aria-valuemin={0}
             aria-valuemax={STEALTH_CAP}
-            aria-valuenow={Math.round(stealth.gauge)}
+            aria-valuenow={Math.round(stealthMeter)}
             data-testid="play-hud-stealth"
           >
             <span>stealth</span>
             <div className="notehead-stealth-track">
               <div
                 className="notehead-stealth-fill"
-                style={{ width: `${(stealth.gauge / STEALTH_CAP) * 100}%` }}
+                style={{ width: `${(stealthMeter / STEALTH_CAP) * 100}%` }}
               />
             </div>
           </div>

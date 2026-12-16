@@ -20,6 +20,7 @@ import { anachronDt, shipAvatar, watcherAvatar } from "../../notehead/modules/av
 import {
   DEFAULT_TEMPO,
   liveWatchers,
+  nextDownbeat,
   stepWatchers,
   type WatcherMotion,
 } from "../../notehead/modules/watchers";
@@ -36,7 +37,7 @@ import {
   wholePulseAmount,
 } from "../../notehead/modules/anachrometer";
 import {
-  setStealthMetronomeTempo,
+  alignStealthMetronome,
   startStealthMetronome,
   stopStealthMetronome,
 } from "../../notehead/modules/audio";
@@ -320,6 +321,7 @@ export function PlaytestView({
   const [tailRadialOpen, setTailRadialOpen] = useState(false);
   const tailRadialOpenRef = useRef(false);
   const [stealth, setStealth] = useState<StealthState>(idleStealth);
+  const [armedTail, setArmedTail] = useState<TailChoice | null>(null);
   const stealthRef = useRef<StealthState>(idleStealth());
   const stealthClockRef = useRef(0);
   const chartCacheRef = useRef<{
@@ -401,6 +403,7 @@ export function PlaytestView({
     accRef.current = 0;
     worldClockRef.current = 0;
     watcherMotionRef.current = [];
+    syncTailMusicClock();
     // Arriving in a level whose Enter point must be caught: make the warp available.
     if (originOf(level)?.mustCatch && !sessionRef.current.anachrometer) {
       dispatch({ type: "session", patch: { anachrometer: true } });
@@ -432,8 +435,10 @@ export function PlaytestView({
         pendingRef.current = { id: next.id };
         indexRef.current = target;
         setIndex(target);
-        if (stealthRef.current.engaged) {
-          setStealthMetronomeTempo(levelTempo(next.tempo));
+        if (tailMusicOnRef.current) {
+          alignStealthMetronome(levelTempo(next.tempo));
+        } else if (tailMusicAtRef.current !== null) {
+          tailMusicAtRef.current = 0;
         }
       }
       let nextState = make(changed ? scene : (sceneRef.current ?? scene));
@@ -465,11 +470,42 @@ export function PlaytestView({
     ) {
       setStealth(next);
     }
-    if (next.engaged) {
-      startStealthMetronome(levelTempo(levels[indexRef.current]?.tempo));
-    } else {
-      stopStealthMetronome();
+  };
+
+  const tailMusicOnRef = useRef(false);
+  const tailMusicAtRef = useRef<number | null>(null);
+
+  const syncTailMusicClock = () => {
+    if (tailMusicOnRef.current) {
+      alignStealthMetronome(levelTempo(levels[indexRef.current]?.tempo));
+    } else if (tailMusicAtRef.current !== null) {
+      tailMusicAtRef.current = 0;
     }
+  };
+
+  const startTailMusic = () => {
+    if (tailMusicOnRef.current) return;
+    tailMusicOnRef.current = true;
+    tailMusicAtRef.current = null;
+    startStealthMetronome(levelTempo(levels[indexRef.current]?.tempo));
+  };
+  const startTailMusicRef = useRef(startTailMusic);
+  startTailMusicRef.current = startTailMusic;
+
+  const armTail = (tail: TailChoice) => {
+    setArmedTail(tail);
+    if (tail === "eighth") {
+      if (tailMusicOnRef.current || tailMusicAtRef.current !== null) return;
+      tailMusicAtRef.current = nextDownbeat(
+        worldClockRef.current,
+        levelTempo(levels[indexRef.current]?.tempo),
+      );
+      return;
+    }
+    tailMusicAtRef.current = null;
+    if (!tailMusicOnRef.current) return;
+    tailMusicOnRef.current = false;
+    stopStealthMetronome();
   };
   const publishStealthRef = useRef(publishStealth);
   publishStealthRef.current = publishStealth;
@@ -579,6 +615,10 @@ export function PlaytestView({
         accRef.current += anachronDt(real, warpScale, shipAvatar);
         const watcherDt = anachronDt(real, warpScale, watcherAvatar);
         worldClockRef.current += watcherDt;
+        const tailMusicAt = tailMusicAtRef.current;
+        if (tailMusicAt !== null && worldClockRef.current >= tailMusicAt) {
+          startTailMusicRef.current();
+        }
         while (accRef.current >= FIXED_DT) {
           accRef.current -= FIXED_DT;
           const prevGems = current.borealis;
@@ -750,6 +790,7 @@ export function PlaytestView({
       accRef.current = 0;
       worldClockRef.current = 0;
       watcherMotionRef.current = [];
+      syncTailMusicClock();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -1159,6 +1200,7 @@ export function PlaytestView({
         engaged={stealth.engaged}
         onLockOpen={openTailRadial}
         onClose={closeTailRadial}
+        onArm={armTail}
         onEngage={engageTail}
       />
       <RegionFade phase={regionFade.phase} />
@@ -1172,6 +1214,7 @@ export function PlaytestView({
         bankNote={bankHud.note}
         regenSeconds={regenSeconds}
         stealth={stealth}
+        armedTail={armedTail}
       />
 
       {state.cleared && (
@@ -1195,6 +1238,7 @@ export function PlaytestView({
                     stateRef.current = createState(live);
                     worldClockRef.current = 0;
                     watcherMotionRef.current = [];
+                    syncTailMusicClock();
                   }
                 }}
               >

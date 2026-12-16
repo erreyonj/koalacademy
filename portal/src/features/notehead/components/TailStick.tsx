@@ -18,26 +18,43 @@ const PULL_MAX_PX = 96;
 const TAP_PX = 14;
 /** Icon distance from the fan hinge, in px. */
 const FAN_RADIUS = 86;
+/** Degrees between neighboring tails. The selected one sits at 0, level with the stick. */
+const SLOT_STEP_DEG = 36;
+/** Vertical travel that rotates the wheel one slot. */
+const SWIPE_PX = 28;
 
 /** Bare ship is the Anachrometer. Eighth is the collected 8th Tail. */
 export type TailChoice = "none" | "eighth";
 
-const TAILS: { id: TailChoice; label: string }[] = [
-  { id: "none", label: "Anachrometer" },
-  { id: "eighth", label: "8th Tail" },
+type TailSlotId = "none" | "quarter" | "eighth" | "sixteenth" | "half";
+
+/**
+ * Wheel order. Swipe up brings the next slot into the center.
+ * Only the bare ship and the gathered 8th Tail have art. The others show a build mark.
+ */
+const SLOTS: { id: TailSlotId; art: string | null; playable: TailChoice }[] = [
+  { id: "none", art: noneArt.src, playable: "none" },
+  { id: "quarter", art: null, playable: "none" },
+  { id: "eighth", art: ethArt.src, playable: "eighth" },
+  { id: "sixteenth", art: null, playable: "none" },
+  { id: "half", art: null, playable: "none" },
 ];
+
+const EIGHTH_SLOT = SLOTS.findIndex((slot) => slot.id === "eighth");
 
 /**
  * Left-side Note-Tail stick.
  * Pull down past the lock to open a gray overlay with a radial of tail icons
- * beside the stick. A click there only marks the current tail. After the
- * overlay closes, a tap on the stick engages that tail.
+ * beside the stick. The selected tail sits in the center, level with the
+ * stick. Swipe up or down to rotate the wheel. After the overlay closes, a
+ * tap on the stick engages that tail.
  */
 export function TailStick({
   open,
   engaged,
   onLockOpen,
   onClose,
+  onArm,
   onEngage,
   variant = "gutter",
 }: {
@@ -46,6 +63,8 @@ export function TailStick({
   /** Fired once the stick is pulled far enough to lock the overlay. */
   onLockOpen: () => void;
   onClose: () => void;
+  /** The tail marked current. A metered tail can show its meter before engage. */
+  onArm?: (tail: TailChoice) => void;
   /** Tap, after a tail has been chosen and the overlay is closed. */
   onEngage: (tail: TailChoice) => void;
   /** `gutter` sits beside the game frame; `overlay` sits on the playtest edge. */
@@ -56,6 +75,13 @@ export function TailStick({
   const startRef = useRef({ x: 0, y: 0 });
   const [pullY, setPullY] = useState(0);
   const [current, setCurrent] = useState<TailChoice | null>(null);
+  const [slot, setSlot] = useState(EIGHTH_SLOT);
+  const slotRef = useRef(slot);
+  slotRef.current = slot;
+  const onArmRef = useRef(onArm);
+  onArmRef.current = onArm;
+  const gestureRef = useRef<{ x: number; y: number } | null>(null);
+  const gestureMovedRef = useRef(false);
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
   const [spotlight, setSpotlight] = useState<{ x: number; y: number } | null>(
     null,
@@ -96,6 +122,20 @@ export function TailStick({
       window.clearInterval(id);
       window.removeEventListener("resize", sync);
     };
+  }, [open]);
+
+  const armSlot = (index: number) => {
+    const next = ((index % SLOTS.length) + SLOTS.length) % SLOTS.length;
+    const chosen = SLOTS[next];
+    if (!chosen) return;
+    setSlot(next);
+    setCurrent(chosen.playable);
+    onArmRef.current?.(chosen.playable);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    armSlot(slotRef.current);
   }, [open]);
 
   useEffect(() => {
@@ -219,51 +259,85 @@ export function TailStick({
               : undefined
           }
           onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            gestureMovedRef.current = false;
+            gestureRef.current = { x: event.clientX, y: event.clientY };
+            try {
+              event.currentTarget.setPointerCapture(event.pointerId);
+            } catch {
+              // Synthetic pointers have nothing to capture.
+            }
+          }}
+          onPointerMove={(event) => {
+            const start = gestureRef.current;
+            if (!start) return;
             if (
-              event.target instanceof Element &&
-              event.target.closest(".nh-tail-fan")
+              Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10
             ) {
+              gestureMovedRef.current = true;
+            }
+          }}
+          onPointerUp={(event) => {
+            const start = gestureRef.current;
+            gestureRef.current = null;
+            if (!start) return;
+            const dx = event.clientX - start.x;
+            const dy = event.clientY - start.y;
+            if (Math.abs(dy) >= SWIPE_PX && Math.abs(dy) > Math.abs(dx)) {
+              armSlot(slotRef.current + (dy < 0 ? 1 : -1));
               return;
             }
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
+            const onFan =
+              event.target instanceof Element &&
+              event.target.closest(".nh-tail-fan");
+            if (!gestureMovedRef.current && !onFan) onClose();
+          }}
+          onPointerCancel={() => {
+            gestureRef.current = null;
           }}
         >
           <div
             className="nh-tail-fan"
             data-testid="tail-fan"
+            data-slot={SLOTS[slot]?.id ?? ""}
             style={
               anchor
                 ? { left: anchor.x, top: anchor.y }
                 : { visibility: "hidden" }
             }
-            onPointerDown={(event) => event.stopPropagation()}
           >
             <div className="nh-tail-fan-disk" aria-hidden="true" />
-            {TAILS.map((tail, index) => (
-              <button
-                key={tail.id}
-                type="button"
-                className={[
-                  "nh-tail-icon",
-                  current === tail.id ? "is-current" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                style={iconPlace(index, TAILS.length)}
-                data-tail-icon={tail.id}
-                data-testid={`tail-icon-${tail.id}`}
-                aria-pressed={current === tail.id}
-                aria-label={tail.label}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setCurrent(tail.id);
-                }}
-              >
-                <TailArt id={tail.id} />
-              </button>
-            ))}
+            {SLOTS.map((tail, index) => {
+              const center = index === slot;
+              return (
+                <button
+                  key={tail.id}
+                  type="button"
+                  className={[
+                    "nh-tail-icon",
+                    center ? "is-current" : "",
+                    tail.art ? "" : "is-unknown",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  style={iconPlace(index, slot, SLOTS.length)}
+                  data-tail-icon={tail.id}
+                  data-testid={`tail-icon-${tail.id}`}
+                  data-center={center ? "1" : "0"}
+                  data-unknown={tail.art ? "0" : "1"}
+                  aria-pressed={center}
+                  aria-label={tail.art ? "Tail" : "Unknown tail"}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (gestureMovedRef.current) return;
+                    armSlot(index);
+                  }}
+                >
+                  {tail.art ? <TailArt src={tail.art} /> : <UnknownTail />}
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : null}
@@ -271,31 +345,57 @@ export function TailStick({
   );
 }
 
-function TailArt({ id }: { id: TailChoice }) {
-  const art = id === "eighth" ? ethArt : noneArt;
+/** Circle with a wrench, for a tail that has not been gathered. */
+function UnknownTail() {
+  return (
+    <svg
+      className="nh-tail-icon-unknown"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="8.7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <g
+        transform="rotate(-40 12 12)"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.15"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M9.2 7.2A3.2 3.2 0 1 0 14.8 7.2" />
+        <path d="M12 10.4v5.9" />
+      </g>
+    </svg>
+  );
+}
+
+function TailArt({ src }: { src: string }) {
   return (
     <span className="nh-tail-icon-art">
-      <img
-        className="nh-tail-icon-fit"
-        src={art.src}
-        alt=""
-        draggable={false}
-      />
+      <img className="nh-tail-icon-fit" src={src} alt="" draggable={false} />
     </span>
   );
 }
 
-/** Place an icon on the right-hand arc, hinged at the stick. */
-function iconPlace(index: number, count: number): CSSProperties {
-  const spread = count <= 1 ? 0 : 130;
-  const start = -spread / 2;
-  const step = count <= 1 ? 0 : spread / (count - 1);
-  const rad = ((start + step * index) * Math.PI) / 180;
-  const x = Math.cos(rad) * FAN_RADIUS;
-  const y = Math.sin(rad) * FAN_RADIUS;
+/**
+ * The selected slot sits at angle 0, to the right of the stick and level with it.
+ * The others step up and down the right-hand arc.
+ */
+function iconPlace(index: number, selected: number, count: number): CSSProperties {
+  let delta = index - selected;
+  if (delta > count / 2) delta -= count;
+  if (delta < -count / 2) delta += count;
+  const rad = (delta * SLOT_STEP_DEG * Math.PI) / 180;
   return {
-    left: x,
-    top: y,
+    left: Math.cos(rad) * FAN_RADIUS,
+    top: Math.sin(rad) * FAN_RADIUS,
   };
 }
 

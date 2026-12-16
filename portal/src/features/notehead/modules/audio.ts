@@ -180,6 +180,22 @@ export function setStealthMetronomeTempo(tempo: number): void {
   }
 }
 
+/**
+ * Put the click loop back on its first beat and match the level tempo.
+ * Call when the world clock restarts at 0, so the track and the level share a downbeat.
+ */
+export function alignStealthMetronome(tempo: number): void {
+  stealthMetronomeTempo = tempo > 0 ? tempo : 74;
+  if (!stealthMetronome) return;
+  stealthMetronome.playbackRate = stealthMetronomeTempo / STEALTH_METRONOME_BPM;
+  try {
+    stealthMetronome.currentTime = 0;
+  } catch {
+    // Ignore seek errors before the buffer is ready.
+  }
+  if (stealthMetronomeWanted) syncStealthMetronome();
+}
+
 export function stopStealthMetronome(): void {
   stealthMetronomeWanted = false;
   stealthMetronome?.pause();

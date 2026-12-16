@@ -35,7 +35,7 @@ import {
   setAimTone,
   setClimb,
   THEME_SRC,
-  setStealthMetronomeTempo,
+  alignStealthMetronome,
   startAmbience,
   startAnachWarp,
   startStealthMetronome,
@@ -62,6 +62,7 @@ import { anachronDt, shipAvatar, watcherAvatar } from "../modules/avatar";
 import {
   disengageStealth,
   idleStealth,
+  stealthHud,
   stealthOpacity,
   stepStealth,
   toggleStealth,
@@ -71,6 +72,7 @@ import {
 import {
   DEFAULT_TEMPO,
   liveWatchers,
+  nextDownbeat,
   stepWatchers,
   type WatcherMotion,
 } from "../modules/watchers";
@@ -401,6 +403,8 @@ export function NoteheadApp() {
   const [tailRadialOpen, setTailRadialOpen] = useState(false);
   const tailRadialOpenRef = useRef(false);
   const [stealth, setStealth] = useState<StealthState>(idleStealth);
+  /** Tail marked on the stick. A metered tail shows its meter before engage. */
+  const [armedTail, setArmedTail] = useState<TailChoice | null>(null);
   const stealthRef = useRef<StealthState>(idleStealth());
   /** Played-time clock for the cloak pulse; freezes while the sim is held. */
   const stealthClockRef = useRef(0);
@@ -434,10 +438,15 @@ export function NoteheadApp() {
     };
   }, [track]);
 
+  /** 8th Tail click track is the bed. The theme stays paused until that tail is unarmed. */
+  const tailMusicOnRef = useRef(false);
+  /** World-clock time to start the click track. Null while it is not waiting. */
+  const tailMusicAtRef = useRef<number | null>(null);
+
   // The mix is the source of truth for loudness (mute included), except while
-  // a stealth theme fade is driving the volume itself.
+  // a theme fade or the 8th Tail track is driving the bed.
   useEffect(() => {
-    if (themeFadingRef.current || stealthRef.current.engaged) return;
+    if (themeFadingRef.current || tailMusicOnRef.current) return;
     music.setVolume(levels.music);
   }, [levels.music, music.setVolume]);
 
@@ -447,7 +456,9 @@ export function NoteheadApp() {
     if (musicOnSeenRef.current === settings.musicOn) return;
     musicOnSeenRef.current = settings.musicOn;
     if (!settings.musicOn) music.pause();
-    else if (screenPhaseRef.current === "play") music.resume();
+    else if (screenPhaseRef.current === "play" && !tailMusicOnRef.current) {
+      music.resume();
+    }
   }, [settings.musicOn, music.pause, music.resume]);
 
   // A new track starts as soon as it is loaded, if a run is under way.
@@ -455,7 +466,11 @@ export function NoteheadApp() {
   useEffect(() => {
     if (trackSrcSeenRef.current === track?.src) return;
     trackSrcSeenRef.current = track?.src;
-    if (settingsRef.current.musicOn && screenPhaseRef.current === "play") {
+    if (
+      settingsRef.current.musicOn &&
+      screenPhaseRef.current === "play" &&
+      !tailMusicOnRef.current
+    ) {
       music.resume();
     }
   }, [track?.src, music.resume]);
@@ -473,7 +488,7 @@ export function NoteheadApp() {
     themeFadingRef.current = false;
   };
 
-  /** Drop the theme quickly when the 8th Tail cloak engages. */
+  /** Drop the theme quickly when the 8th Tail track takes the bed. */
   const fadeThemeOut = () => {
     clearThemeFade();
     themeFadingRef.current = true;
@@ -496,7 +511,7 @@ export function NoteheadApp() {
     }, 16);
   };
 
-  /** Bring the theme back after the cloak ends. */
+  /** Bring the theme back after the 8th Tail is unarmed. */
   const fadeThemeIn = () => {
     clearThemeFade();
     if (!settingsRef.current.musicOn) return;
@@ -529,16 +544,37 @@ export function NoteheadApp() {
     ) {
       setStealth(next);
     }
-    if (next.engaged) {
-      const tempo = levelTempo(
-        routeRef.current.scenes.get(placeRef.current)?.level.tempo,
+  };
+
+  const currentTempo = () =>
+    levelTempo(routeRef.current.scenes.get(placeRef.current)?.level.tempo);
+
+  /** The click track takes over on a downbeat. Arming only schedules that. */
+  const startTailMusic = () => {
+    if (tailMusicOnRef.current) return;
+    tailMusicOnRef.current = true;
+    tailMusicAtRef.current = null;
+    startStealthMetronome(currentTempo());
+    fadeThemeOut();
+  };
+  const startTailMusicRef = useRef(startTailMusic);
+  startTailMusicRef.current = startTailMusic;
+
+  const armTail = (tail: TailChoice) => {
+    setArmedTail(tail);
+    if (tail === "eighth") {
+      if (tailMusicOnRef.current || tailMusicAtRef.current !== null) return;
+      tailMusicAtRef.current = nextDownbeat(
+        worldClockRef.current,
+        currentTempo(),
       );
-      startStealthMetronome(tempo);
-      if (!prev.engaged) fadeThemeOut();
-    } else {
-      stopStealthMetronome();
-      if (prev.engaged) fadeThemeIn();
+      return;
     }
+    tailMusicAtRef.current = null;
+    if (!tailMusicOnRef.current) return;
+    tailMusicOnRef.current = false;
+    stopStealthMetronome();
+    fadeThemeIn();
   };
 
   const openTailRadial = () => {
@@ -978,9 +1014,6 @@ export function NoteheadApp() {
       }
       placeRef.current = id;
       enterIdRef.current = opts?.enterId ?? null;
-      if (stealthRef.current.engaged) {
-        setStealthMetronomeTempo(levelTempo(scene?.level.tempo));
-      }
       repairRef.current = repair;
       visitRef.current = emptyVisit(id);
       goalsShownRef.current = new Set();
@@ -1029,6 +1062,11 @@ export function NoteheadApp() {
       tRef.current = 0;
       worldClockRef.current = 0;
       watcherMotionRef.current = [];
+      if (tailMusicOnRef.current) {
+        alignStealthMetronome(levelTempo(scene?.level.tempo));
+      } else if (tailMusicAtRef.current !== null) {
+        tailMusicAtRef.current = 0;
+      }
       setPlaceId(id);
       setRepair(repair);
       setHint(hintForPlace(gameRoute.id, id, slingshotNow()));
@@ -2240,6 +2278,10 @@ export function NoteheadApp() {
         bodyRef.current,
         stealthRef.current.engaged,
       );
+      const tailMusicAt = tailMusicAtRef.current;
+      if (tailMusicAt !== null && worldClockRef.current >= tailMusicAt) {
+        startTailMusicRef.current();
+      }
       paint();
       raf = window.requestAnimationFrame(loop);
     };
@@ -2505,6 +2547,8 @@ export function NoteheadApp() {
     return () => window.removeEventListener("pointerdown", onWindowDown);
   }, []);
 
+  const stealthMeter = stealthHud(armedTail, stealth);
+
   return (
     <div
       ref={pageRef}
@@ -2572,14 +2616,14 @@ export function NoteheadApp() {
               />
             </div>
           </div>
-          {(stealth.engaged || stealth.gauge > 0) && (
+          {stealthMeter !== null && (
             <div
               className="notehead-stealth"
               role="meter"
               aria-label="Stealth"
               aria-valuemin={0}
               aria-valuemax={STEALTH_CAP}
-              aria-valuenow={Math.round(stealth.gauge)}
+              aria-valuenow={Math.round(stealthMeter)}
               data-testid="stealth-bar"
             >
               <span>stealth</span>
@@ -2587,7 +2631,7 @@ export function NoteheadApp() {
                 <div
                   className="notehead-stealth-fill"
                   style={{
-                    width: `${(stealth.gauge / STEALTH_CAP) * 100}%`,
+                    width: `${(stealthMeter / STEALTH_CAP) * 100}%`,
                   }}
                 />
               </div>
@@ -2654,6 +2698,7 @@ export function NoteheadApp() {
               engaged={stealth.engaged}
               onLockOpen={openTailRadial}
               onClose={closeTailRadial}
+              onArm={armTail}
               onEngage={engageTail}
             />
           ) : null}

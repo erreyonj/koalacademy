@@ -4,6 +4,7 @@ import {
   disengageStealth,
   engageStealth,
   idleStealth,
+  stealthHud,
   stealthOpacity,
   stepStealth,
   toggleStealth,
@@ -25,6 +26,13 @@ describe("stealth", () => {
     expect(state.gauge).toBeCloseTo(STEALTH_CAP - 1.5, 5);
     state = stepStealth({ engaged: true, gauge: 0.25 }, 1);
     expect(state).toEqual(disengageStealth());
+  });
+
+  it("shows a full meter once the 8th Tail is armed, before it is engaged", () => {
+    expect(stealthHud(null, idleStealth())).toBeNull();
+    expect(stealthHud("none", idleStealth())).toBeNull();
+    expect(stealthHud("eighth", idleStealth())).toBe(STEALTH_CAP);
+    expect(stealthHud("eighth", { engaged: true, gauge: 12 })).toBe(12);
   });
 
   it("does not drain while disengaged", () => {

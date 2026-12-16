@@ -1769,7 +1769,8 @@
     animation: none;
   }
 
-  .nh-tail-stick-knob {
+  .nh-tail-stick-knob,
+  .nh-tail-icon {
     transition: none;
   }
 }
@@ -1790,7 +1791,7 @@
   height: 16rem;
   transform: translateY(-50%);
   border-radius: 0 999px 999px 0;
-  background: #0b0b0d;
+  background: #354a57;
   box-shadow: 0 0.4rem 1.6rem color-mix(in srgb, #000 45%, transparent);
 }
 
@@ -1802,14 +1803,16 @@
   margin: -1.575rem 0 0 -1.575rem;
   border-radius: 999px;
   border: 2px solid #e8e8ea;
-  background: #0b0b0d;
-  color: #111114;
+  background: rgb(95, 82, 152);
+  color: #4b5563;
   padding: 0;
   display: grid;
   place-items: center;
   overflow: hidden;
   cursor: pointer;
   box-shadow: 0 0.2rem 0.7rem color-mix(in srgb, #000 40%, transparent);
+  transition: left 0.18s ease, top 0.18s ease, border-color 0.2s ease,
+    background 0.2s ease, box-shadow 0.2s ease;
 }
 
 .nh-tail-icon-art {
@@ -1828,6 +1831,25 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+.nh-tail-icon.is-unknown {
+  background: #2a3340;
+  color: #c5ccd6;
+  border-style: dashed;
+}
+
+.nh-tail-icon.is-unknown.is-current {
+  background: #3a4454;
+  color: #f6c08a;
+  border-style: solid;
+}
+
+.nh-tail-icon-unknown {
+  width: 2.2rem;
+  height: 2.2rem;
+  display: block;
+  pointer-events: none;
 }
 
 .nh-tail-icon.is-current {

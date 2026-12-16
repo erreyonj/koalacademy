@@ -543,8 +543,8 @@ async function loadTypeGlitchBuffers(
 
 /** The original stock glitch texture, as before the Eleven pass. */
 const IDLE_FLASH_SRC = TYPE_GLITCH_SRCS[0];
-/** Gain for the idle HUD flash attract cue: 45% of the 0.36 Eleven ping. */
-const IDLE_FLASH_VOLUME = 0.16;
+/** Gain for the idle HUD flash attract cue, 15% under the previous 0.16. */
+const IDLE_FLASH_VOLUME = 0.136;
 
 /** Glitch texture while the idle chrome flash marches across the HUD. */
 export function playIdleFlash(): void {

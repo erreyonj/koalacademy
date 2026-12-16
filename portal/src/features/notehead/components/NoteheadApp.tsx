@@ -382,6 +382,9 @@ export function NoteheadApp() {
   const screenPhaseRef = useRef<ScreenPhase>("start");
   const [activeInterrupt, setActiveInterrupt] =
     useState<StoryInterruptData | null>(null);
+  /** The interval gate is up: flight, menu, and dismiss keys stay locked. */
+  const intervalHoldRef = useRef(false);
+  intervalHoldRef.current = activeInterrupt?.hold === "interval";
   const settings = useSettings();
   const levels = effectiveLevels(settings);
   const settingsRef = useRef(settings);
@@ -653,6 +656,7 @@ export function NoteheadApp() {
       // Esc belongs to a dialog that is already open (Leave game?).
       if (document.querySelector("[role='alertdialog']")) return;
       if (tailSpecOpenRef.current || levelCompleteRef.current) return;
+      if (intervalHoldRef.current) return;
       toggleMenuRef.current();
     };
     window.addEventListener("keydown", onKey);
@@ -711,7 +715,7 @@ export function NoteheadApp() {
   };
 
   const rememberGi = (levelId: string, batch: readonly StoryInterruptData[]) => {
-    const tips = batch.filter((item) => item.kind === "gi");
+    const tips = batch.filter((item) => item.kind === "gi" && !item.hold);
     if (tips.length === 0) return;
     const prev = giReplayRef.current.get(levelId) ?? [];
     giReplayRef.current.set(levelId, [...prev, ...tips]);
@@ -781,13 +785,51 @@ export function NoteheadApp() {
     promoteInterrupt(tips, false);
   };
 
+  /** Show the zone's interval on the HUD so the gate can be tapped while the sim is paused. */
+  const revealIntervalHud = () => {
+    const scene = routeRef.current.scenes.get(placeRef.current);
+    const level = scene?.level;
+    const body = bodyRef.current;
+    const container = level ? zoneAt(level, body) : null;
+    let quest = container ? questDefsRef.current.get(container.id) : undefined;
+    if (!quest && level) {
+      const story = storyZoneAt(level, body);
+      const gem = story
+        ? level.borealis.find((entry) => storyZoneAt(level, entry)?.id === story.id)
+        : undefined;
+      const questId = gem
+        ? questByGemRef.current.get(gemKey(placeRef.current, gem.id))
+        : undefined;
+      quest = questId ? questDefsRef.current.get(questId) : undefined;
+    }
+    const pitches = quest ? intervalHudPitches(questChallenge(quest)) : null;
+    if (!pitches) return;
+    intervalMemRef.current = stepIntervalHud(
+      intervalMemRef.current,
+      pitches,
+      null,
+      0,
+    );
+    const view = intervalHudView(intervalMemRef.current);
+    intervalViewRef.current = view;
+    setIntervalView(view);
+    const hudId = quest?.id ?? null;
+    if (hudId && zoneHudRef.current.id !== hudId) {
+      zoneHudRef.current = { id: hudId, regen: null };
+      setZoneHud(zoneHudRef.current);
+    }
+  };
+
   const dismissInterrupt = () => {
     // The stairs interval tip asks for a tap. Keep the ring on after the card closes.
-    if (activeInterrupt?.accent === "interval") setIntervalCue(true);
+    if (activeInterrupt?.accent === "interval" && !activeInterrupt.hold) {
+      setIntervalCue(true);
+    }
     const next = interruptQueueRef.current[0];
     if (next) {
       interruptQueueRef.current = interruptQueueRef.current.slice(1);
       cutsceneOpenRef.current = true;
+      if (next.hold === "interval") revealIntervalHud();
       setActiveInterrupt(next);
       return;
     }
@@ -2561,14 +2603,20 @@ export function NoteheadApp() {
             <IntervalHud
               pitches={intervalView.pitches}
               regen={zoneQuest ? zoneHud.regen : null}
-              accent={activeInterrupt?.accent === "interval" || intervalCue}
+              accent={
+                activeInterrupt?.accent === "interval" ||
+                activeInterrupt?.hold === "interval" ||
+                intervalCue
+              }
               onPlay={(pitches) => {
+                const gating = activeInterrupt?.hold === "interval";
                 setIntervalCue(false);
                 resume();
                 startMusic();
                 pitches.forEach((pitch, index) => {
                   window.setTimeout(() => playPitch(pitch), index * 280);
                 });
+                if (gating) dismissInterrupt();
               }}
             />
           ) : null}

@@ -31,6 +31,11 @@ export interface StoryInterrupt {
   lineSfx?: readonly (StoryLineSfx | null)[];
   /** Optional HUD accent while this interrupt is on screen. */
   accent?: "hull" | "tonation" | "interval";
+  /**
+   * Stays up until that control is used. Taps, keys, and Escape do not dismiss it.
+   * `interval` waits for a tap on the Interval display.
+   */
+  hold?: "interval";
 }
 
 const CAPTAIN = "Captain LittleCastle";
@@ -120,6 +125,15 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       accent: "interval",
       lines: [
         "Remember, intervals have a direction. Tap the Interval display to hear the order. Tap Borealis to hear its Tonation.",
+      ],
+    },
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      accent: "interval",
+      hold: "interval",
+      lines: [
+        "Click the Interval Indicator in the upper right to continue.",
       ],
     },
   ],

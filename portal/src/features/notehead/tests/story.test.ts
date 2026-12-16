@@ -49,11 +49,16 @@ describe("enter stories", () => {
   it("teaches interval direction as a GI on arrival in the stairs zone", () => {
     const events = zoneEnterFor(DEFAULT_ROUTE_ID, "zone-1");
     expect(events).toEqual(["stairs-interval-direction"]);
-    const [gi] = interruptsForEvent("stairs-interval-direction");
+    const [gi, gate] = interruptsForEvent("stairs-interval-direction");
     expect(gi?.kind).toBe("gi");
     expect(gi?.accent).toBe("interval");
     expect(gi?.lines.join(" ")).toContain("intervals have a direction");
     expect(gi?.lines.join(" ")).toContain("Tap Borealis");
+    expect(gate?.kind).toBe("gi");
+    expect(gate?.hold).toBe("interval");
+    expect(gate?.lines).toEqual([
+      "Click the Interval Indicator in the upper right to continue.",
+    ]);
     const level = getRoute().levels.find((item) => item.id === "stairs-zig")!;
     const pitches = level.borealis
       .filter((gem) => storyZoneAt(level, gem)?.id === "zone-1")

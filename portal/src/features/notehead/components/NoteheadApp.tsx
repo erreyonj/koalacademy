@@ -185,6 +185,7 @@ import {
   collectInQuest,
   collectedGemIds,
   emptyRouteQuests,
+  questStateOf,
   questAwardKey,
   questIdsByGem,
   regenSecondsLeft,
@@ -196,7 +197,7 @@ import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../route
 import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
 import { arrive, loopBack, matchDeparture, type Departure } from "../routes/runtime";
 import { exitLeaves, switchRoute } from "../routes/switch";
-import { IntervalHud } from "./IntervalHud";
+import { IntervalHud, type NotePulse } from "./IntervalHud";
 import { NoteTailSpec } from "./NoteTailSpec";
 import { markTutorialComplete, tutorialComplete } from "../modules/tutorial-progress";
 import { LevelComplete } from "./LevelComplete";
@@ -382,6 +383,10 @@ export function NoteheadApp() {
   const [intervalView, setIntervalView] = useState(intervalHudView(intervalMemRef.current));
   const intervalViewRef = useRef(intervalView);
   intervalViewRef.current = intervalView;
+  /** A correct gather waiting until this frame's interval chip is known. */
+  const pendingNotePulseRef = useRef<{ index: number; pitch: PitchName } | null>(null);
+  const notePulseSeqRef = useRef(0);
+  const [notePulse, setNotePulse] = useState<NotePulse | null>(null);
   /** After the interval-direction GI, keep the display ring flashing until it is played. */
   const [intervalCue, setIntervalCue] = useState(false);
   const [hint, setHint] = useState(() =>
@@ -748,6 +753,8 @@ export function NoteheadApp() {
     intervalViewRef.current = intervalHudView(intervalMemRef.current);
     setIntervalView(intervalViewRef.current);
     setIntervalCue(false);
+    pendingNotePulseRef.current = null;
+    setNotePulse(null);
     tonationTeachShownRef.current = false;
     giReplayRef.current = new Map();
     setGiReplayVersion(0);
@@ -1850,6 +1857,10 @@ export function NoteheadApp() {
       );
       questsRef.current = fed.quests;
       syncTonationHud();
+      if (fed.result === "progress" || fed.result === "success") {
+        const index = questStateOf(fed.quests, quest.id).attempt.collected.length - 1;
+        pendingNotePulseRef.current = { index, pitch: gem.pitch };
+      }
       if (fed.result === "fail") {
         visitRef.current.intervalFails += 1;
         setHint(
@@ -1935,6 +1946,19 @@ export function NoteheadApp() {
         intervalViewRef.current = nextView;
         setIntervalView(nextView);
       }
+      const pending = pendingNotePulseRef.current;
+      if (pending) {
+        pendingNotePulseRef.current = null;
+        if (nextView.visible && nextView.pitches[pending.index] === pending.pitch) {
+          notePulseSeqRef.current += 1;
+          setNotePulse({
+            id: notePulseSeqRef.current,
+            index: pending.index,
+            pitch: pending.pitch,
+            pitches: nextView.pitches,
+          });
+        }
+      }
     };
 
     /** Whether the entrance the ship arrived at must be caught with a warp. */
@@ -1981,6 +2005,12 @@ export function NoteheadApp() {
         const result = applyCollect(challenge, attemptRef.current, gem.pitch);
         attemptRef.current = result.attempt;
         syncTonationHud();
+        if (result.kind === "progress" || result.kind === "success") {
+          pendingNotePulseRef.current = {
+            index: result.attempt.collected.length - 1,
+            pitch: gem.pitch,
+          };
+        }
         if (result.kind === "fail") {
           visitRef.current.intervalFails += 1;
           setHint(
@@ -2726,6 +2756,7 @@ export function NoteheadApp() {
             <IntervalHud
               pitches={intervalView.pitches}
               regen={zoneQuest ? zoneHud.regen : null}
+              pulse={notePulse}
               accent={
                 activeInterrupt?.accent === "interval" ||
                 activeInterrupt?.hold === "interval" ||

@@ -1680,6 +1680,41 @@
   }
 }
 
+/* The note just gathered in order: a white flash, then back to the band. */
+.notehead-interval-note {
+  color: var(--nh-band);
+}
+
+.notehead-interval-note.is-note-pulse {
+  animation: notehead-interval-note-pulse 0.72s ease-out;
+}
+
+@keyframes notehead-interval-note-pulse {
+  0% {
+    color: var(--nh-band);
+    text-shadow: none;
+    opacity: 1;
+  }
+  32% {
+    color: #ffffff;
+    text-shadow: 0 0 0.65em #ffffff;
+    opacity: 1;
+  }
+  100% {
+    color: var(--nh-band);
+    text-shadow: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-interval-note.is-note-pulse {
+    animation: none;
+    color: #ffffff;
+    opacity: 1;
+  }
+}
+
 .notehead-hull[data-idle-flash].is-idle-flash {
   color: var(--nh-ink);
   border-radius: 0.35rem;

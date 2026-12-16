@@ -98,6 +98,7 @@ import { originOf } from "../model";
 import type { Action, PlaySession } from "../store";
 import type { LevelFile, Pt } from "../types";
 import { cursorAction } from "./cursor";
+import type { NotePulse } from "../../notehead/components/IntervalHud";
 import { PlayHud, type PlayInterval } from "./PlayHud";
 import { arrive, buildRouteScenes, enterLevel, reenterLevel } from "./route";
 import { handoffNotice, handoffOf } from "../../notehead/routes/switch";
@@ -307,6 +308,8 @@ export function PlaytestView({
     note: null,
     regen: {},
   });
+  const notePulseSeqRef = useRef(0);
+  const [notePulse, setNotePulse] = useState<NotePulse | null>(null);
   const [index, setIndex] = useState(startIndex);
   const regionFade = useRegionFade();
   const level = levels[index] ?? levels[startIndex]!;
@@ -526,6 +529,15 @@ export function PlaytestView({
       levelChallenge: route ? (eventsFor(route, level.id).tonation ?? null) : null,
     });
     bankRef.current = credited.bank;
+    if (credited.pulse) {
+      notePulseSeqRef.current += 1;
+      setNotePulse({
+        id: notePulseSeqRef.current,
+        index: credited.pulse.index,
+        pitch: credited.pulse.pitch,
+        pitches: credited.pulse.pitches,
+      });
+    }
     if (credited.notice) noteRef.current = credited.notice;
     const value = bankRef.current.tonation.value;
     if (sessionRef.current.tonation !== value) {
@@ -942,6 +954,14 @@ export function PlaytestView({
       : null;
   const regenSeconds =
     interval?.source === "container" ? (bankHud.regen[interval.id] ?? null) : null;
+  const shownPulse =
+    notePulse &&
+    interval &&
+    notePulse.pitches &&
+    notePulse.pitches.length === interval.pitches.length &&
+    notePulse.pitches.every((pitch, i) => pitch === interval.pitches[i])
+      ? notePulse
+      : null;
 
   return (
     <div
@@ -1194,6 +1214,7 @@ export function PlaytestView({
         stealth={stealth}
         armedTail={armedTail}
         hullNow={runHull}
+        notePulse={shownPulse}
       />
 
       {state.cleared && (

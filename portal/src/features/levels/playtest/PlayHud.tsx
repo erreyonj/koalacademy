@@ -7,6 +7,7 @@ import {
   stealthHud,
   type StealthState,
 } from "../../notehead/modules/stealth";
+import { useNotePulse, type NotePulse } from "../../notehead/components/IntervalHud";
 import type { PlaytestState } from "./runtime";
 
 /** The interval the HUD asks for, and where it comes from. */
@@ -55,6 +56,7 @@ export function PlayHud({
   stealth = null,
   armedTail = null,
   hullNow,
+  notePulse = null,
 }: {
   state: PlaytestState;
   session: PlaySession;
@@ -72,8 +74,11 @@ export function PlayHud({
   armedTail?: string | null;
   /** Pips for this run. Absent uses the session hull. */
   hullNow?: number;
+  /** The note just gathered in order, when it belongs to the interval on screen. */
+  notePulse?: NotePulse | null;
 }) {
   const badge = warpBadge(state, session);
+  const shownPulseId = useNotePulse(notePulse);
   const stealthMeter = stealth ? stealthHud(armedTail, stealth) : null;
   const hullShown = hullNow ?? session.hull;
   return (
@@ -169,7 +174,27 @@ export function PlayHud({
       >
         {interval ? (
           <>
-            interval: {interval.pitches.length > 0 ? interval.pitches.join(" → ") : "no Borealis inside"}{" "}
+            interval:{" "}
+            {interval.pitches.length > 0
+              ? interval.pitches.map((pitch, index) => {
+                  const pulsing =
+                    notePulse != null &&
+                    notePulse.id === shownPulseId &&
+                    notePulse.index === index &&
+                    notePulse.pitch === pitch;
+                  return (
+                    <span key={pulsing ? `pulse-${notePulse.id}` : `${pitch}-${index}`}>
+                      {index > 0 ? " → " : null}
+                      <span
+                        className={`notehead-interval-note${pulsing ? " is-note-pulse" : ""}`}
+                        data-note-pulse={pulsing ? "true" : undefined}
+                      >
+                        {pitch}
+                      </span>
+                    </span>
+                  );
+                })
+              : "no Borealis inside"}{" "}
             <span className="text-zinc-500">
               ({interval.label}, pays {interval.payout}
               {regenSeconds != null ? `, resets in ${regenSeconds}s` : ""}

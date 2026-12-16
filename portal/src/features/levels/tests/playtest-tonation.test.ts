@@ -65,11 +65,13 @@ describe("playtest Tonation banking", () => {
     const first = credit(level, [{ id: "gem-1", pitch: "E4" }]);
     expect(first.bank.tonation.value).toBe(0);
     expect(first.notice).toBe("Arpeggio 1/2");
+    expect(first.pulse).toEqual({ index: 0, pitch: "E4", pitches: ["E4", "A4"] });
 
     const done = credit(level, [{ id: "gem-2", pitch: "A4" }], first.bank);
     expect(done.bank.tonation.value).toBe(10);
     expect(done.bank.tonation.earnedLevelIds).toEqual([questAwardKey("container-1")]);
     expect(done.notice).toBe("Arpeggio locked — +10");
+    expect(done.pulse).toEqual({ index: 1, pitch: "A4", pitches: ["E4", "A4"] });
     expect(done.bank.attempt.collected).toEqual([]);
 
     const again = credit(level, [{ id: "gem-1", pitch: "E4" }, { id: "gem-2", pitch: "A4" }], done.bank);
@@ -114,11 +116,13 @@ describe("playtest Tonation banking", () => {
     const failed = credit(level, [{ id: "gem-2", pitch: "A4" }]);
     expect(failed.bank.tonation.value).toBe(0);
     expect(failed.notice).toBe("Out of order. Arpeggio resets in 19 s.");
+    expect(failed.pulse).toBeNull();
     expect(failed.bank.quests.states["container-1"]?.attempt.failed).toBe(true);
 
     const loose = credit(createLevel("notch"), [{ id: "gem-2", pitch: "A4" }]);
     expect(loose.bank.tonation.value).toBe(0);
     expect(loose.notice).toBe("Out of order — no Tonation this visit. Leave and return to regen.");
+    expect(loose.pulse).toBeNull();
   });
 
   it("a second clear of the same container does not pay again", () => {

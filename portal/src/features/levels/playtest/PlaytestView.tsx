@@ -17,9 +17,10 @@ import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { WatcherMark } from "../../notehead/components/WatcherMark";
 import { anachronDt, shipAvatar, watcherAvatar } from "../../notehead/modules/avatar";
-import { liveWatchers } from "../../notehead/modules/watchers";
+import { DEFAULT_TEMPO, liveWatchers } from "../../notehead/modules/watchers";
 import { Ship, type ShipLook } from "../../notehead/components/Ship";
 import { ShipDissolve } from "../../notehead/components/ShipDissolve";
+import { TailStick, type TailChoice } from "../../notehead/components/TailStick";
 import { Trajectory } from "../../notehead/components/Trajectory";
 import { VoidRibbon } from "../../notehead/components/VoidRibbon";
 import { WarpBand } from "../../notehead/components/WarpBand";
@@ -29,7 +30,21 @@ import {
   followWarpBand,
   wholePulseAmount,
 } from "../../notehead/modules/anachrometer";
+import {
+  setStealthMetronomeTempo,
+  startStealthMetronome,
+  stopStealthMetronome,
+} from "../../notehead/modules/audio";
 import { REST_GLOW } from "../../notehead/modules/momentum";
+import { settingsStore } from "../../notehead/modules/settings";
+import {
+  disengageStealth,
+  idleStealth,
+  stealthOpacity,
+  stepStealth,
+  toggleStealth,
+  type StealthState,
+} from "../../notehead/modules/stealth";
 import {
   cameraStart,
   cameraZoomedOut,
@@ -186,9 +201,19 @@ function previewPlaytestSubstep(
   return { ...state, body: subBody, warp: subWarp, clock: state.clock + dt };
 }
 
-function lookFor(state: PlaytestState, whole: number): ShipLook {
+function levelTempo(tempo: number | undefined): number {
+  return tempo !== undefined && tempo > 0 ? tempo : DEFAULT_TEMPO;
+}
+
+function lookFor(
+  state: PlaytestState,
+  whole: number,
+  stealth: StealthState,
+  stealthClock: number,
+): ShipLook {
   const { vx, vy } = state.body;
   const speed = Math.hypot(vx, vy);
+  const still = settingsStore.get().reduceMotion;
   const glow =
     speed < 60
       ? REST_GLOW
@@ -198,7 +223,15 @@ function lookFor(state: PlaytestState, whole: number): ShipLook {
           lift: Math.max(-1, Math.min(1, vy / 620)),
           energy: Math.min(1, speed / 1500),
         };
-  return { glow, clock: state.clock, still: false, whole };
+  return {
+    glow,
+    clock: state.clock,
+    still,
+    whole,
+    stealthAlpha: stealth.engaged
+      ? stealthOpacity(stealthClock, still)
+      : undefined,
+  };
 }
 
 /**
@@ -278,6 +311,11 @@ export function PlaytestView({
   const accRef = useRef(0);
   /** Level clock. Warp scales the ship accumulator, not this. */
   const worldClockRef = useRef(0);
+  const [tailRadialOpen, setTailRadialOpen] = useState(false);
+  const tailRadialOpenRef = useRef(false);
+  const [stealth, setStealth] = useState<StealthState>(idleStealth);
+  const stealthRef = useRef<StealthState>(idleStealth());
+  const stealthClockRef = useRef(0);
   const chartCacheRef = useRef<{
     scene: PlaytestScene;
     key: string;
@@ -387,6 +425,9 @@ export function PlaytestView({
         pendingRef.current = { id: next.id };
         indexRef.current = target;
         setIndex(target);
+        if (stealthRef.current.engaged) {
+          setStealthMetronomeTempo(levelTempo(next.tempo));
+        }
       }
       let nextState = make(changed ? scene : (sceneRef.current ?? scene));
       if (changed) {
@@ -407,6 +448,46 @@ export function PlaytestView({
     regionFade.play(commit);
     return "fade";
   }
+
+  const publishStealth = (next: StealthState) => {
+    const prev = stealthRef.current;
+    stealthRef.current = next;
+    if (
+      prev.engaged !== next.engaged ||
+      Math.floor(prev.gauge) !== Math.floor(next.gauge)
+    ) {
+      setStealth(next);
+    }
+    if (next.engaged) {
+      startStealthMetronome(levelTempo(levels[indexRef.current]?.tempo));
+    } else {
+      stopStealthMetronome();
+    }
+  };
+  const publishStealthRef = useRef(publishStealth);
+  publishStealthRef.current = publishStealth;
+
+  const openTailRadial = () => {
+    if (tailRadialOpenRef.current) return;
+    if (pullRef.current) return;
+    tailRadialOpenRef.current = true;
+    setTailRadialOpen(true);
+  };
+  const closeTailRadial = () => {
+    if (!tailRadialOpenRef.current) return;
+    tailRadialOpenRef.current = false;
+    setTailRadialOpen(false);
+  };
+  const engageTail = (tail: TailChoice) => {
+    stealthClockRef.current = 0;
+    if (tail === "none") {
+      if (stealthRef.current.engaged) publishStealth(disengageStealth());
+      return;
+    }
+    publishStealth(toggleStealth(stealthRef.current));
+  };
+
+  useEffect(() => () => stopStealthMetronome(), []);
 
   // Added Borealis join, move or leave the running flight without a reset.
   useEffect(() => {
@@ -472,11 +553,20 @@ export function PlaytestView({
         raf = window.requestAnimationFrame(loop);
         return;
       }
+      if (tailRadialOpenRef.current) {
+        last = now;
+        raf = window.requestAnimationFrame(loop);
+        return;
+      }
       const real = Math.min(MAX_FRAME, (now - last) / 1000);
       last = now;
       const live = sceneRef.current;
       let current = stateRef.current;
       if (current && live) {
+        if (stealthRef.current.engaged) {
+          stealthClockRef.current += real;
+          publishStealthRef.current(stepStealth(stealthRef.current, real));
+        }
         const warping = current.warp !== null;
         const warpScale = warping ? WARP_TIME_SCALE : 1;
         accRef.current += anachronDt(real, warpScale, shipAvatar);
@@ -663,6 +753,7 @@ export function PlaytestView({
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     if (regionFade.holding()) return;
+    if (tailRadialOpenRef.current) return;
     if (e.button !== 0 || !scene || session.borealisTool) return;
     const cam = camRef.current;
     if (cam && cam.scene === scene && cameraZoomedOut(cam.state)) {
@@ -968,7 +1059,14 @@ export function PlaytestView({
               rx={hull.rx}
               ry={hull.ry}
               regionId={scene.regionId}
-              glow={lookFor(state, frame?.whole ?? 0).glow}
+              glow={
+                lookFor(
+                  state,
+                  frame?.whole ?? 0,
+                  stealth,
+                  stealthClockRef.current,
+                ).glow
+              }
               testId="play-warp-band"
             />
           )}
@@ -1021,13 +1119,26 @@ export function PlaytestView({
               cy={ship.y}
               rx={hull.rx}
               ry={hull.ry}
-              look={lookFor(state, frame?.whole ?? 0)}
+              look={lookFor(
+                state,
+                frame?.whole ?? 0,
+                stealth,
+                stealthClockRef.current,
+              )}
               testId="playtest-ship"
               regionId={scene.regionId}
             />
           )}
         </g>
       </svg>
+      <TailStick
+        variant="overlay"
+        open={tailRadialOpen}
+        engaged={stealth.engaged}
+        onLockOpen={openTailRadial}
+        onClose={closeTailRadial}
+        onEngage={engageTail}
+      />
       <RegionFade phase={regionFade.phase} />
       </div>
 
@@ -1038,6 +1149,7 @@ export function PlaytestView({
         interval={interval}
         bankNote={bankHud.note}
         regenSeconds={regenSeconds}
+        stealth={stealth}
       />
 
       {state.cleared && (

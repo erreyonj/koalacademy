@@ -16,6 +16,7 @@ import { GameMenu } from "./menu/GameMenu";
 import { resolveAsset } from "@/features/games/asset-preload";
 import { useGameShell } from "@/features/games/GameFullscreenShell";
 import { PullHint } from "./PullHint";
+import { TailStick, type TailChoice } from "./TailStick";
 import {
   canWarp,
   followWarpBand,
@@ -34,10 +35,13 @@ import {
   setAimTone,
   setClimb,
   THEME_SRC,
+  setStealthMetronomeTempo,
   startAmbience,
   startAnachWarp,
+  startStealthMetronome,
   stopAmbience,
   stopAnachWarp,
+  stopStealthMetronome,
 } from "../modules/audio";
 import {
   type Borealis,
@@ -55,7 +59,16 @@ import {
   TAIL_EIGHTH_ID,
 } from "../modules/note-tail";
 import { anachronDt, shipAvatar, watcherAvatar } from "../modules/avatar";
-import { liveWatchers } from "../modules/watchers";
+import {
+  disengageStealth,
+  idleStealth,
+  stealthOpacity,
+  stepStealth,
+  toggleStealth,
+  STEALTH_CAP,
+  type StealthState,
+} from "../modules/stealth";
+import { DEFAULT_TEMPO, liveWatchers } from "../modules/watchers";
 import {
   chartShotSolid,
   previewSubstepSolid,
@@ -244,7 +257,11 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-level-complete";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-tail-stick, .nh-level-complete";
+
+function levelTempo(tempo: number | undefined): number {
+  return tempo !== undefined && tempo > 0 ? tempo : DEFAULT_TEMPO;
+}
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -335,7 +352,7 @@ export function NoteheadApp() {
   const originX = useRef(0);
   const originY = useRef(0);
   const [placeId, setPlaceId] = useState<string>(gameRoute.origin);
-  const [, setRepair] = useState<ShipRepair>(emptyRepair());
+  const [repair, setRepair] = useState<ShipRepair>(emptyRepair());
   const [difficulty, setDifficulty] = useState<DifficultyId>("easy");
   const [hp, setHp] = useState(maxHp("easy"));
   const [tonationValue, setTonationValue] = useState(0);
@@ -350,6 +367,8 @@ export function NoteheadApp() {
   const [intervalView, setIntervalView] = useState(intervalHudView(intervalMemRef.current));
   const intervalViewRef = useRef(intervalView);
   intervalViewRef.current = intervalView;
+  /** After the interval-direction GI, keep the display ring flashing until it is played. */
+  const [intervalCue, setIntervalCue] = useState(false);
   const [hint, setHint] = useState(() =>
     hintForPlace(
       gameRoute.id,
@@ -369,6 +388,12 @@ export function NoteheadApp() {
   const shell = useGameShell();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuOpenRef = useRef(false);
+  const [tailRadialOpen, setTailRadialOpen] = useState(false);
+  const tailRadialOpenRef = useRef(false);
+  const [stealth, setStealth] = useState<StealthState>(idleStealth);
+  const stealthRef = useRef<StealthState>(idleStealth());
+  /** Played-time clock for the cloak pulse; freezes while the sim is held. */
+  const stealthClockRef = useRef(0);
   const [tailSpecOpen, setTailSpecOpen] = useState(false);
   const tailSpecOpenRef = useRef(false);
   const visitRef = useRef(emptyVisit(""));
@@ -388,6 +413,8 @@ export function NoteheadApp() {
     false,
     THEME_VOLUME,
   );
+  const themeFadeRef = useRef<number | null>(null);
+  const themeFadingRef = useRef(false);
 
   // The loaded track is an object URL: free it when it is replaced or we leave.
   useEffect(() => {
@@ -397,8 +424,10 @@ export function NoteheadApp() {
     };
   }, [track]);
 
-  // The mix is the source of truth for loudness (mute included).
+  // The mix is the source of truth for loudness (mute included), except while
+  // a stealth theme fade is driving the volume itself.
   useEffect(() => {
+    if (themeFadingRef.current || stealthRef.current.engaged) return;
     music.setVolume(levels.music);
   }, [levels.music, music.setVolume]);
 
@@ -426,11 +455,122 @@ export function NoteheadApp() {
     if (settingsRef.current.musicOn) music.start();
   };
 
+  const clearThemeFade = () => {
+    if (themeFadeRef.current !== null) {
+      window.clearInterval(themeFadeRef.current);
+      themeFadeRef.current = null;
+    }
+    themeFadingRef.current = false;
+  };
+
+  /** Drop the theme quickly when the 8th Tail cloak engages. */
+  const fadeThemeOut = () => {
+    clearThemeFade();
+    themeFadingRef.current = true;
+    const start = effectiveLevels(settingsStore.get()).music;
+    if (start <= 0) {
+      music.pause();
+      themeFadingRef.current = false;
+      return;
+    }
+    const began = performance.now();
+    const FADE_MS = 280;
+    themeFadeRef.current = window.setInterval(() => {
+      const t = Math.min(1, (performance.now() - began) / FADE_MS);
+      music.setVolume(start * (1 - t));
+      if (t >= 1) {
+        clearThemeFade();
+        music.pause();
+        music.setVolume(0);
+      }
+    }, 16);
+  };
+
+  /** Bring the theme back after the cloak ends. */
+  const fadeThemeIn = () => {
+    clearThemeFade();
+    if (!settingsRef.current.musicOn) return;
+    themeFadingRef.current = true;
+    music.setVolume(0);
+    music.resume();
+    const target = effectiveLevels(settingsStore.get()).music;
+    if (target <= 0) {
+      themeFadingRef.current = false;
+      return;
+    }
+    const began = performance.now();
+    const FADE_MS = 420;
+    themeFadeRef.current = window.setInterval(() => {
+      const t = Math.min(1, (performance.now() - began) / FADE_MS);
+      music.setVolume(target * t);
+      if (t >= 1) {
+        clearThemeFade();
+        music.setVolume(target);
+      }
+    }, 16);
+  };
+
+  const publishStealth = (next: StealthState) => {
+    const prev = stealthRef.current;
+    stealthRef.current = next;
+    if (
+      prev.engaged !== next.engaged ||
+      Math.floor(prev.gauge) !== Math.floor(next.gauge)
+    ) {
+      setStealth(next);
+    }
+    if (next.engaged) {
+      const tempo = levelTempo(
+        routeRef.current.scenes.get(placeRef.current)?.level.tempo,
+      );
+      startStealthMetronome(tempo);
+      if (!prev.engaged) fadeThemeOut();
+    } else {
+      stopStealthMetronome();
+      if (prev.engaged) fadeThemeIn();
+    }
+  };
+
+  const openTailRadial = () => {
+    if (tailRadialOpenRef.current) return;
+    if (screenPhaseRef.current !== "play") return;
+    if (menuOpenRef.current || cutsceneOpenRef.current) return;
+    if (phaseRef.current === "pulling") return;
+    tailRadialOpenRef.current = true;
+    setTailRadialOpen(true);
+    setClimb(null);
+    setAimTone(null);
+  };
+
+  const closeTailRadial = () => {
+    if (!tailRadialOpenRef.current) return;
+    tailRadialOpenRef.current = false;
+    setTailRadialOpen(false);
+  };
+
+  const engageTail = (tail: TailChoice) => {
+    stealthClockRef.current = 0;
+    resume();
+    if (tail === "none") {
+      if (stealthRef.current.engaged) publishStealth(disengageStealth());
+      return;
+    }
+    publishStealth(toggleStealth(stealthRef.current));
+  };
+
+  useEffect(() => () => clearThemeFade(), []);
+
+  const publishStealthRef = useRef(publishStealth);
+  publishStealthRef.current = publishStealth;
+
+  useEffect(() => () => stopStealthMetronome(), []);
+
   const openMenu = () => {
     // A pull in progress is not interrupted.
     if (
       menuOpenRef.current ||
       tailSpecOpenRef.current ||
+      tailRadialOpenRef.current ||
       levelCompleteRef.current ||
       phaseRef.current === "pulling"
     ) {
@@ -554,6 +694,7 @@ export function NoteheadApp() {
     intervalMemRef.current = emptyIntervalHud();
     intervalViewRef.current = intervalHudView(intervalMemRef.current);
     setIntervalView(intervalViewRef.current);
+    setIntervalCue(false);
     tonationTeachShownRef.current = false;
     giReplayRef.current = new Map();
     setGiReplayVersion(0);
@@ -640,6 +781,8 @@ export function NoteheadApp() {
   };
 
   const dismissInterrupt = () => {
+    // The stairs interval tip asks for a tap. Keep the ring on after the card closes.
+    if (activeInterrupt?.accent === "interval") setIntervalCue(true);
     const next = interruptQueueRef.current[0];
     if (next) {
       interruptQueueRef.current = interruptQueueRef.current.slice(1);
@@ -786,6 +929,9 @@ export function NoteheadApp() {
       }
       placeRef.current = id;
       enterIdRef.current = opts?.enterId ?? null;
+      if (stealthRef.current.engaged) {
+        setStealthMetronomeTempo(levelTempo(scene?.level.tempo));
+      }
       repairRef.current = repair;
       visitRef.current = emptyVisit(id);
       goalsShownRef.current = new Set();
@@ -1251,6 +1397,13 @@ export function NoteheadApp() {
         clearance: clearanceBelow(renderBody, live),
         sting: stingRef.current,
         celebrate: performance.now() < celebrateUntilRef.current,
+        stealth: stealthRef.current.engaged,
+        stealthAlpha: stealthRef.current.engaged
+          ? stealthOpacity(
+              stealthClockRef.current,
+              settingsRef.current.reduceMotion,
+            )
+          : 1,
       };
       view.frame(sample, regionById(regionId), gesture);
     };
@@ -1818,7 +1971,11 @@ export function NoteheadApp() {
       if (!last) last = ts;
       const dt = Math.min(0.05, (ts - last) / 1000);
       last = ts;
-      if (cutsceneOpenRef.current || menuOpenRef.current) {
+      if (
+        cutsceneOpenRef.current ||
+        menuOpenRef.current ||
+        tailRadialOpenRef.current
+      ) {
         paint();
         raf = window.requestAnimationFrame(loop);
         return;
@@ -1840,6 +1997,10 @@ export function NoteheadApp() {
         paint();
         raf = window.requestAnimationFrame(loop);
         return;
+      }
+      if (stealthRef.current.engaged) {
+        stealthClockRef.current += dt;
+        publishStealthRef.current(stepStealth(stealthRef.current, dt));
       }
       // Enter stories wait for the arrival to finish: the ship has seated.
       // A `mustCatch` Enter point never seats by itself, so its story opens in flight.
@@ -2057,7 +2218,13 @@ export function NoteheadApp() {
     }
     if (screenPhaseRef.current !== "play") return;
     if (regionFadeRef.current.holding()) return;
-    if (cutsceneOpenRef.current || menuOpenRef.current) return;
+    if (
+      cutsceneOpenRef.current ||
+      menuOpenRef.current ||
+      tailRadialOpenRef.current
+    ) {
+      return;
+    }
     if (phaseRef.current === "sparkle" || phaseRef.current === "breach" || phaseRef.current === "dissolve") return;
     // The overview is open. This tap only brings the camera back to the ship.
     if (viewRef.current?.zoomedOut()) {
@@ -2341,6 +2508,27 @@ export function NoteheadApp() {
               />
             </div>
           </div>
+          {(stealth.engaged || stealth.gauge > 0) && (
+            <div
+              className="notehead-stealth"
+              role="meter"
+              aria-label="Stealth"
+              aria-valuemin={0}
+              aria-valuemax={STEALTH_CAP}
+              aria-valuenow={Math.round(stealth.gauge)}
+              data-testid="stealth-bar"
+            >
+              <span>stealth</span>
+              <div className="notehead-stealth-track">
+                <div
+                  className="notehead-stealth-fill"
+                  style={{
+                    width: `${(stealth.gauge / STEALTH_CAP) * 100}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
           {hullEnabled(difficulty) && (
             <div
               className={`notehead-hull${activeInterrupt?.accent === "hull" ? " is-gi-pulse" : ""}`}
@@ -2372,8 +2560,9 @@ export function NoteheadApp() {
             <IntervalHud
               pitches={intervalView.pitches}
               regen={zoneQuest ? zoneHud.regen : null}
-              accent={activeInterrupt?.accent === "interval"}
+              accent={activeInterrupt?.accent === "interval" || intervalCue}
               onPlay={(pitches) => {
+                setIntervalCue(false);
                 resume();
                 startMusic();
                 pitches.forEach((pitch, index) => {
@@ -2388,9 +2577,21 @@ export function NoteheadApp() {
             className="notehead-scene"
             ref={hostRef}
           />
+          {screenPhase !== "start" && repair.tails.includes("eighth") ? (
+            <TailStick
+              variant="gutter"
+              open={tailRadialOpen}
+              engaged={stealth.engaged}
+              onLockOpen={openTailRadial}
+              onClose={closeTailRadial}
+              onEngage={engageTail}
+            />
+          ) : null}
           {screenPhase !== "start" && settings.pullHints ? (
             <>
-              <PullHint side="left" variant="gutter" />
+              {repair.tails.includes("eighth") ? null : (
+                <PullHint side="left" variant="gutter" />
+              )}
               <PullHint side="right" variant="gutter" />
               <PullHint variant="center" />
             </>

@@ -121,11 +121,76 @@ export function stopAmbience(): void {
   syncAmbience();
 }
 
+/**
+ * 8th Tail metronome: a 115 BPM loop stretched to the level tempo. Lives on
+ * the music channel so mute / music-off / volume cover it with the theme.
+ */
+const STEALTH_METRONOME_SRC = new URL(
+  "../assets/audio/music/8thTail-metronome-loop-115.wav",
+  import.meta.url,
+).href;
+const STEALTH_METRONOME_BPM = 115;
+const STEALTH_METRONOME_VOLUME = 0.55;
+let stealthMetronome: HTMLAudioElement | null = null;
+let stealthMetronomeWanted = false;
+let stealthMetronomeTempo = 74;
+
+function musicScale(): number {
+  const settings = settingsStore.get();
+  if (settings.muteAll || !settings.musicOn) return 0;
+  return settings.musicVolume;
+}
+
+function syncStealthMetronome(): void {
+  if (typeof window === "undefined") return;
+  const level = musicScale();
+  if (!stealthMetronomeWanted || level === 0) {
+    stealthMetronome?.pause();
+    return;
+  }
+  if (!stealthMetronome) {
+    stealthMetronome = new Audio(resolveAsset(STEALTH_METRONOME_SRC));
+    stealthMetronome.loop = true;
+    stealthMetronome.preload = "auto";
+  }
+  const bpm =
+    stealthMetronomeTempo > 0 ? stealthMetronomeTempo : STEALTH_METRONOME_BPM;
+  stealthMetronome.playbackRate = bpm / STEALTH_METRONOME_BPM;
+  stealthMetronome.volume = Math.min(1, STEALTH_METRONOME_VOLUME * level);
+  if (!stealthMetronome.paused) return;
+  resume();
+  void stealthMetronome.play().catch(() => {
+    /* autoplay / gesture gates — ignore */
+  });
+}
+
+/** Loop the 8th Tail click track at the level BPM. Safe to call twice. */
+export function startStealthMetronome(tempo: number): void {
+  stealthMetronomeWanted = true;
+  stealthMetronomeTempo = tempo > 0 ? tempo : 74;
+  syncStealthMetronome();
+}
+
+/** Keep the click track in time when the ship changes levels. */
+export function setStealthMetronomeTempo(tempo: number): void {
+  stealthMetronomeTempo = tempo > 0 ? tempo : 74;
+  if (stealthMetronome) {
+    stealthMetronome.playbackRate =
+      stealthMetronomeTempo / STEALTH_METRONOME_BPM;
+  }
+}
+
+export function stopStealthMetronome(): void {
+  stealthMetronomeWanted = false;
+  stealthMetronome?.pause();
+}
+
 // Settings changes reach sounds that are already playing.
 if (typeof window !== "undefined") {
   settingsStore.subscribe(() => {
     if (sfxBus) sfxBus.gain.value = sfxScale();
     syncAmbience();
+    syncStealthMetronome();
   });
 }
 

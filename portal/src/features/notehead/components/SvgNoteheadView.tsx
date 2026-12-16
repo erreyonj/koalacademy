@@ -96,7 +96,7 @@ function frameSignature(
   const brk = gesture.bandBreak
     ? `${gesture.bandBreak.x.toFixed(1)},${gesture.bandBreak.y.toFixed(1)}`
     : "";
-  return `${region.id}|${gesture.phase}|${gesture.celebrate ? "c" : ""}|${sample.body.x.toFixed(2)},${sample.body.y.toFixed(2)},${sample.body.restingOn ?? ""}|${pull}|${warp}|${exit}|${gesture.guide ?? ""}|${brk}|${gems}|${tail}|${watchers}|${whole.toFixed(3)}|${glow.angle.toFixed(3)},${glow.lift.toFixed(3)},${glow.energy.toFixed(3)},${glow.warn.toFixed(3)},${glow.sting.toFixed(3)}`;
+  return `${region.id}|${gesture.phase}|${gesture.celebrate ? "c" : ""}|${gesture.stealth ? `s${gesture.stealthAlpha.toFixed(2)}` : ""}|${sample.body.x.toFixed(2)},${sample.body.y.toFixed(2)},${sample.body.restingOn ?? ""}|${pull}|${warp}|${exit}|${gesture.guide ?? ""}|${brk}|${gems}|${tail}|${watchers}|${whole.toFixed(3)}|${glow.angle.toFixed(3)},${glow.lift.toFixed(3)},${glow.energy.toFixed(3)},${glow.warn.toFixed(3)},${glow.sting.toFixed(3)}`;
 }
 
 /** SVG adapter for NoteheadView. The sim never imports this module. */
@@ -267,7 +267,8 @@ export class SvgNoteheadView implements NoteheadView {
     }
 
     const trailAnimated = !this.still && trailStrength(this.glow.energy) > 0.01;
-    if (!trailAnimated) {
+    const stealthPulse = gesture.stealth && !this.still;
+    if (!trailAnimated && !stealthPulse) {
       const sig = frameSignature(sample, region, gesture, this.glow, this.whole);
       const sameChart =
         gesture.chart === this.lastChartRef ||
@@ -292,6 +293,7 @@ export class SvgNoteheadView implements NoteheadView {
           clock: now,
           still: this.still,
           whole: this.whole,
+          stealthAlpha: gesture.stealth ? gesture.stealthAlpha : undefined,
         }}
         warp={gesture.warp}
       />,

@@ -2,6 +2,10 @@
 
 import { TONATION_CAP, HULL_MAX, type PlaySession } from "../store";
 import type { PitchName } from "../types";
+import {
+  STEALTH_CAP,
+  type StealthState,
+} from "../../notehead/modules/stealth";
 import type { PlaytestState } from "./runtime";
 
 /** The interval the HUD asks for, and where it comes from. */
@@ -47,6 +51,7 @@ export function PlayHud({
   interval = null,
   bankNote = null,
   regenSeconds = null,
+  stealth = null,
 }: {
   state: PlaytestState;
   session: PlaySession;
@@ -58,6 +63,8 @@ export function PlayHud({
   regenSeconds?: number | null;
   /** True when more than one level is in play, so Shift+R restarts the route. */
   inRoute?: boolean;
+  /** 8th Tail cloak gauge, when the stick has engaged it. */
+  stealth?: StealthState | null;
 }) {
   const badge = warpBadge(state, session);
   return (
@@ -86,6 +93,25 @@ export function PlayHud({
             />
           </div>
         </div>
+        {stealth && (stealth.engaged || stealth.gauge > 0) ? (
+          <div
+            className="notehead-stealth"
+            role="meter"
+            aria-label="Stealth"
+            aria-valuemin={0}
+            aria-valuemax={STEALTH_CAP}
+            aria-valuenow={Math.round(stealth.gauge)}
+            data-testid="play-hud-stealth"
+          >
+            <span>stealth</span>
+            <div className="notehead-stealth-track">
+              <div
+                className="notehead-stealth-fill"
+                style={{ width: `${(stealth.gauge / STEALTH_CAP) * 100}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
         <div
           className="notehead-hull"
           role="meter"

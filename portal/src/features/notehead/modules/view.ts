@@ -49,6 +49,13 @@ export interface FrameGesture {
    * pickup can celebrate while flight keeps integrating.
    */
   celebrate: boolean;
+  /** 8th Tail cloak is up. */
+  stealth: boolean;
+  /**
+   * Opacity for the ship group while cloaked. The host advances the pulse
+   * clock only while play is running, so a pause freezes the pose.
+   */
+  stealthAlpha: number;
 }
 
 /** SVG offset for the band and ship while the player is dragging. */

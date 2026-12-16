@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
     "192.168.50.162",
     "192.168.50.38",
     "192.168.50.162",
+    "192.168.50.87",
     "::ffff:127.0.0.1",
   ],
   images: { unoptimized: true },

@@ -604,7 +604,7 @@ export function NoteheadApp() {
     stealthClockRef.current = 0;
     resume();
     if (tail === "none") {
-      if (stealthRef.current.engaged) publishStealth(disengageStealth());
+      if (stealthRef.current.engaged) publishStealth(disengageStealth(stealthRef.current));
       return;
     }
     publishStealth(toggleStealth(stealthRef.current));
@@ -2098,8 +2098,8 @@ export function NoteheadApp() {
         raf = window.requestAnimationFrame(loop);
         return;
       }
-      if (stealthRef.current.engaged) {
-        stealthClockRef.current += dt;
+      if (stealthRef.current.engaged || stealthRef.current.gauge < STEALTH_CAP) {
+        if (stealthRef.current.engaged) stealthClockRef.current += dt;
         publishStealthRef.current(stepStealth(stealthRef.current, dt));
       }
       // Enter stories wait for the arrival to finish: the ship has seated.

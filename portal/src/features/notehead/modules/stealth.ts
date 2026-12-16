@@ -4,57 +4,80 @@
  * This module only owns engage, drain, and pulse.
  */
 
-export const STEALTH_CAP = 50;
-/** Gauge points lost each second of played time. */
-export const STEALTH_DECAY_PER_SEC = 1;
+export const STEALTH_CAP = 64;
+/** Gauge points lost each second the cloak is up. A full bar lasts 8 seconds. */
+export const STEALTH_DECAY_PER_SEC = 8;
+/**
+ * Points restored each second the cloak is down. Exhausting the bar and
+ * dropping it with some left both fill back at this rate, and the cloak
+ * stays off until the bar is full.
+ */
+export const STEALTH_RECOVER_PER_SEC = STEALTH_DECAY_PER_SEC;
 /** Source loop was authored at this tempo; scale playback to the level BPM. */
 export const METRONOME_BPM = 115;
 
 export interface StealthState {
   engaged: boolean;
-  /** 0..STEALTH_CAP. Full on engage; empty ends the cloak. */
+  /** 0..STEALTH_CAP. Drains while engaged. Refills while the cloak is down. */
   gauge: number;
 }
 
 export function idleStealth(): StealthState {
-  return { engaged: false, gauge: 0 };
+  return { engaged: false, gauge: STEALTH_CAP };
+}
+
+/** The cloak can turn on only from a full bar. */
+export function stealthReady(state: StealthState): boolean {
+  return !state.engaged && state.gauge >= STEALTH_CAP;
 }
 
 /**
- * HUD reading for a tail meter. Armed and not yet engaged shows the full
- * charge. Engaged shows the live gauge. Null hides the meter.
+ * HUD reading for a tail meter. Armed and ready shows the full charge.
+ * Engaged, or refilling after a use, shows the live gauge. Null hides it.
  */
 export function stealthHud(
   armedTail: string | null,
   state: StealthState,
 ): number | null {
-  if (state.engaged || state.gauge > 0) return state.gauge;
+  if (state.engaged || state.gauge < STEALTH_CAP) return state.gauge;
   if (armedTail === "eighth") return STEALTH_CAP;
   return null;
 }
 
-export function engageStealth(): StealthState {
+export function engageStealth(prev: StealthState = idleStealth()): StealthState {
+  if (!stealthReady(prev)) return { engaged: false, gauge: prev.gauge };
   return { engaged: true, gauge: STEALTH_CAP };
 }
 
-export function disengageStealth(): StealthState {
-  return { engaged: false, gauge: 0 };
+/** Cloak off. The gauge stays so a partial bar can refill. */
+export function disengageStealth(prev: StealthState = idleStealth()): StealthState {
+  return { engaged: false, gauge: prev.gauge };
 }
 
-/** Press on the stick: on fills to 50, off clears. */
+/** Press on the stick: on from a full bar, off keeps whatever is left. */
 export function toggleStealth(prev: StealthState): StealthState {
-  return prev.engaged ? disengageStealth() : engageStealth();
+  if (prev.engaged) return disengageStealth(prev);
+  return engageStealth(prev);
 }
 
 /**
- * Drain while the cloak is up. Call only with played time (skip while the
- * radial, menu, story, or a region fade is holding the sim).
+ * Drain while the cloak is up, refill while it is down. Call only with
+ * played time (skip while the radial, menu, story, or a region fade is
+ * holding the sim). An empty bar ends the cloak and starts the same refill.
  */
 export function stepStealth(state: StealthState, dt: number): StealthState {
-  if (!state.engaged) return state;
-  const gauge = Math.max(0, state.gauge - STEALTH_DECAY_PER_SEC * Math.max(0, dt));
-  if (gauge <= 0) return disengageStealth();
-  return { engaged: true, gauge };
+  const step = Math.max(0, dt);
+  if (step === 0) return state;
+  if (state.engaged) {
+    const gauge = state.gauge - STEALTH_DECAY_PER_SEC * step;
+    if (gauge <= 0) return { engaged: false, gauge: 0 };
+    return { engaged: true, gauge };
+  }
+  if (state.gauge >= STEALTH_CAP) return state;
+  return {
+    engaged: false,
+    gauge: Math.min(STEALTH_CAP, state.gauge + STEALTH_RECOVER_PER_SEC * step),
+  };
 }
 
 /**

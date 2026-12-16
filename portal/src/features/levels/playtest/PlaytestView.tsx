@@ -51,6 +51,7 @@ import {
 import { REST_GLOW } from "../../notehead/modules/momentum";
 import { settingsStore } from "../../notehead/modules/settings";
 import {
+  STEALTH_CAP,
   disengageStealth,
   idleStealth,
   stealthOpacity,
@@ -490,7 +491,7 @@ export function PlaytestView({
   const engageTail = (tail: TailChoice) => {
     stealthClockRef.current = 0;
     if (tail === "none") {
-      if (stealthRef.current.engaged) publishStealth(disengageStealth());
+      if (stealthRef.current.engaged) publishStealth(disengageStealth(stealthRef.current));
       return;
     }
     publishStealth(toggleStealth(stealthRef.current));
@@ -572,8 +573,8 @@ export function PlaytestView({
       const live = sceneRef.current;
       let current = stateRef.current;
       if (current && live) {
-        if (stealthRef.current.engaged) {
-          stealthClockRef.current += real;
+        if (stealthRef.current.engaged || stealthRef.current.gauge < STEALTH_CAP) {
+          if (stealthRef.current.engaged) stealthClockRef.current += real;
           publishStealthRef.current(stepStealth(stealthRef.current, real));
         }
         const warping = current.warp !== null;

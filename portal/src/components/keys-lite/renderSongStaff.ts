@@ -153,7 +153,11 @@ function buildClefVoice(
   return { notes, ties, events };
 }
 
-function tagHandNotes(notes: StaveNote[], events: HandEvent[]) {
+function tagHandNotes(
+  notes: StaveNote[],
+  events: HandEvent[],
+  hand: "bass" | "chord",
+) {
   let index = 0;
   for (const event of events) {
     const count = durationPieces(event.beats).length;
@@ -161,6 +165,7 @@ function tagHandNotes(notes: StaveNote[], events: HandEvent[]) {
       const el = notes[index]?.getSVGElement();
       index += 1;
       if (!el || event.rest) continue;
+      el.setAttribute("data-song-hand", hand);
       el.setAttribute("data-song-pitches", event.pitches.join(" "));
       el.setAttribute("data-song-from", String(event.fromStep));
       el.setAttribute("data-song-to", String(event.toStep));
@@ -276,8 +281,8 @@ export async function renderSongStaff(
       trebleVoice.draw(ctx, treble);
       bassVoice.draw(ctx, bass);
     }
-    tagHandNotes(trebleBuilt.notes, trebleBuilt.events);
-    tagHandNotes(bassBuilt.notes, bassBuilt.events);
+    tagHandNotes(trebleBuilt.notes, trebleBuilt.events, "chord");
+    tagHandNotes(bassBuilt.notes, bassBuilt.events, "bass");
 
     for (const tie of trebleBuilt.ties) {
       drawnTies.push(
@@ -375,11 +380,20 @@ function paintGlyph(node: SVGElement, color: string) {
   node.setAttribute("stroke", color);
 }
 
-/** Tint the noteheads that are sounding. `stepIndex` of -1 clears every tint. */
+export type SongSolo = "off" | "right" | "left";
+
+function handIsAudible(hand: string | null, solo: SongSolo): boolean {
+  if (solo === "off") return true;
+  if (solo === "right") return hand === "chord";
+  return hand === "bass";
+}
+
+/** Tint the noteheads that are sounding. A solo leaves the other hand in ink. */
 export function paintSongNotes(
   container: HTMLElement,
   stepIndex: number,
   on: boolean,
+  solo: SongSolo = "off",
 ) {
   const groups = container.querySelectorAll<SVGGElement>("g.vf-stavenote");
   groups.forEach((group) => {
@@ -388,7 +402,9 @@ export function paintSongNotes(
     const pitches = (group.getAttribute("data-song-pitches") ?? "")
       .split(" ")
       .filter(Boolean);
-    const active = on && pitches.length > 0 && stepIndex >= from && stepIndex < to;
+    const audible = handIsAudible(group.getAttribute("data-song-hand"), solo);
+    const active =
+      on && audible && pitches.length > 0 && stepIndex >= from && stepIndex < to;
     const heads = group.querySelectorAll<SVGGElement>("g.vf-notehead");
     heads.forEach((head, index) => {
       const color = active ? colorForPitch(pitches[index] ?? pitches[0]) : INK;

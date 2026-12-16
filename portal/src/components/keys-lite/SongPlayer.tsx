@@ -21,6 +21,7 @@ import {
   paintSongNotes,
   renderSongStaff,
   type SongMeasureHit,
+  type SongSolo,
 } from "./renderSongStaff";
 import { beatMs } from "./timeline";
 import { stepToBar, type SongScore, type SongStep } from "./songs";
@@ -45,8 +46,17 @@ function classNames(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
 }
 
-function pitchesActive(step: SongStep | null): string[] {
+function nextSolo(solo: SongSolo): SongSolo {
+  if (solo === "off") return "right";
+  if (solo === "right") return "left";
+  return "off";
+}
+
+/** Notes that should sound and light up. Solo keeps one hand. */
+function heardPitches(step: SongStep | null, solo: SongSolo): string[] {
   if (!step || step.rest || step.bass == null) return [];
+  if (solo === "right") return [...step.chord];
+  if (solo === "left") return [step.bass];
   return [step.bass, ...step.chord];
 }
 
@@ -64,12 +74,14 @@ export function SongPlayer({
   const [soundOn, setSoundOn] = useState(true);
   const [labelMode, setLabelMode] = useState<LabelMode>("names");
   const [colorize, setColorize] = useState(false);
+  const [solo, setSolo] = useState<SongSolo>("off");
   const [levelUp, setLevelUp] = useState(false);
   const activeScore = levelUp && advanced ? advanced : score;
   const [playGen, setPlayGen] = useState(0);
   const [measures, setMeasures] = useState<SongMeasureHit[]>([]);
   const loopRef = useRef(loop);
   loopRef.current = loop;
+  const heardSolo = useRef<SongSolo>(solo);
 
   const staffHostRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -123,8 +135,8 @@ export function SongPlayer({
     const host = staffHostRef.current;
     if (!host || measures.length === 0) return;
     highlightSongBar(host, measures, activeBar);
-    paintSongNotes(host, stepIndex, colorize);
-  }, [activeBar, measures, stepIndex, colorize]);
+    paintSongNotes(host, stepIndex, colorize, solo);
+  }, [activeBar, measures, stepIndex, colorize, solo]);
 
   useEffect(() => {
     if (activeBar == null || !scrollerRef.current || !measures[activeBar]) return;
@@ -164,19 +176,21 @@ export function SongPlayer({
       if (status !== "playing") releaseChord();
       return;
     }
-    const pitches = pitchesActive(step);
+    const pitches = heardPitches(step, solo);
+    const soloChanged = heardSolo.current !== solo;
+    heardSolo.current = solo;
     if (pitches.length === 0) {
       releaseChord();
       return;
     }
     const prev = activeScore.steps[stepIndex - 1];
-    const prevPitches = pitchesActive(prev ?? null);
+    const prevPitches = heardPitches(prev ?? null, solo);
     const same =
       prevPitches.length === pitches.length &&
       prevPitches.every((pitch, index) => samePitch(pitch, pitches[index] ?? ""));
-    if (same) return;
+    if (same && !soloChanged) return;
     playChord(pitches);
-  }, [status, playGen, step, soundOn, activeScore.steps, stepIndex]);
+  }, [status, playGen, step, soundOn, solo, activeScore.steps, stepIndex]);
 
   useEffect(() => () => releaseChord(), []);
 
@@ -209,16 +223,25 @@ export function SongPlayer({
     if (!next) releaseChord();
     else if (playing && step) {
       resumePiano();
-      playChord(pitchesActive(step));
+      playChord(heardPitches(step, solo));
     } else {
       resumePiano();
     }
   }
 
+  const soloLabel = solo === "right" ? "Solo RH" : solo === "left" ? "Solo LH" : "";
   const lcd = step
     ? step.rest || step.bass == null
       ? `${step.section} · rest`
-      : `${step.section} · ${step.symbol} · LH ${step.bass} · RH ${step.chord.join(" ")}`
+      : [
+          step.section,
+          soloLabel,
+          step.symbol,
+          solo === "right" ? "" : `LH ${step.bass}`,
+          solo === "left" ? "" : `RH ${step.chord.join(" ")}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")
     : `${activeScore.title} · ${activeScore.key} · ${activeScore.bpm} bpm`;
 
   return (
@@ -232,6 +255,7 @@ export function SongPlayer({
       data-sound={soundOn ? "on" : "off"}
       data-labels={labelMode}
       data-colorize={colorize ? "on" : "off"}
+      data-solo={solo}
       data-level={levelUp ? "2" : "1"}
     >
       <div className="deck-screen">
@@ -265,18 +289,22 @@ export function SongPlayer({
           </div>
 
           <div className="song-piano-gutter">
-            <HandCue side="left" active={Boolean(step && !step.rest && step.bass)} />
+            <HandCue
+              side="left"
+              active={solo !== "right" && Boolean(step && !step.rest && step.bass)}
+            />
             <SongPiano
               whites={whites}
               blacks={blacks}
               width={pianoWidth}
               step={step}
+              solo={solo}
               labelMode={labelMode}
               colorize={colorize}
             />
             <HandCue
               side="right"
-              active={Boolean(step && !step.rest && step.chord.length)}
+              active={solo !== "left" && Boolean(step && !step.rest && step.chord.length)}
             />
           </div>
         </div>
@@ -338,6 +366,19 @@ export function SongPlayer({
           >
             <Palette aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            className="song-control"
+            aria-label={
+              solo === "right" ? "Solo right" : solo === "left" ? "Solo left" : "Solo off"
+            }
+            aria-pressed={solo !== "off"}
+            onClick={() => setSolo((current) => nextSolo(current))}
+          >
+            <span className="song-control-text" aria-hidden="true">
+              S
+            </span>
+          </button>
           {advanced ? (
             <button
               type="button"
@@ -390,6 +431,7 @@ function SongPiano({
   blacks,
   width,
   step,
+  solo,
   labelMode,
   colorize,
 }: {
@@ -397,12 +439,13 @@ function SongPiano({
   blacks: BlackKey[];
   width: number;
   step: SongStep | null;
+  solo: SongSolo;
   labelMode: LabelMode;
   colorize: boolean;
 }) {
   const resting = Boolean(step?.rest) || step?.bass == null;
-  const bass = resting ? null : step?.bass ?? null;
-  const chord = resting ? [] : (step?.chord ?? []);
+  const bass = resting || solo === "right" ? null : step?.bass ?? null;
+  const chord = resting || solo === "left" ? [] : (step?.chord ?? []);
 
   const isBass = (pitch: string) => bass != null && samePitch(pitch, bass);
   const isChord = (pitch: string) => chord.some((note) => samePitch(note, pitch));

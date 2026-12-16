@@ -199,7 +199,7 @@ import { arrive, loopBack, matchDeparture, type Departure } from "../routes/runt
 import { exitLeaves, switchRoute } from "../routes/switch";
 import { IntervalHud, type NotePulse } from "./IntervalHud";
 import { NoteTailSpec } from "./NoteTailSpec";
-import { markTutorialComplete, tutorialComplete } from "../modules/tutorial-progress";
+import { markTutorialComplete } from "../modules/tutorial-progress";
 import { LevelComplete } from "./LevelComplete";
 import {
   buildLevelReport,
@@ -1192,7 +1192,8 @@ export function NoteheadApp() {
       const scene = gameRoute.scenes.get(placeRef.current);
       if (!scene) return false;
       const leaving = scene.level.exits[departure.exit];
-      const plan = exitLeaves(leaving, tutorialComplete());
+      const eighthGathered = repairRef.current.tails.includes("eighth");
+      const plan = exitLeaves(leaving, eighthGathered);
       if (plan.kind === "loop") {
         const arrival = loopBack(scene, plan.enter);
         if (arrival.kind !== "enter") {

@@ -21,7 +21,7 @@ describe("route switcher", () => {
     });
   });
 
-  it("loops back until the tutorial is done, then leaves", () => {
+  it("loops back until the gate opens, then leaves", () => {
     const exit = { to: "watchers_1", route: "watchers", enter: "enter", loop: "enter-2" };
     expect(exitLeaves(exit, false)).toEqual({ kind: "loop", enter: "enter-2" });
     expect(exitLeaves(exit, true)).toEqual({
@@ -31,6 +31,18 @@ describe("route switcher", () => {
       entranceId: "enter",
     });
     expect(exitLeaves({ to: "landing" }, false)).toEqual({ kind: "route" });
+  });
+
+  it("holds stairs-zig exit-4 in zig until the 8th Tail is gathered", () => {
+    const exit = tutorial.scenes
+      .get("stairs-zig")!
+      .level.exits.find((door) => door.id === "exit-4");
+    expect(exitLeaves(exit, false)).toEqual({ kind: "loop", enter: "enter-2" });
+    expect(exitLeaves(exit, true)).toMatchObject({
+      kind: "handoff",
+      routeId: "watchers",
+      levelId: "watchers_1",
+    });
   });
 
   it("arrives at the other route's start entrance when none is named", () => {

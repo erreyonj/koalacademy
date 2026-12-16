@@ -189,7 +189,7 @@ export interface ExitOpening {
    */
   enter?: string;
   /**
-   * Entrance on this same level. Until the tutorial is finished, the ship
+   * Entrance on this same level. Until the 8th Tail is gathered, the ship
    * comes back in through it instead of leaving. After that, `route` / `to`
    * apply.
    */

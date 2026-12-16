@@ -32,15 +32,15 @@ export type ExitLeave =
 
 /**
  * Where this exit sends the ship. A `loop` entrance brings the ship back into
- * the same level until the tutorial is finished; after that, an external
- * route wins. Otherwise the exit stays in this route.
+ * the same level until `open` is true. After that, an external route wins.
+ * Otherwise the exit stays in this route.
  */
 export function exitLeaves(
   exit: Pick<ExitOpening, "route" | "to" | "enter" | "loop"> | undefined,
-  tutorialDone: boolean,
+  open: boolean,
 ): ExitLeave {
   const loop = exit?.loop?.trim() ?? "";
-  if (loop && !tutorialDone) return { kind: "loop", enter: loop };
+  if (loop && !open) return { kind: "loop", enter: loop };
   const hand = handoffOf(exit);
   if (hand) return { kind: "handoff", ...hand };
   return { kind: "route" };

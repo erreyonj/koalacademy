@@ -12,7 +12,8 @@ import "../../notehead/notehead.css";
 import { Band } from "../../notehead/components/Band";
 import { RegionFade, useRegionFade } from "../../notehead/components/RegionFade";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
-import { needsHtmlSky, VideoSky } from "../../notehead/components/VideoSky";
+import { LevelSky } from "../../notehead/components/Sky";
+import { skyTheme } from "../../notehead/modules/sky-bgs";
 import { BorealisMark } from "../../notehead/components/Borealis";
 import { ExitMark } from "../../notehead/components/ExitZone";
 import { WatcherMark } from "../../notehead/components/WatcherMark";
@@ -307,11 +308,6 @@ export function PlaytestView({
   const outer = outerRect(view);
 
   const svgRef = useRef<SVGSVGElement>(null);
-  const skyHostRef = useRef<HTMLDivElement>(null);
-  const skyFrameRef = useRef({ left: 0, top: 0, w: 0, h: 0 });
-  const [htmlSky, setHtmlSky] = useState(false);
-  const [skyFrame, setSkyFrame] = useState({ left: 0, top: 0, w: 0, h: 0 });
-  useEffect(() => setHtmlSky(needsHtmlSky()), []);
   const stateRef = useRef<PlaytestState | null>(null);
   const pullRef = useRef<Pull | null>(null);
   const accRef = useRef(0);
@@ -339,55 +335,6 @@ export function PlaytestView({
   const sceneRef = useRef(scene);
   const sessionRef = useRef(session);
   const [frame, setFrame] = useState<Frame | null>(null);
-
-  // WebKit paints a foreignObject video above the level. Keep the sky in HTML
-  // under this SVG, fitted to the playable frame as the camera moves.
-  useEffect(() => {
-    if (!htmlSky) return;
-    const svg = svgRef.current;
-    const host = skyHostRef.current;
-    if (!svg || !host) return;
-    const apply = (next: { left: number; top: number; w: number; h: number }) => {
-      host.style.transform = `translate(${next.left}px, ${next.top}px)`;
-      host.style.width = `${next.w}px`;
-      host.style.height = `${next.h}px`;
-      skyFrameRef.current = next;
-    };
-    const sync = () => {
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return;
-      const origin = svg.getBoundingClientRect();
-      const map = (x: number, y: number) => {
-        const p = svg.createSVGPoint();
-        p.x = x;
-        p.y = y;
-        return p.matrixTransform(ctm);
-      };
-      const a = map(0, 0);
-      const b = map(size.w, size.h);
-      const next = {
-        left: a.x - origin.left,
-        top: a.y - origin.top,
-        w: Math.max(0, b.x - a.x),
-        h: Math.max(0, b.y - a.y),
-      };
-      const prev = skyFrameRef.current;
-      if (
-        Math.abs(prev.left - next.left) <= 0.5 &&
-        Math.abs(prev.top - next.top) <= 0.5 &&
-        Math.abs(prev.w - next.w) <= 0.5 &&
-        Math.abs(prev.h - next.h) <= 0.5
-      ) {
-        return;
-      }
-      apply(next);
-      setSkyFrame(next);
-    };
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(svg);
-    return () => ro.disconnect();
-  }, [htmlSky, frame, size.w, size.h]);
 
   useEffect(() => {
     sceneRef.current = scene;
@@ -943,29 +890,6 @@ export function PlaytestView({
       data-level-id={level.id}
     >
       <div className="notehead-region-stage">
-      {htmlSky && (
-        <div
-          ref={skyHostRef}
-          className="editor-sky-host pointer-events-none absolute overflow-hidden"
-          aria-hidden="true"
-          style={{
-            left: 0,
-            top: 0,
-            width: skyFrame.w,
-            height: skyFrame.h,
-            transform: `translate(${skyFrame.left}px, ${skyFrame.top}px)`,
-          }}
-        >
-          <VideoSky
-            layer
-            crossfade={false}
-            skyId={level.sky}
-            portrait={view === "portrait"}
-            width={size.w}
-            height={size.h}
-          />
-        </div>
-      )}
       <svg
         ref={svgRef}
         data-testid="playtest-canvas"
@@ -985,32 +909,14 @@ export function PlaytestView({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        {htmlSky ? (
-          <>
-            <rect x={outer.x0} y={outer.y0} width={outer.x1 - outer.x0} height={-outer.y0} fill="#05080f" />
-            <rect x={outer.x0} y={size.h} width={outer.x1 - outer.x0} height={outer.y1 - size.h} fill="#05080f" />
-            <rect x={outer.x0} y={0} width={-outer.x0} height={size.h} fill="#05080f" />
-            <rect x={size.w} y={0} width={outer.x1 - size.w} height={size.h} fill="#05080f" />
-          </>
-        ) : (
-          <>
-            <rect
-              x={outer.x0}
-              y={outer.y0}
-              width={outer.x1 - outer.x0}
-              height={outer.y1 - outer.y0}
-              fill="#05080f"
-            />
-            <rect x={0} y={0} width={size.w} height={size.h} fill="#0b111d" />
-            <VideoSky
-              crossfade={false}
-              skyId={level.sky}
-              portrait={view === "portrait"}
-              width={size.w}
-              height={size.h}
-            />
-          </>
-        )}
+        <rect
+          x={outer.x0}
+          y={outer.y0}
+          width={outer.x1 - outer.x0}
+          height={outer.y1 - outer.y0}
+          fill={skyTheme(level.sky).top}
+        />
+        <LevelSky width={size.w} height={size.h} seedKey={level.id} skyId={level.sky} />
 
         <g pointerEvents="none">
           {preview.ledges.map((ledge) => {

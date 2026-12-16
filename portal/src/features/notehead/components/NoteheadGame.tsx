@@ -6,7 +6,7 @@ import { NoteheadApp } from "./NoteheadApp";
 
 /**
  * Notehead behind its boot screen. The shell holds the game back until every
- * sky video, the theme, the atmosphere and the sound effects are on this device.
+ * the theme, the atmosphere and the sound effects are on this device.
  */
 export function NoteheadGame() {
   return (

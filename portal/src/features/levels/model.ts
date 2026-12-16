@@ -9,7 +9,7 @@ import {
   isWatcherRhythm,
 } from "../notehead/modules/watchers";
 import { VOID_FLOWS } from "../notehead/modules/sim";
-import { isSkyBgId, SKY_BGS } from "../notehead/modules/sky-bgs";
+import { DEFAULT_SKY_ID, isLegacySkyId, isSkyBgId, SKY_BGS } from "../notehead/modules/sky-bgs";
 import {
   DEFAULT_TERRAIN_STYLE_ID,
   isTerrainStyleId,
@@ -1040,7 +1040,7 @@ function clean(lv: LevelSource): LevelFile {
     version: 1,
     id: lv.id,
     view: lv.view,
-    ...(lv.sky ? { sky: lv.sky } : {}),
+    ...(lv.sky && lv.sky !== DEFAULT_SKY_ID && !isLegacySkyId(lv.sky) ? { sky: lv.sky } : {}),
     ...(lv.terrainStyle && lv.terrainStyle !== DEFAULT_TERRAIN_STYLE_ID
       ? { terrainStyle: lv.terrainStyle }
       : {}),

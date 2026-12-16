@@ -12,6 +12,7 @@ import { Band } from "../notehead/components/Band";
 import { BorealisMark } from "../notehead/components/Borealis";
 import { TerrainMass } from "../notehead/components/TerrainMass";
 import { WatcherMark } from "../notehead/components/WatcherMark";
+import { skyTheme } from "../notehead/modules/sky-bgs";
 import { previewLevel } from "./adapter";
 import { bandEndsView, toView, viewSizeOf } from "./geometry";
 import { imageFileName, imageScale, type ImageFormat } from "./model";
@@ -65,8 +66,8 @@ function Artwork({ level, options }: { level: LevelFile; options: ImageOptions }
     >
       <defs>
         <linearGradient id={GRADIENT_ID} x1="0" y1="0" x2="0" y2="1">
-          <stop className="notehead-sky-top" offset="0" />
-          <stop className="notehead-sky-bottom" offset="1" />
+          <stop offset="0" stopColor={skyTheme(level.sky).top} />
+          <stop offset="1" stopColor={skyTheme(level.sky).bottom} />
         </linearGradient>
         <clipPath id={CLIP_ID}>
           <rect x={0} y={0} width={size.w} height={size.h} />

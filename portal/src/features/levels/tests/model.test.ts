@@ -215,13 +215,21 @@ describe("model", () => {
     );
   });
 
-  it("keeps a known sky and rejects an unknown one", () => {
-    const withSky = { ...sample(), sky: "motion-1" };
+  it("keeps a known sky, drops Night and retired motion ids, and rejects an unknown one", () => {
+    const withSky = { ...sample(), sky: "ion" };
     expect(validateLevel(withSky)).toEqual([]);
     const parsed = parseLevel(JSON.stringify(withSky));
-    expect(parsed.ok && parsed.level.sky).toBe("motion-1");
-    expect(validateLevel({ ...sample(), sky: "motion-2" })).toEqual([]);
-    expect(validateLevel({ ...sample(), sky: "motion-3" })).toEqual([]);
+    expect(parsed.ok && parsed.level.sky).toBe("ion");
+    expect(validateLevel({ ...sample(), sky: "ember" })).toEqual([]);
+    expect(validateLevel({ ...sample(), sky: "hard-invert" })).toEqual([]);
+
+    const night = parseLevel(JSON.stringify({ ...sample(), sky: "night" }));
+    expect(night.ok && night.level.sky).toBeUndefined();
+    for (const retired of ["motion-1", "motion-2", "motion-3"]) {
+      expect(validateLevel({ ...sample(), sky: retired })).toEqual([]);
+      const legacy = parseLevel(JSON.stringify({ ...sample(), sky: retired }));
+      expect(legacy.ok && legacy.level.sky).toBeUndefined();
+    }
 
     const missing = sample();
     expect(validateLevel(missing)).toEqual([]);
@@ -230,7 +238,7 @@ describe("model", () => {
     if (plain.ok) expect(plain.level.sky).toBeUndefined();
 
     const unknown = { ...sample(), sky: "nope" };
-    expect(validateLevel(unknown).join("\n")).toMatch(/sky must be one of motion-1, motion-2, motion-3/);
+    expect(validateLevel(unknown).join("\n")).toMatch(/sky must be one of night, ion, ember, hard-invert/);
   });
 
   it("strips unknown keys when parsing", () => {

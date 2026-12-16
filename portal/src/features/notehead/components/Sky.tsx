@@ -3,7 +3,8 @@
 import { memo, type ReactNode } from "react";
 import { useSettings } from "../hooks/useSettings";
 import { seeded } from "../modules/rand";
-import { regionData } from "../modules/regions";
+import { regionData, skySeedOf } from "../modules/regions";
+import { skyTheme, type SkyTheme } from "../modules/sky-bgs";
 import {
   LANDSCAPE_VIEW,
   isLandscapeRegion,
@@ -26,14 +27,14 @@ function seedFor(regionId: RegionId): number {
   return regionData(regionId)?.skySeed ?? LAUNCH_SEED;
 }
 
-const TINTS = ["#ffffff", "#d6e6ff", "#a9c9f5"] as const;
 const TONES = ["cloud", "wash", "band"] as const;
 
 interface Star {
   x: number;
   y: number;
   r: number;
-  tint: string;
+  /** Index into the theme's star colors, chosen when the field is built. */
+  tint: number;
   alpha: number;
   /** Twinkle phase, seconds. Only the near glints use it. */
   delay: number;
@@ -64,17 +65,14 @@ function frameFor(regionId: RegionId): SvgViewSize {
     : svgViewFor(regionId);
 }
 
-function buildSky(regionId: RegionId): SkyField {
-  const { w: W, h: H } = frameFor(regionId);
-  // Wide worlds pan, so each lagging layer needs field past the rock or the window runs off it.
-  const pad = isWideRegion(regionId) ? 0.5 : 0;
+function buildField(W: number, H: number, seed: number, pad: number): SkyField {
   const padX = W * pad;
   const padY = H * pad;
   const spanX = W + padX * 2;
   const spanY = H + padY * 2;
   const k = Math.max(1, Math.round(W / LANDSCAPE_VIEW.w));
   const area = (spanX / W) * (spanY / H);
-  const rand = seeded(seedFor(regionId));
+  const rand = seeded(seed);
 
   const nebulas: Nebula[] = [];
   for (let index = 0; index < 6; index++) {
@@ -97,7 +95,7 @@ function buildSky(regionId: RegionId): SkyField {
       x: -padX + rand() * spanX,
       y: -padY + rand() * spanY,
       r: 0.2 + size * size * size * 0.75,
-      tint: TINTS[Math.floor(rand() * TINTS.length)] ?? TINTS[0],
+      tint: Math.floor(rand() * 3),
       alpha: 0.35 + rand() * 0.65,
       delay: rand() * 5.6,
     };
@@ -111,7 +109,7 @@ function buildSky(regionId: RegionId): SkyField {
       x: -padX + rand() * spanX,
       y: -padY + rand() * spanY,
       r: 1.6 + rand() * 1.5,
-      tint: TINTS[index % TINTS.length] ?? TINTS[0],
+      tint: index % 3,
       alpha: 0.7 + rand() * 0.3,
       delay: rand() * 5.6,
     });
@@ -125,10 +123,137 @@ const fields = new Map<RegionId, SkyField>();
 function skyFor(regionId: RegionId): SkyField {
   let field = fields.get(regionId);
   if (!field) {
-    field = buildSky(regionId);
+    const { w, h } = frameFor(regionId);
+    field = buildField(w, h, seedFor(regionId), isWideRegion(regionId) ? 0.5 : 0);
     fields.set(regionId, field);
   }
   return field;
+}
+
+const levelFields = new Map<string, SkyField>();
+
+function levelField(width: number, height: number, seedKey: string): SkyField {
+  const key = `${seedKey}:${width}x${height}`;
+  let field = levelFields.get(key);
+  if (!field) {
+    field = buildField(width, height, skySeedOf(seedKey), 0);
+    levelFields.set(key, field);
+  }
+  return field;
+}
+
+function scopeId(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_-]/g, "") || "sky";
+}
+
+function SkyPaint({
+  field,
+  theme,
+  scope,
+  still,
+}: {
+  field: SkyField;
+  theme: SkyTheme;
+  scope: string;
+  still: boolean;
+}) {
+  const { w: W, h: H } = field;
+  const coreOpacity = theme.invert ? 0.92 : 0.7;
+  const haloOpacity = theme.invert ? 0.72 : 0.28;
+  return (
+    <g className="notehead-sky" data-still={still ? "on" : "off"} pointerEvents="none">
+      <defs>
+        <linearGradient id={`nh-sky-void-${scope}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={theme.top} />
+          <stop offset="1" stopColor={theme.bottom} />
+        </linearGradient>
+        {theme.nebulas.map((nebula, index) => (
+          <radialGradient key={index} id={`nh-sky-n${index}-${scope}`}>
+            <stop offset="0" stopColor={nebula.core} stopOpacity={coreOpacity} />
+            <stop offset="0.55" stopColor={nebula.halo} stopOpacity={haloOpacity} />
+            <stop offset="1" stopColor={nebula.halo} stopOpacity={0} />
+          </radialGradient>
+        ))}
+      </defs>
+      <rect width={W} height={H} fill={`url(#nh-sky-void-${scope})`} />
+      <Depth depth={FAR}>
+        {field.nebulas.map((blob, index) => {
+          const tone = TONES.indexOf(blob.tone);
+          return (
+            <ellipse
+              key={index}
+              cx={blob.x}
+              cy={blob.y}
+              rx={blob.rx}
+              ry={blob.ry}
+              opacity={blob.alpha}
+              fill={`url(#nh-sky-n${tone}-${scope})`}
+              transform={`rotate(${blob.turn.toFixed(1)} ${blob.x.toFixed(1)} ${blob.y.toFixed(1)})`}
+            />
+          );
+        })}
+      </Depth>
+      <Depth depth={MID}>
+        {field.stars.map((star, index) => (
+          <circle
+            key={index}
+            cx={star.x}
+            cy={star.y}
+            r={star.r}
+            fill={theme.stars[star.tint] ?? theme.stars[0]}
+            opacity={star.alpha}
+          />
+        ))}
+      </Depth>
+      <Depth depth={NEAR}>
+        {field.nearStars.map((star, index) => (
+          <circle
+            key={index}
+            cx={star.x}
+            cy={star.y}
+            r={star.r * 1.8}
+            fill={theme.stars[star.tint] ?? theme.stars[0]}
+            opacity={star.alpha}
+          />
+        ))}
+        {field.glints.map((star, index) => (
+          <path
+            key={index}
+            className="notehead-sky-twinkle"
+            d={glintPath(star.r)}
+            fill={theme.stars[star.tint] ?? theme.stars[0]}
+            opacity={star.alpha}
+            style={{ animationDelay: `-${star.delay.toFixed(2)}s` }}
+            transform={`translate(${star.x.toFixed(1)} ${star.y.toFixed(1)})`}
+          />
+        ))}
+      </Depth>
+    </g>
+  );
+}
+
+/** The authored sky for an editor or playtest frame. Always drawn. */
+export function LevelSky({
+  width,
+  height,
+  seedKey,
+  skyId,
+}: {
+  width: number;
+  height: number;
+  seedKey: string;
+  skyId?: string;
+}) {
+  const settings = useSettings();
+  const field = levelField(width, height, seedKey);
+  return (
+    <SkyPaint
+      field={field}
+      theme={skyTheme(skyId)}
+      scope={scopeId(`level-${seedKey}-${width}`)}
+      still={settings.reduceMotion}
+    />
+  );
 }
 
 /** Four-point star, pinched at the waist. */
@@ -151,86 +276,14 @@ function Depth({ depth, children }: { depth: number; children: ReactNode }) {
  */
 export const Sky = memo(function Sky({ regionId }: { regionId: RegionId }) {
   const settings = useSettings();
-  const field = skyFor(regionId);
-  const { w: W, h: H } = field;
   if (!settings.videoSky) return null;
+  const skyId = regionData(regionId)?.sky;
   return (
-    <g
-      className="notehead-sky"
-      data-still={settings.reduceMotion ? "on" : "off"}
-      pointerEvents="none"
-    >
-      <defs>
-        <linearGradient id={`nh-sky-void-${regionId}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" className="notehead-sky-top" />
-          <stop offset="1" className="notehead-sky-bottom" />
-        </linearGradient>
-        <radialGradient id={`nh-sky-cloud-${regionId}`}>
-          <stop offset="0" className="notehead-sky-cloud" stopOpacity="0.7" />
-          <stop offset="0.62" className="notehead-sky-cloud" stopOpacity="0.28" />
-          <stop offset="1" stopColor="transparent" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={`nh-sky-wash-${regionId}`}>
-          <stop offset="0" className="notehead-sky-wash" stopOpacity="0.55" />
-          <stop offset="0.58" className="notehead-sky-wash" stopOpacity="0.22" />
-          <stop offset="1" stopColor="transparent" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={`nh-sky-band-${regionId}`}>
-          <stop offset="0" className="notehead-sky-band" stopOpacity="0.5" />
-          <stop offset="0.62" className="notehead-sky-band" stopOpacity="0.18" />
-          <stop offset="1" stopColor="transparent" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect width={W} height={H} fill={`url(#nh-sky-void-${regionId})`} />
-      <Depth depth={FAR}>
-        {field.nebulas.map((blob, index) => (
-          <ellipse
-            key={index}
-            cx={blob.x}
-            cy={blob.y}
-            rx={blob.rx}
-            ry={blob.ry}
-            opacity={blob.alpha}
-            fill={`url(#nh-sky-${blob.tone}-${regionId})`}
-            transform={`rotate(${blob.turn.toFixed(1)} ${blob.x.toFixed(1)} ${blob.y.toFixed(1)})`}
-          />
-        ))}
-      </Depth>
-      <Depth depth={MID}>
-        {field.stars.map((star, index) => (
-          <circle
-            key={index}
-            cx={star.x}
-            cy={star.y}
-            r={star.r}
-            fill={star.tint}
-            opacity={star.alpha}
-          />
-        ))}
-      </Depth>
-      <Depth depth={NEAR}>
-        {field.nearStars.map((star, index) => (
-          <circle
-            key={index}
-            cx={star.x}
-            cy={star.y}
-            r={star.r * 1.8}
-            fill={star.tint}
-            opacity={star.alpha}
-          />
-        ))}
-        {field.glints.map((star, index) => (
-          <path
-            key={index}
-            className="notehead-sky-twinkle"
-            d={glintPath(star.r)}
-            fill={star.tint}
-            opacity={star.alpha}
-            style={{ animationDelay: `-${star.delay.toFixed(2)}s` }}
-            transform={`translate(${star.x.toFixed(1)} ${star.y.toFixed(1)})`}
-          />
-        ))}
-      </Depth>
-    </g>
+    <SkyPaint
+      field={skyFor(regionId)}
+      theme={skyTheme(skyId)}
+      scope={scopeId(regionId)}
+      still={settings.reduceMotion}
+    />
   );
 });

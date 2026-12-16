@@ -945,7 +945,7 @@ export function hitsVoid(
  * Easy void rescue: auto-engage the Anachrometer when the hull is this close
  * to a void boundary (logical units). Farther out, flight is unchanged.
  */
-export const VOID_RESCUE_RANGE = 340;
+export const VOID_RESCUE_RANGE = 357;
 
 /**
  * The first void warning fires this many drawn hulls before the rescue warp,

@@ -30,7 +30,8 @@ type TailSlotId = "none" | "quarter" | "eighth" | "sixteenth" | "half";
 
 /**
  * Wheel order. Swipe up brings the next slot into the center.
- * Only the bare ship and the gathered 8th Tail have art. The others show a build mark.
+ * Starts on no tail. Only the bare ship and the gathered 8th Tail have art.
+ * The others show a build mark.
  */
 const SLOTS: { id: TailSlotId; art: string | null; playable: TailChoice }[] = [
   { id: "none", art: noneArt.src, playable: "none" },
@@ -40,7 +41,7 @@ const SLOTS: { id: TailSlotId; art: string | null; playable: TailChoice }[] = [
   { id: "half", art: null, playable: "none" },
 ];
 
-const EIGHTH_SLOT = SLOTS.findIndex((slot) => slot.id === "eighth");
+const NONE_SLOT = SLOTS.findIndex((slot) => slot.id === "none");
 
 /**
  * Left-side Note-Tail stick.
@@ -75,7 +76,7 @@ export function TailStick({
   const startRef = useRef({ x: 0, y: 0 });
   const [pullY, setPullY] = useState(0);
   const [current, setCurrent] = useState<TailChoice | null>(null);
-  const [slot, setSlot] = useState(EIGHTH_SLOT);
+  const [slot, setSlot] = useState(NONE_SLOT);
   const slotRef = useRef(slot);
   slotRef.current = slot;
   const onArmRef = useRef(onArm);

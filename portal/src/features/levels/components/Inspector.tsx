@@ -40,7 +40,9 @@ import { axisOf, DEFAULT_SPAN_VIEW, exitRange, openingFor } from "../tools/gestu
 import {
   CHASE_BOUNDARY_PRESETS,
   DEFAULT_CHASE_BOUNDARY,
+  DEFAULT_IN_RANGE,
   DEFAULT_TEMPO,
+  MIN_TEMPO,
 } from "../../notehead/modules/watchers";
 import {
   WATCHER_FACING_LABELS,
@@ -693,11 +695,23 @@ export function Inspector({
                 );
               })}
             </div>
+            <NumberField
+              label="Range"
+              value={spot.inRange ?? DEFAULT_IN_RANGE}
+              onCommit={(n) =>
+                edit(
+                  patchWatcher(level, spot.id, {
+                    inRange: n === DEFAULT_IN_RANGE || !(n > 0) ? undefined : n,
+                  }),
+                )
+              }
+            />
             <p className="text-[10px] leading-snug text-zinc-500">
               Steps one scan heading per rhythm attack, then holds one beat. The
-              cone lights while the ship is inside it, and the watcher walks
-              that way until its body reaches the leash. A cloaked ship is
-              invisible. Leash is the chase radius in view units.
+              cone lights while the ship is inside it. A chase walks that way
+              until the ship is inside Range, then holds and fires. The leash
+              still ends a chase that cannot close. A cloaked ship is invisible.
+              Leash and Range are view units.
             </p>
           </Section>
         );
@@ -759,11 +773,11 @@ export function Inspector({
                 return;
               }
               const n = Number(text);
-              if (!Number.isFinite(n) || n <= 0) {
+              if (!Number.isFinite(n)) {
                 setTempoText(level.tempo === undefined ? "" : String(level.tempo));
                 return;
               }
-              const next = round2(n);
+              const next = round2(Math.max(n, MIN_TEMPO));
               const tempo = next === DEFAULT_TEMPO ? undefined : next;
               if (tempo !== level.tempo) edit({ ...level, tempo });
               else setTempoText(level.tempo === undefined ? "" : String(level.tempo));
@@ -778,7 +792,7 @@ export function Inspector({
           />
         </Row>
         <p className="text-[10px] leading-snug text-zinc-500">
-          Changing the view keeps logical coordinates, so shapes re-project. A wide level uses a larger world with one scale on both axes, so a portrait or landscape shape sits in its lower-left. Wide plays through a camera that follows the ship. Portrait plays that background's portrait video. Pick the background and terrain style under Design. Tempo is beats per minute for Watchers. Blank is {DEFAULT_TEMPO}.
+          Changing the view keeps logical coordinates, so shapes re-project. A wide level uses a larger world with one scale on both axes, so a portrait or landscape shape sits in its lower-left. Wide plays through a camera that follows the ship. Portrait plays that background's portrait video. Pick the background and terrain style under Design. Tempo is beats per minute for Watchers. Blank is {DEFAULT_TEMPO}, and {MIN_TEMPO} is the slowest.
         </p>
         <p className="text-xs text-zinc-400">
           {level.terrain.length} terrain, {level.bands.length} bands, {level.borealis.length} Borealis,{" "}

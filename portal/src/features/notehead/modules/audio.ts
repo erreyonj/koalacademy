@@ -6,6 +6,7 @@
 
 import { resolveAsset } from "../../games/asset-preload";
 import { effectiveLevels, settingsStore } from "./settings";
+import { DEFAULT_TEMPO } from "./watchers";
 
 let audioCtx: AudioContext | null = null;
 let climbOsc: OscillatorNode | null = null;
@@ -133,7 +134,7 @@ const STEALTH_METRONOME_BPM = 115;
 const STEALTH_METRONOME_VOLUME = 0.55;
 let stealthMetronome: HTMLAudioElement | null = null;
 let stealthMetronomeWanted = false;
-let stealthMetronomeTempo = 74;
+let stealthMetronomeTempo = DEFAULT_TEMPO;
 
 function musicScale(): number {
   const settings = settingsStore.get();
@@ -153,8 +154,7 @@ function syncStealthMetronome(): void {
     stealthMetronome.loop = true;
     stealthMetronome.preload = "auto";
   }
-  const bpm =
-    stealthMetronomeTempo > 0 ? stealthMetronomeTempo : STEALTH_METRONOME_BPM;
+  const bpm = Math.max(stealthMetronomeTempo, DEFAULT_TEMPO);
   stealthMetronome.playbackRate = bpm / STEALTH_METRONOME_BPM;
   stealthMetronome.volume = Math.min(1, STEALTH_METRONOME_VOLUME * level);
   if (!stealthMetronome.paused) return;
@@ -167,13 +167,13 @@ function syncStealthMetronome(): void {
 /** Loop the 8th Tail click track at the level BPM. Safe to call twice. */
 export function startStealthMetronome(tempo: number): void {
   stealthMetronomeWanted = true;
-  stealthMetronomeTempo = tempo > 0 ? tempo : 74;
+  stealthMetronomeTempo = tempo >= DEFAULT_TEMPO ? tempo : DEFAULT_TEMPO;
   syncStealthMetronome();
 }
 
 /** Keep the click track in time when the ship changes levels. */
 export function setStealthMetronomeTempo(tempo: number): void {
-  stealthMetronomeTempo = tempo > 0 ? tempo : 74;
+  stealthMetronomeTempo = tempo >= DEFAULT_TEMPO ? tempo : DEFAULT_TEMPO;
   if (stealthMetronome) {
     stealthMetronome.playbackRate =
       stealthMetronomeTempo / STEALTH_METRONOME_BPM;
@@ -185,7 +185,7 @@ export function setStealthMetronomeTempo(tempo: number): void {
  * Call when the world clock restarts at 0, so the track and the level share a downbeat.
  */
 export function alignStealthMetronome(tempo: number): void {
-  stealthMetronomeTempo = tempo > 0 ? tempo : 74;
+  stealthMetronomeTempo = tempo >= DEFAULT_TEMPO ? tempo : DEFAULT_TEMPO;
   if (!stealthMetronome) return;
   stealthMetronome.playbackRate = stealthMetronomeTempo / STEALTH_METRONOME_BPM;
   try {
@@ -806,7 +806,7 @@ export const THEME_SRC = new URL(
 ).href;
 
 /**
- * Everything the game plays besides the theme and sky video, for the boot
+ * Everything the game plays besides the theme, for the boot
  * screen to download up front. `group` is the checklist heading.
  */
 export const AUDIO_PRELOAD: readonly {

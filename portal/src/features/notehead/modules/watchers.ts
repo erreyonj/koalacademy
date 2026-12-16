@@ -10,7 +10,8 @@
  * chase: the eye turns toward the notehead and the body walks that way until
  * its center crosses the leash, then it walks home and resumes the scan.
  * A cloaked ship is not in the cone and cancels a chase already under way.
- * Nothing here spends hull.
+ * Inside `inRange` the body holds and a shot leaves on each rhythm attack.
+ * Callers spend hull when a body circle or a shot meets the ship.
  */
 import type {
   LevelView,
@@ -33,12 +34,32 @@ export const WATCHER_CONE_LEN = 70;
 /** Half-angle of the vision cone, in radians. */
 export const WATCHER_CONE_HALF = (18 * Math.PI) / 180;
 
-export const DEFAULT_TEMPO = 74;
+/** Slowest level tempo, in beats per minute. Also the tempo when none is stored. */
+export const MIN_TEMPO = 115;
+export const DEFAULT_TEMPO = MIN_TEMPO;
+
+/** A stored tempo, or {@link DEFAULT_TEMPO} when it is missing or below the floor. */
+export function resolveTempo(tempo: number | undefined): number {
+  return tempo !== undefined && tempo >= MIN_TEMPO ? tempo : DEFAULT_TEMPO;
+}
 
 /** Default leash radius in view units. The body center may not cross it. */
 export const DEFAULT_CHASE_BOUNDARY = 80;
+/**
+ * Default hold radius in view units. Pursuit stops here so the body does
+ * not walk onto the ship. Wider than the touch circle, inside a default leash.
+ */
+export const DEFAULT_IN_RANGE = 36;
 /** View units per second while closing on a ship or walking home. */
 export const WATCHER_PURSUE_SPEED = 40;
+/** View units per second for a shot along the eye. Faster than the walk. */
+export const WATCHER_SHOT_SPEED = 160;
+/** How long a miss stipple or a hull absorption stays on screen. */
+export const WATCHER_SHOT_TAIL = 0.2;
+/** Seconds before another body overlap can spend hull. Shots ignore this. */
+export const WATCHER_TOUCH_GRACE = 0.6;
+/** Extra view units around a shot so the rectangle meets the hull, not only its center. */
+const SHOT_PAD = 1.2;
 
 /** Editor presets for the chase leash (view units). */
 export const CHASE_BOUNDARY_PRESETS = [80, 100, 120, 140, 160] as const;
@@ -83,10 +104,9 @@ function fromViewPoint(x: number, y: number, view: LevelView): { x: number; y: n
   return { x: x * (world.w / size.w), y: (size.h - y) * (world.h / size.h) };
 }
 
-/** Seconds for one beat at the level tempo. Missing or non-positive → 74 BPM. */
+/** Seconds for one beat at the level tempo. Missing or below {@link MIN_TEMPO} → 115 BPM. */
 export function secondsPerBeat(tempo: number | undefined): number {
-  const bpm = tempo !== undefined && tempo > 0 ? tempo : DEFAULT_TEMPO;
-  return 60 / bpm;
+  return 60 / resolveTempo(tempo);
 }
 
 /**
@@ -181,6 +201,26 @@ export function positionsOf(
 export function chaseBoundaryOf(spot: Pick<WatcherSpot, "chaseBoundary">): number {
   const r = spot.chaseBoundary;
   return r !== undefined && r > 0 ? r : DEFAULT_CHASE_BOUNDARY;
+}
+
+/** Hold radius in view units. Pursuit stops when the ship is inside it. */
+export function inRangeOf(spot: Pick<WatcherSpot, "inRange">): number {
+  const r = spot.inRange;
+  return r !== undefined && r > 0 ? r : DEFAULT_IN_RANGE;
+}
+
+/**
+ * Attack onsets with `from < t <= to`. The rest beat has none. A step that
+ * does not move forward in time crosses nothing, including a rewind.
+ */
+export function onsetsBetween(
+  from: number,
+  to: number,
+  tempo: number | undefined,
+  rhythm: readonly number[],
+): number {
+  if (!(to > from)) return 0;
+  return Math.max(0, attackCount(to, tempo, rhythm) - attackCount(from, tempo, rhythm));
 }
 
 /**
@@ -353,9 +393,10 @@ function clampToLeash(
 
 /**
  * One watcher frame. Scanning uses the beat clock. A ship in the cone starts
- * a chase along the eye. The chase ends when the body center reaches the
- * leash or the ship cloaks; either way the sentry walks back to the post
- * before it will look again.
+ * a chase along the eye. Inside `inRange` the body holds and keeps the eye
+ * on the ship. The chase ends when a step would cross the leash while the
+ * ship is still out of range, or when the ship cloaks. Either way the sentry
+ * walks back to the post before it will look again.
  */
 export function stepWatchers(
   spots: readonly WatcherSpot[],
@@ -388,10 +429,16 @@ export function stepWatchers(
 
     if (mode === "pursue") {
       aim = facingToward(at, shipView, aim);
-      const moved = stepAlongEye(at, aim, step, shipView);
-      const clamped = clampToLeash(home, moved, chaseBoundaryOf(spot));
-      at = clamped.at;
-      if (clamped.hit) mode = "return";
+      const gapX = shipView.x - at.x;
+      const gapY = shipView.y - at.y;
+      const dist = Math.hypot(gapX, gapY);
+      const hold = inRangeOf(spot);
+      if (dist > hold) {
+        const moved = stepAlongEye(at, aim, Math.min(step, dist - hold), shipView);
+        const clamped = clampToLeash(home, moved, chaseBoundaryOf(spot));
+        at = clamped.at;
+        if (clamped.hit) mode = "return";
+      }
     } else if (mode === "return") {
       aim = facingToward(at, home, aim);
       at = stepAlongEye(at, aim, step, home);
@@ -434,4 +481,171 @@ export function liveWatchers(
       alert: !cloaked && shipInCone({ x, y }, facing, ship, view),
     };
   });
+}
+
+/**
+ * True when the watcher body circle meets the ship hull circle. Both radii
+ * are view units. Paint order does not matter: this is the logical overlap.
+ */
+export function watcherTouchesShip(
+  watcher: { x: number; y: number },
+  ship: { x: number; y: number },
+  view: LevelView,
+  hullRadius: number,
+): boolean {
+  const at = toViewPoint(watcher.x, watcher.y, view);
+  const body = toViewPoint(ship.x, ship.y, view);
+  const reach = WATCHER_R + Math.max(0, hullRadius);
+  const dx = at.x - body.x;
+  const dy = at.y - body.y;
+  return dx * dx + dy * dy <= reach * reach;
+}
+
+export type WatcherShotPhase = "fly" | "dissolve" | "absorb";
+
+/** A rectangle along a watcher's eye. `dissolve` is a miss. `absorb` hit the hull. */
+export interface WatcherShot {
+  id: string;
+  watcherId: string;
+  /** World position of the rectangle. */
+  x: number;
+  y: number;
+  facing: WatcherFacing;
+  phase: WatcherShotPhase;
+  /** Seconds into dissolve or absorb. */
+  age: number;
+  /** View units already flown from the muzzle. */
+  traveled: number;
+  /** View units from the muzzle before a miss breaks apart. The hold radius. */
+  range: number;
+}
+
+function shotHitsHull(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  ship: { x: number; y: number },
+  hullRadius: number,
+): boolean {
+  const vx = to.x - from.x;
+  const vy = to.y - from.y;
+  const wx = ship.x - from.x;
+  const wy = ship.y - from.y;
+  const len2 = vx * vx + vy * vy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2));
+  const dx = from.x + vx * t - ship.x;
+  const dy = from.y + vy * t - ship.y;
+  const reach = Math.max(0, hullRadius) + SHOT_PAD;
+  return dx * dx + dy * dy <= reach * reach;
+}
+
+/**
+ * Advance shots and fire one rectangle per rhythm attack while a chase is
+ * holding inside `inRange`. A miss breaks apart at that range. A hull touch
+ * becomes an absorption and counts in `hits`. Shots already flying keep
+ * going after the chase ends.
+ */
+export function stepWatcherShots(
+  spots: readonly WatcherSpot[],
+  motion: readonly WatcherMotion[],
+  prev: readonly WatcherShot[],
+  dt: number,
+  tempo: number | undefined,
+  view: LevelView,
+  elapsedSeconds: number,
+  prevElapsed: number,
+  ship: { x: number; y: number },
+  hullRadius: number,
+): { shots: WatcherShot[]; hits: number } {
+  const dtSafe = Math.max(0, dt);
+  const shipView = toViewPoint(ship.x, ship.y, view);
+  const next: WatcherShot[] = [];
+  let hits = 0;
+
+  for (const shot of prev) {
+    if (shot.phase !== "fly") {
+      const age = shot.age + dtSafe;
+      if (age < WATCHER_SHOT_TAIL) next.push({ ...shot, age });
+      continue;
+    }
+    const dir = FORWARD[shot.facing];
+    const at = toViewPoint(shot.x, shot.y, view);
+    const room = Math.max(0, shot.range - shot.traveled);
+    const travel = Math.min(WATCHER_SHOT_SPEED * dtSafe, room);
+    const moved = { x: at.x + dir.x * travel, y: at.y + dir.y * travel };
+    const traveled = shot.traveled + travel;
+    const world = fromViewPoint(moved.x, moved.y, view);
+    if (shotHitsHull(at, moved, shipView, hullRadius)) {
+      hits += 1;
+      const atShip = fromViewPoint(shipView.x, shipView.y, view);
+      next.push({
+        ...shot,
+        x: atShip.x,
+        y: atShip.y,
+        traveled,
+        phase: "absorb",
+        age: 0,
+      });
+    } else if (traveled >= shot.range - 1e-4) {
+      next.push({
+        ...shot,
+        x: world.x,
+        y: world.y,
+        traveled: shot.range,
+        phase: "dissolve",
+        age: 0,
+      });
+    } else {
+      next.push({ ...shot, x: world.x, y: world.y, traveled });
+    }
+  }
+
+  for (const spot of spots) {
+    const run = motion.find((item) => item.id === spot.id);
+    if (!run || run.mode !== "pursue") continue;
+    const at = toViewPoint(run.x, run.y, view);
+    const dx = shipView.x - at.x;
+    const dy = shipView.y - at.y;
+    const hold = inRangeOf(spot);
+    if (dx * dx + dy * dy > hold * hold) continue;
+    const rhythm = rhythmOf(spot);
+    const born = onsetsBetween(prevElapsed, elapsedSeconds, tempo, rhythm);
+    if (born <= 0) continue;
+    const dir = FORWARD[run.aim];
+    const muzzle = WATCHER_R * 1.05;
+    const from = { x: at.x + dir.x * muzzle, y: at.y + dir.y * muzzle };
+    const world = fromViewPoint(from.x, from.y, view);
+    const stamp = attackCount(elapsedSeconds, tempo, rhythm);
+    for (let k = 0; k < born; k++) {
+      const id = `${spot.id}#${stamp}#${k}`;
+      if (shotHitsHull(from, from, shipView, hullRadius)) {
+        hits += 1;
+        const atShip = fromViewPoint(shipView.x, shipView.y, view);
+        next.push({
+          id,
+          watcherId: spot.id,
+          x: atShip.x,
+          y: atShip.y,
+          facing: run.aim,
+          phase: "absorb",
+          age: 0,
+          traveled: 0,
+          range: hold,
+        });
+      } else {
+        next.push({
+          id,
+          watcherId: spot.id,
+          x: world.x,
+          y: world.y,
+          facing: run.aim,
+          phase: "fly",
+          age: 0,
+          traveled: 0,
+          range: hold,
+        });
+      }
+    }
+  }
+
+  return { shots: next, hits };
 }

@@ -1,9 +1,9 @@
 /**
- * Watcher sentry mark: pointy hex body, slit eye on the facing seam, and a
- * vision cone. Drawn in view space (+y down). Facing is an eight-way
- * heading: 0 N … 7 NW. Each step takes the short arc, so a gap in the scan
- * swings back across the open headings instead of the long way into the
- * wall. The pupil stays fixed to the mauve tip seam.
+ * Watcher sentry mark: a dark mass held in a pale wireframe, a flat eye
+ * opening on the facing side, and a vision cone. Drawn in view space (+y
+ * down). Facing is an eight-way heading: 0 N … 7 NW. Each step takes the
+ * short arc, so a gap in the scan swings back across the open headings
+ * instead of the long way into the wall. The eye stays on the facing side.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -18,36 +18,121 @@ export type { WatcherFacing };
 
 export { WATCHER_CONE_HALF, WATCHER_CONE_LEN, WATCHER_R };
 
-const MAUVE = "#8E4B6A";
-const BEIGE = "#C4B49A";
-const SEAM = "#0a0a0c";
-const CONE = "#6a6e74";
+/** Cool slate. The alert still uses the cone's warning yellow. */
+const CONE = "#8e98a6";
+const CAGE = "#e7e2d8";
+const SUBSTANCE = "#141c2c";
+const SUBSTANCE_LIT = "#2a3a52";
+/** Flat opening. No iris, no pupil. */
+const EYE = "#d5d8de";
 
 /** One eighth-turn. Short enough that a sixteenth still reads as a sweep. */
 const TURN_MS = 180;
 
-/** Pointy-top hex vertices in local SVG space (tip at (0, −R)). */
-function hexVerts(r: number): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = [];
+const PHI = (1 + Math.sqrt(5)) / 2;
+
+interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Unit icosahedron. Edge length is 2. */
+function icoVerts(): Vec3[] {
+  const verts: Vec3[] = [];
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1]) {
+      verts.push({ x: 0, y: s, z: t * PHI });
+      verts.push({ x: s, y: t * PHI, z: 0 });
+      verts.push({ x: t * PHI, y: 0, z: s });
+    }
+  }
+  return verts;
+}
+
+/** Oblique view so the cage reads as a volume, with the mass toward the cone. */
+function projectCage(r: number): { x: number; y: number; z: number }[] {
+  const yaw = 0.9;
+  const pitch = 0.75;
+  const roll = 0.4;
+  const fit = r * 0.5;
+  return icoVerts().map((p) => {
+    const x1 = p.x * Math.cos(yaw) + p.z * Math.sin(yaw);
+    const z1 = -p.x * Math.sin(yaw) + p.z * Math.cos(yaw);
+    const y2 = p.y * Math.cos(pitch) - z1 * Math.sin(pitch);
+    const z2 = p.y * Math.sin(pitch) + z1 * Math.cos(pitch);
+    const x3 = x1 * Math.cos(roll) - y2 * Math.sin(roll);
+    const y3 = x1 * Math.sin(roll) + y2 * Math.cos(roll);
+    return { x: x3 * fit, y: -y3 * fit, z: z2 };
+  });
+}
+
+function cageEdges(r: number): { d: string; z: number }[] {
+  const raw = icoVerts();
+  const pts = projectCage(r);
+  const edges: { d: string; z: number }[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    for (let j = i + 1; j < raw.length; j++) {
+      const a = raw[i]!;
+      const b = raw[j]!;
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      const dz = a.z - b.z;
+      const dist = dx * dx + dy * dy + dz * dz;
+      if (dist > 4.2 || dist < 3.6) continue;
+      const p = pts[i]!;
+      const q = pts[j]!;
+      edges.push({
+        d: `M ${p.x.toFixed(2)} ${p.y.toFixed(2)} L ${q.x.toFixed(2)} ${q.y.toFixed(2)}`,
+        z: (p.z + q.z) / 2,
+      });
+    }
+  }
+  edges.sort((a, b) => a.z - b.z);
+  return edges;
+}
+
+/** Irregular mass, biased toward the facing side so it fills the cage. */
+function substancePath(r: number): string {
+  const s = r * 0.76;
+  const ring: [number, number][] = [
+    [0.04, -1.12],
+    [0.62, -0.82],
+    [1.0, -0.18],
+    [0.74, 0.42],
+    [0.16, 0.68],
+    [-0.42, 0.52],
+    [-0.96, 0.02],
+    [-0.58, -0.72],
+  ];
+  const n = ring.length;
+  const at = (i: number) => ring[(i + n) % n]!;
+  const start = at(0);
+  let d = `M ${(start[0] * s).toFixed(2)} ${(start[1] * s).toFixed(2)}`;
+  for (let i = 0; i < n; i++) {
+    const a = at(i - 1);
+    const b = at(i);
+    const c = at(i + 1);
+    const e = at(i + 2);
+    const c1x = b[0] + (c[0] - a[0]) / 6;
+    const c1y = b[1] + (c[1] - a[1]) / 6;
+    const c2x = c[0] - (e[0] - b[0]) / 6;
+    const c2y = c[1] - (e[1] - b[1]) / 6;
+    d += ` C ${(c1x * s).toFixed(2)} ${(c1y * s).toFixed(2)} ${(c2x * s).toFixed(2)} ${(c2y * s).toFixed(2)} ${(c[0] * s).toFixed(2)} ${(c[1] * s).toFixed(2)}`;
+  }
+  return `${d} Z`;
+}
+
+/** Flat polygonal opening on the facing side. */
+function eyePath(r: number): string {
+  const cy = -r * 0.22;
+  const er = r * 0.24;
+  const pts: string[] = [];
   for (let i = 0; i < 6; i++) {
     const a = -Math.PI / 2 + (i * Math.PI) / 3;
-    out.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
+    pts.push(`${(Math.cos(a) * er * 0.92).toFixed(2)} ${(cy + Math.sin(a) * er).toFixed(2)}`);
   }
-  return out;
-}
-
-function tri(a: { x: number; y: number }, b: { x: number; y: number }): string {
-  return `M 0 0 L ${a.x.toFixed(2)} ${a.y.toFixed(2)} L ${b.x.toFixed(2)} ${b.y.toFixed(2)} Z`;
-}
-
-function diamond(cx: number, cy: number, along: number, across: number): string {
-  // Thin diamond along −y (facing tip): tips at ±along on the seam, ±across across it.
-  return [
-    `M ${cx.toFixed(2)} ${(cy - along).toFixed(2)}`,
-    `L ${(cx + across).toFixed(2)} ${cy.toFixed(2)}`,
-    `L ${cx.toFixed(2)} ${(cy + along).toFixed(2)}`,
-    `L ${(cx - across).toFixed(2)} ${cy.toFixed(2)} Z`,
-  ].join(" ");
+  return `M ${pts.join(" L ")} Z`;
 }
 
 function conePath(r: number, len: number, half: number): string {
@@ -63,7 +148,7 @@ function conePath(r: number, len: number, half: number): string {
   ].join(" ");
 }
 
-/** Stationary Watcher: hex body, slit eye, vision cone. */
+/** Watcher: substance in a wireframe, flat eye opening, vision cone. */
 export function WatcherMark({
   x,
   y,
@@ -127,24 +212,13 @@ export function WatcherMark({
     return () => cancelAnimationFrame(raf);
   }, [facing, snap]);
   const r = WATCHER_R;
-  const verts = hexVerts(r);
-  // Two mauve triangles share the tip (vertex 0): (0,1) and (5,0).
-  const mauve = [tri(verts[0]!, verts[1]!), tri(verts[5]!, verts[0]!)];
-  const beige = [
-    tri(verts[1]!, verts[2]!),
-    tri(verts[2]!, verts[3]!),
-    tri(verts[3]!, verts[4]!),
-    tri(verts[4]!, verts[5]!),
-  ];
+  const edges = cageEdges(r);
+  const split = edges.findIndex((edge) => edge.z >= 0);
+  const back = split === -1 ? edges : edges.slice(0, split);
+  const front = split === -1 ? [] : edges.slice(split);
   const gradId = `watcher-cone-${testId}`;
+  const massId = `watcher-mass-${testId}`;
   const coneColor = alert ? "#ffe27a" : CONE;
-  // Cartoon eye on the facing seam (~3× the old slit), looking toward the cone.
-  const eyeCy = -r * 0.38;
-  const scleraAlong = r * 0.58;
-  const scleraAcross = r * 0.36;
-  const irisR = r * 0.28;
-  const pupilR = r * 0.14;
-  const glintR = r * 0.08;
 
   return (
     <g
@@ -173,36 +247,38 @@ export function WatcherMark({
         </g>
       )}
 
-      {beige.map((d, i) => (
-        <path key={`b${i}`} d={d} fill={BEIGE} stroke={SEAM} strokeWidth={0.45} strokeLinejoin="round" />
-      ))}
-      {mauve.map((d, i) => (
-        <path key={`m${i}`} d={d} fill={MAUVE} stroke={SEAM} strokeWidth={0.45} strokeLinejoin="round" />
+      {back.map((edge, i) => (
+        <path
+          key={`back${i}`}
+          d={edge.d}
+          fill="none"
+          stroke={CAGE}
+          strokeWidth={0.38}
+          strokeLinejoin="round"
+          opacity={0.4}
+        />
       ))}
 
-      {/* Cartoon eye: big almond sclera, round iris/pupil, bright glint */}
-      <path
-        d={diamond(0, eyeCy, scleraAlong, scleraAcross)}
-        fill="#f7f1e6"
-        stroke={SEAM}
-        strokeWidth={0.7}
-        strokeLinejoin="round"
-      />
-      <circle cx={0} cy={eyeCy - r * 0.06} r={irisR} fill={MAUVE} stroke={SEAM} strokeWidth={0.35} />
-      <circle cx={0} cy={eyeCy - r * 0.06} r={pupilR} fill="#121014" />
-      <circle
-        cx={-r * 0.1}
-        cy={eyeCy - r * 0.18}
-        r={glintR}
-        fill="#fffdf8"
-      />
-      <circle
-        cx={r * 0.08}
-        cy={eyeCy + r * 0.02}
-        r={glintR * 0.45}
-        fill="#fffdf8"
-        opacity={0.7}
-      />
+      <defs>
+        <radialGradient id={massId} cx="42%" cy="38%" r="68%">
+          <stop offset="0" stopColor={SUBSTANCE_LIT} />
+          <stop offset="1" stopColor={SUBSTANCE} />
+        </radialGradient>
+      </defs>
+      <path d={substancePath(r)} fill={`url(#${massId})`} />
+
+      {front.map((edge, i) => (
+        <path
+          key={`front${i}`}
+          d={edge.d}
+          fill="none"
+          stroke={CAGE}
+          strokeWidth={0.48}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      ))}
+      <path d={eyePath(r)} fill={EYE} />
 
       {selected && (
         <circle

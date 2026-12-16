@@ -1,7 +1,7 @@
 import type { Borealis } from "./borealis";
 import type { NoteTail } from "./note-tail";
 import type { Ledge, Region, ShotSample } from "./sim";
-import type { LiveWatcher } from "./watchers";
+import type { LiveWatcher, WatcherShot } from "./watchers";
 
 export type GesturePhase =
   | "idle"
@@ -33,6 +33,8 @@ export interface FrameGesture {
   noteTail: NoteTail | null;
   /** Watchers this frame: scan facing, or the eye toward the ship while chasing. */
   watchers: readonly LiveWatcher[];
+  /** Rectangles in flight, miss stipple, and hull absorptions. */
+  shots: readonly WatcherShot[];
   /** Logical height of the slingshot guide line, while that lesson is live. */
   guide: number | null;
   /**

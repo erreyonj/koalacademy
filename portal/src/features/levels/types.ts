@@ -89,6 +89,12 @@ export interface WatcherSpot {
    * (see `DEFAULT_CHASE_BOUNDARY`). Leaving it ends a chase and resyncs.
    */
   chaseBoundary?: number;
+  /**
+   * Hold radius in view units. Absent means the default (see
+   * `DEFAULT_IN_RANGE`). A chase stops here and fires instead of walking
+   * onto the ship. The leash still ends a chase that cannot close.
+   */
+  inRange?: number;
 }
 
 /**
@@ -224,7 +230,7 @@ export interface LevelFile {
   watchers?: WatcherSpot[];
   /**
    * Area tempo in beats per minute. Watchers turn on this clock.
-   * Absent means 74. The metronome track will share it later.
+   * Absent means 115, which is also the slowest tempo.
    */
   tempo?: number;
   /**

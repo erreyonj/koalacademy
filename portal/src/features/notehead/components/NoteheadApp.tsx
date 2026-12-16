@@ -70,11 +70,15 @@ import {
   type StealthState,
 } from "../modules/stealth";
 import {
-  DEFAULT_TEMPO,
+  resolveTempo,
   liveWatchers,
   nextDownbeat,
+  stepWatcherShots,
   stepWatchers,
+  watcherTouchesShip,
+  WATCHER_TOUCH_GRACE,
   type WatcherMotion,
+  type WatcherShot,
 } from "../modules/watchers";
 import {
   chartShotSolid,
@@ -124,6 +128,7 @@ import {
   aimFromPull,
   fromSvgPoint,
   hitsVoid,
+  hullRadii,
   VOID_RESCUE_RANGE,
   voidHullGap,
   voidWarnRange,
@@ -267,10 +272,6 @@ const PULL_HINT_IDLE_MS = 12_000;
 const PAGE_CONTROL_SELECTOR =
   "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-tail-stick, .nh-level-complete";
 
-function levelTempo(tempo: number | undefined): number {
-  return tempo !== undefined && tempo > 0 ? tempo : DEFAULT_TEMPO;
-}
-
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -358,6 +359,11 @@ export function NoteheadApp() {
    */
   const worldClockRef = useRef(0);
   const watcherMotionRef = useRef<WatcherMotion[]>([]);
+  const watcherShotsRef = useRef<WatcherShot[]>([]);
+  /** World clock at the previous watcher step, so a shot fires once per onset. */
+  const watcherClockPrevRef = useRef(0);
+  /** World clock before another body overlap can spend hull. */
+  const watcherTouchGraceRef = useRef(0);
   const originX = useRef(0);
   const originY = useRef(0);
   const [placeId, setPlaceId] = useState<string>(gameRoute.origin);
@@ -547,7 +553,7 @@ export function NoteheadApp() {
   };
 
   const currentTempo = () =>
-    levelTempo(routeRef.current.scenes.get(placeRef.current)?.level.tempo);
+    resolveTempo(routeRef.current.scenes.get(placeRef.current)?.level.tempo);
 
   /** The click track takes over on a downbeat. Arming only schedules that. */
   const startTailMusic = () => {
@@ -1062,8 +1068,11 @@ export function NoteheadApp() {
       tRef.current = 0;
       worldClockRef.current = 0;
       watcherMotionRef.current = [];
+      watcherShotsRef.current = [];
+      watcherClockPrevRef.current = 0;
+      watcherTouchGraceRef.current = 0;
       if (tailMusicOnRef.current) {
-        alignStealthMetronome(levelTempo(scene?.level.tempo));
+        alignStealthMetronome(resolveTempo(scene?.level.tempo));
       } else if (tailMusicAtRef.current !== null) {
         tailMusicAtRef.current = 0;
       }
@@ -1478,6 +1487,7 @@ export function NoteheadApp() {
           watcherMotionRef.current,
           stealthRef.current.engaged,
         ),
+        shots: watcherShotsRef.current,
         bandBreak: bandBreakRef.current,
         guide: (() => {
           const lesson = slingshotNow();
@@ -2268,16 +2278,64 @@ export function NoteheadApp() {
       const watcherDt = anachronDt(dt, timeScaleRef.current, watcherAvatar);
       worldClockRef.current += watcherDt;
       const watcherLevelNow = routeRef.current.scenes.get(placeRef.current)?.level;
+      const watcherSpots = watcherLevelNow?.watchers ?? [];
+      const watcherView = watcherLevelNow?.view ?? "portrait";
       watcherMotionRef.current = stepWatchers(
-        watcherLevelNow?.watchers ?? [],
+        watcherSpots,
         watcherMotionRef.current,
         watcherDt,
         watcherLevelNow?.tempo,
-        watcherLevelNow?.view ?? "portrait",
+        watcherView,
         worldClockRef.current,
         bodyRef.current,
         stealthRef.current.engaged,
       );
+      const hull = hullRadii(placeRef.current);
+      const hullRadius = Math.max(hull.rx, hull.ry);
+      const shotStep = stepWatcherShots(
+        watcherSpots,
+        watcherMotionRef.current,
+        watcherShotsRef.current,
+        watcherDt,
+        watcherLevelNow?.tempo,
+        watcherView,
+        worldClockRef.current,
+        watcherClockPrevRef.current,
+        bodyRef.current,
+        hullRadius,
+      );
+      watcherShotsRef.current = shotStep.shots;
+      watcherClockPrevRef.current = worldClockRef.current;
+      let watcherHits = shotStep.hits;
+      const touching =
+        phaseRef.current !== "breach" &&
+        phaseRef.current !== "dissolve" &&
+        watcherMotionRef.current.some((motion) =>
+          watcherTouchesShip(motion, bodyRef.current, watcherView, hullRadius),
+        );
+      if (touching && worldClockRef.current >= watcherTouchGraceRef.current) {
+        watcherHits += 1;
+        watcherTouchGraceRef.current = worldClockRef.current + WATCHER_TOUCH_GRACE;
+      }
+      if (
+        watcherHits > 0 &&
+        phaseRef.current !== "breach" &&
+        phaseRef.current !== "dissolve" &&
+        hullEnabled(difficultyRef.current)
+      ) {
+        const prevHp = hpRef.current;
+        let nextHp = prevHp;
+        for (let i = 0; i < watcherHits; i++) {
+          nextHp = applyLandingHit(nextHp, difficultyRef.current);
+        }
+        if (nextHp !== prevHp) {
+          stingRef.current = 1;
+          playHullHit();
+          setHull(nextHp);
+          if (nextHp <= 0) handleHullBreach(prevHp, nextHp);
+          else teachHullDamage(prevHp, nextHp);
+        }
+      }
       const tailMusicAt = tailMusicAtRef.current;
       if (tailMusicAt !== null && worldClockRef.current >= tailMusicAt) {
         startTailMusicRef.current();

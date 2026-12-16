@@ -42,8 +42,8 @@ export function statusLine(state: PlaytestState, session: PlaySession): string {
 /**
  * The game's HUD, driven by the playtest. Tonation is the session bank:
  * collecting fills it with the game's rules, and the toolbar can still set it.
- * Hull stays a display value. Reuses the game's classes so it reads like the
- * real thing.
+ * Hull starts as the session value. A playtest run can pass `hullNow` so a
+ * hit drops a pip without writing that back to the saved session.
  */
 export function PlayHud({
   state,
@@ -54,6 +54,7 @@ export function PlayHud({
   regenSeconds = null,
   stealth = null,
   armedTail = null,
+  hullNow,
 }: {
   state: PlaytestState;
   session: PlaySession;
@@ -69,9 +70,12 @@ export function PlayHud({
   stealth?: StealthState | null;
   /** Tail marked on the stick. A metered tail shows its meter before engage. */
   armedTail?: string | null;
+  /** Pips for this run. Absent uses the session hull. */
+  hullNow?: number;
 }) {
   const badge = warpBadge(state, session);
   const stealthMeter = stealth ? stealthHud(armedTail, stealth) : null;
+  const hullShown = hullNow ?? session.hull;
   return (
     <div
       className="pointer-events-none absolute left-3 top-3 z-[2] max-w-[calc(100%-1.5rem)] rounded bg-zinc-950/80 px-3 py-2"
@@ -123,7 +127,7 @@ export function PlayHud({
           aria-label="Hull"
           aria-valuemin={0}
           aria-valuemax={HULL_MAX}
-          aria-valuenow={session.hull}
+          aria-valuenow={hullShown}
           data-testid="play-hud-hull"
         >
           <span>hull</span>
@@ -132,7 +136,7 @@ export function PlayHud({
               <span
                 key={index}
                 className={
-                  index < session.hull
+                  index < hullShown
                     ? "notehead-hull-pip is-on"
                     : "notehead-hull-pip"
                 }

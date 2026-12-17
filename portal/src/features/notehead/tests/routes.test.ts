@@ -132,8 +132,10 @@ describe("route registry", () => {
   });
 
   it("buildLevelScene explains a level it cannot play", () => {
-    const level = { ...getRoute().levels[0]!, exits: [] };
-    expect(() => buildLevelScene(level)).toThrow(/no exit/);
+    const level = getRoute().levels[0]!;
+    // An exit is not required to build a scene. A missing Enter point is.
+    expect(buildLevelScene({ ...level, exits: [] }).openings).toEqual([]);
+    expect(() => buildLevelScene({ ...level, enters: [] })).toThrow(/no enter/);
   });
 });
 

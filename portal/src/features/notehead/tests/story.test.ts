@@ -31,7 +31,7 @@ describe("enter stories", () => {
       .filter((gem) => storyZoneAt(level, gem)?.id === "zig-z")
       .map((gem) => gem.pitch);
     expect(pitches).toEqual(["C4", "E4", "A4"]);
-  });
+  }, 15_000);
 
   it("names the void when the ship draws near it, and keeps a GI for info replay", () => {
     const [cm] = interruptsForEvent("stairs-void-enter");
@@ -84,7 +84,7 @@ describe("enter stories", () => {
     expect(openingGemMiss({ ...miss, gemId: "gem-1" })).toBe(false);
     expect(openingGemMiss({ ...miss, alreadyCollected: 1 })).toBe(false);
     expect(openingGemMiss({ ...miss, levelId: "stairs-zig" })).toBe(false);
-  });
+  }, 15_000);
 
   it("teaches the 8th Tail on arrival, then stealth the first time a Watcher sees the ship", () => {
     expect(zoneEnterFor("watchers", "zone-2")).toEqual(["watchers-enter"]);

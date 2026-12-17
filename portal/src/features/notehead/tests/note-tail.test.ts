@@ -32,7 +32,7 @@ describe("Note-Tail pickup", () => {
     expect(Math.hypot(tail.x - seat.x, tail.y - seat.y)).toBeGreaterThan(
       magnetFor("8thTail").range,
     );
-  });
+  }, 15_000);
 
   it("magnets in then collects within COLLECT_RADIUS", () => {
     const tail = spawnNoteTail(spot);

@@ -210,6 +210,7 @@ import {
 import { HullCueMark } from "./ExitZone";
 import { RegionFade, useRegionFade } from "./RegionFade";
 import { StartScreen } from "./StartScreen";
+import { MapStick } from "./MapStick";
 import { StoryInterrupt } from "./StoryInterrupt";
 import { SvgNoteheadView } from "./SvgNoteheadView";
 import "../notehead.css";
@@ -271,7 +272,7 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-tail-stick, .nh-level-complete";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-tail-stick, .nh-map-stick, .nh-planet-map, .nh-level-complete";
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -412,6 +413,10 @@ export function NoteheadApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuOpenRef = useRef(false);
   const [tailRadialOpen, setTailRadialOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const mapOpenRef = useRef(false);
+  const [planetOpen, setPlanetOpen] = useState(false);
+  const planetOpenRef = useRef(false);
   const tailRadialOpenRef = useRef(false);
   const [stealth, setStealth] = useState<StealthState>(idleStealth);
   /** Tail marked on the stick. A metered tail shows its meter before engage. */
@@ -603,6 +608,54 @@ export function NoteheadApp() {
     if (!tailRadialOpenRef.current) return;
     tailRadialOpenRef.current = false;
     setTailRadialOpen(false);
+  };
+
+  const closeLevelMap = () => {
+    mapOpenRef.current = false;
+    setMapOpen(false);
+  };
+
+  const closePlanetMap = () => {
+    planetOpenRef.current = false;
+    setPlanetOpen(false);
+  };
+
+  /** Drop a pull in progress so the map can hold the ship where it is. */
+  const cancelPullForMap = () => {
+    if (phaseRef.current !== "pulling") return;
+    aimRef.current = { power: 0, angle: 0 };
+    setAimTone(null);
+    phaseRef.current = bodyRef.current.restingOn ? "idle" : "flight";
+    setPhase(phaseRef.current);
+  };
+
+  const mapAvailable = () =>
+    screenPhaseRef.current === "play" &&
+    routeRef.current.id === "watchers" &&
+    !cutsceneOpenRef.current &&
+    !menuOpenRef.current &&
+    !tailRadialOpenRef.current &&
+    phaseRef.current !== "breach" &&
+    phaseRef.current !== "dissolve" &&
+    phaseRef.current !== "sparkle";
+
+  const onMapTap = () => {
+    if (planetOpenRef.current) return;
+    if (mapOpenRef.current) {
+      closeLevelMap();
+      return;
+    }
+    if (!mapAvailable()) return;
+    cancelPullForMap();
+    mapOpenRef.current = true;
+    setMapOpen(true);
+  };
+
+  const onPlanetPull = () => {
+    if (planetOpenRef.current || !mapAvailable()) return;
+    cancelPullForMap();
+    planetOpenRef.current = true;
+    setPlanetOpen(true);
   };
 
   const engageTail = (tail: TailChoice) => {
@@ -1026,6 +1079,10 @@ export function NoteheadApp() {
         repair = { ...repair, anachrometer: true };
       }
       placeRef.current = id;
+      mapOpenRef.current = false;
+      planetOpenRef.current = false;
+      setMapOpen(false);
+      setPlanetOpen(false);
       enterIdRef.current = opts?.enterId ?? null;
       repairRef.current = repair;
       visitRef.current = emptyVisit(id);
@@ -1512,6 +1569,7 @@ export function NoteheadApp() {
               settingsRef.current.reduceMotion,
             )
           : 1,
+        map: mapOpenRef.current,
       };
       view.frame(sample, regionById(regionId), gesture);
     };
@@ -2105,7 +2163,9 @@ export function NoteheadApp() {
       if (
         cutsceneOpenRef.current ||
         menuOpenRef.current ||
-        tailRadialOpenRef.current
+        tailRadialOpenRef.current ||
+        mapOpenRef.current ||
+        planetOpenRef.current
       ) {
         paint();
         raf = window.requestAnimationFrame(loop);
@@ -2421,8 +2481,10 @@ export function NoteheadApp() {
       return;
     }
     if (phaseRef.current === "sparkle" || phaseRef.current === "breach" || phaseRef.current === "dissolve") return;
-    // The overview is open. This tap only brings the camera back to the ship.
-    if (viewRef.current?.zoomedOut()) {
+    if (planetOpenRef.current) return;
+    // The idle overview is open. This tap only brings the camera back to the ship.
+    // The level map stays out so a tap can preview Borealis instead.
+    if (!mapOpenRef.current && viewRef.current?.zoomedOut()) {
       viewRef.current.recall();
       return;
     }
@@ -2456,6 +2518,8 @@ export function NoteheadApp() {
         return;
       }
     }
+    // Level map: the camera stays wide and the ship does not launch.
+    if (mapOpenRef.current) return;
     // Easy already opened a warp for a nearby void: this press aims it.
     if (
       phaseRef.current === "flight" &&
@@ -2517,7 +2581,7 @@ export function NoteheadApp() {
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (cutsceneOpenRef.current) return;
+    if (cutsceneOpenRef.current || mapOpenRef.current || planetOpenRef.current) return;
     if (phaseRef.current !== "pulling") return;
     const host = hostRef.current;
     if (!host) return;
@@ -2544,6 +2608,13 @@ export function NoteheadApp() {
       host.releasePointerCapture(event.pointerId);
     }
 
+    if (
+      (mapOpenRef.current || planetOpenRef.current) &&
+      phaseRef.current === "pulling"
+    ) {
+      cancelPullForMap();
+      return;
+    }
     // Still resolve an in-flight pull if the GI/CM opened mid-gesture.
     if (cutsceneOpenRef.current && phaseRef.current !== "pulling") return;
     if (phaseRef.current !== "pulling") return;
@@ -2781,6 +2852,13 @@ export function NoteheadApp() {
             className="notehead-scene"
             ref={hostRef}
           />
+          {screenPhase === "play" && routeId === "watchers" ? (
+            <MapStick
+              open={mapOpen}
+              onTap={onMapTap}
+              onPullDown={onPlanetPull}
+            />
+          ) : null}
           {screenPhase !== "start" && repair.tails.includes("eighth") ? (
             <TailStick
               variant="gutter"
@@ -2802,6 +2880,26 @@ export function NoteheadApp() {
             </>
           ) : null}
           <RegionFade phase={regionFade.phase} />
+          {planetOpen ? (
+            <div
+              className="nh-planet-map"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Planet map"
+              data-testid="planet-map"
+              onPointerDown={(event) => {
+                event.stopPropagation();
+              }}
+            >
+              <div className="nh-planet-map-card">
+                <p className="nh-planet-map-title">Planet map</p>
+                <p className="nh-planet-map-copy">This chart is still being drawn.</p>
+                <button type="button" onClick={closePlanetMap}>
+                  Close
+                </button>
+              </div>
+            </div>
+          ) : null}
           {activeInterrupt ? (
             <StoryInterrupt
               interrupt={activeInterrupt}

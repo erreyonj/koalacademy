@@ -58,6 +58,8 @@ export interface FrameGesture {
    * clock only while play is running, so a pause freezes the pose.
    */
   stealthAlpha: number;
+  /** Level map is open: hold the camera on the whole level. */
+  map?: boolean;
 }
 
 /** SVG offset for the band and ship while the player is dragging. */

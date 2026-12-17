@@ -182,6 +182,7 @@ export class SvgNoteheadView implements NoteheadView {
           settingsStore.get().idleOverview,
         dt,
         still: this.still,
+        pinned: gesture.map === true,
       });
     }
     const win = windowOf(this.camera, world);

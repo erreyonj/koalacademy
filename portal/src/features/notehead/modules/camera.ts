@@ -60,6 +60,11 @@ export interface CameraInput {
   dt: number;
   /** Reduced motion: no easing, the window goes where it is headed. */
   still?: boolean;
+  /**
+   * Hold the whole level in frame. The window does not follow the ship,
+   * and the idle timer stays at zero so releasing the pin eases back in.
+   */
+  pinned?: boolean;
 }
 
 function clamp(n: number, lo: number, hi: number): number {
@@ -124,13 +129,14 @@ export function cameraTarget(
 
 export function stepCamera(camera: CameraState, input: CameraInput): CameraState {
   const { world, ship, calm, dt } = input;
-  const idle = calm ? camera.idle + dt : 0;
-  const overview = idle >= IDLE_OVERVIEW_S;
+  const pinned = input.pinned === true;
+  const idle = pinned ? 0 : calm ? camera.idle + dt : 0;
+  const overview = pinned || idle >= IDLE_OVERVIEW_S;
   const target = cameraTarget(world, ship, overview);
 
   const teleported = Math.hypot(ship.x - camera.sx, ship.y - camera.sy) > TELEPORT;
-  if (teleported) return { ...followCamera(world, ship), idle: 0 };
-  if (input.still) return { ...target, idle };
+  if (teleported && !pinned) return { ...followCamera(world, ship), idle: 0 };
+  if (input.still) return { ...target, idle, sx: ship.x, sy: ship.y };
 
   const follow = 1 - Math.exp(-FOLLOW_RATE * dt);
   const zoom = 1 - Math.exp(-ZOOM_RATE * dt);

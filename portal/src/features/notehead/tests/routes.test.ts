@@ -27,7 +27,9 @@ describe("route registry", () => {
       "landing",
       "stairs-zig",
       "8thTail",
+      "level-1",
     ]);
+    expect(route.levels.find((level) => level.id === "level-1")?.hidden).toBe(true);
     expect(getRoute()).toBe(route);
   });
 

@@ -60,6 +60,8 @@ export interface FrameGesture {
   stealthAlpha: number;
   /** Level map is open: hold the camera on the whole level. */
   map?: boolean;
+  /** Gem id to flash while a story card points at the first Borealis. */
+  cueGem?: string;
 }
 
 /** SVG offset for the band and ship while the player is dragging. */

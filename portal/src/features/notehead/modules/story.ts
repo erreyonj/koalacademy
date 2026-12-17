@@ -17,7 +17,10 @@ export type StoryEventId =
   | "zig-perspective-enter"
   | "stairs-void-enter"
   | "stairs-void-tip"
-  | "8thTail1-enter";
+  | "8thTail1-enter"
+  | "watchers-enter"
+  | "watchers-spotted"
+  | "watchers-order";
 
 /** Optional one-shot SFX when a CM/GI line begins. */
 export type StoryLineSfx = "anach-repair";
@@ -34,8 +37,21 @@ export interface StoryInterrupt {
   /**
    * Stays up until that control is used. Taps, keys, and Escape do not dismiss it.
    * `interval` waits for a tap on the Interval display.
+   * `map` waits for a tap on the level-map button.
+   * `shifter` waits until the Note-Tail wheel locks open.
+   * `eighth` waits until the 8th Tail is centered and the wheel is closed.
+   * `stealth` waits until a stick tap turns the cloak on.
    */
-  hold?: "interval";
+  hold?: "interval" | "map" | "shifter" | "eighth" | "stealth";
+  /**
+   * `stay` — the Note-Tail wheel is already open. A tap advances and leaves it open.
+   * Skipped by the level's info replay.
+   */
+  radial?: "stay";
+  /** When this card closes, set that system back to idle. */
+  replenish?: "stealth";
+  /** While this card is up, mark the quest's first Borealis. */
+  cue?: "first-borealis";
 }
 
 const CAPTAIN = "Captain LittleCastle";
@@ -180,7 +196,103 @@ const EVENTS: Record<StoryEventId, readonly StoryInterrupt[]> = {
       lines: ["Launch up and collect the Note-Tail"],
     },
   ],
+  "watchers-enter": [
+    {
+      kind: "cm",
+      speaker: CAPTAIN,
+      lines: [
+        "Hmm.. I've heard of these.",
+        "Watchers. They're living beings from this planet, but they're moving erratically...",
+        "I wonder what their deal is?...",
+        "... ... Oh! I found the schematic for the 8thTail",
+      ],
+    },
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      lines: [
+        "You acquired and repaired the 8thNote Tail.",
+        "It measures ambient rhythmic movement with echolocation.",
+        "It also cloaks the ship to hide from Watchers!",
+      ],
+    },
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      hold: "shifter",
+      lines: ["Pull the Shifter to arm a new Note Tail"],
+    },
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      radial: "stay",
+      lines: ["Your collected Note Tails live here."],
+    },
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      hold: "eighth",
+      lines: [
+        "Swipe the shifter to choose a Tail. Scroll to the 8thTail, then tap the screen to continue.",
+      ],
+    },
+  ],
+  "watchers-spotted": [
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      hold: "stealth",
+      lines: ["The Watcher spotted you! Tap the shifter to engage stealth mode."],
+    },
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      replenish: "stealth",
+      lines: [
+        "Your stealth slowly depletes but refreshes quickly.",
+        "It goes on cooldown if exhausted. Tap anywhere to continue.",
+      ],
+    },
+  ],
+  "watchers-order": [
+    {
+      kind: "cm",
+      speaker: CAPTAIN,
+      lines: ["Wait... is this the right Borealis order?"],
+    },
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      hold: "map",
+      lines: ["Try this map button."],
+    },
+    {
+      kind: "gi",
+      speaker: SYSTEM,
+      cue: "first-borealis",
+      lines: [
+        "Here you can view the map, but also tap Borealis and the Interval Indicator to plan your path through a level. You should be starting with This one:",
+      ],
+    },
+  ],
 };
+
+/**
+ * True when a collect on `watchers_1` is not the quest's first gem, and that
+ * first gem has not been gathered yet. Later mistakes in the order are not
+ * this lesson.
+ */
+export function openingGemMiss(opts: {
+  levelId: string;
+  first: { levelId: string; gemId: string } | null;
+  alreadyCollected: number;
+  gemId: string;
+}): boolean {
+  if (opts.levelId !== "watchers_1") return false;
+  if (!opts.first || opts.first.levelId !== opts.levelId) return false;
+  if (opts.alreadyCollected > 0) return false;
+  return opts.gemId !== opts.first.gemId;
+}
 
 /**
  * Whether a level's pending enter story may open. Normally it waits for the

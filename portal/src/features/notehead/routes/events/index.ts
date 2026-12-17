@@ -1,12 +1,14 @@
 import type { ZoneEnterWhen } from "../../../levels/containers";
 import type { LevelEvents, RouteEvents } from "./types";
 import { TUTORIAL_EVENTS } from "./tutorial";
+import { WATCHERS_EVENTS } from "./watchers";
 import type { StoryEventId } from "../../modules/story";
 
 export type { LevelEvents, RouteEvents, Slingshot, ZoneEnter } from "./types";
 
 const BY_ROUTE: Record<string, RouteEvents> = {
   [TUTORIAL_EVENTS.routeId]: TUTORIAL_EVENTS,
+  [WATCHERS_EVENTS.routeId]: WATCHERS_EVENTS,
 };
 
 const NONE: LevelEvents = {};

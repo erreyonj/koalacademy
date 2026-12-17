@@ -166,6 +166,7 @@ import { useThemeMusic } from "@/features/games/theme-music";
 import {
   enterStoryReady,
   interruptsForEvent,
+  openingGemMiss,
   type StoryEventId,
   type StoryInterrupt as StoryInterruptData,
 } from "../modules/story";
@@ -195,6 +196,7 @@ import {
 import { getRoute, DEFAULT_ROUTE_ID, type GameRoute } from "../routes/registry";
 import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../routes/events";
 import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
+import { WATCHERS_SPOTTED } from "../routes/events/watchers";
 import { arrive, loopBack, matchDeparture, type Departure } from "../routes/runtime";
 import { exitLeaves, switchRoute } from "../routes/switch";
 import { IntervalHud, type NotePulse } from "./IntervalHud";
@@ -405,6 +407,10 @@ export function NoteheadApp() {
   /** The interval gate is up: flight, menu, and dismiss keys stay locked. */
   const intervalHoldRef = useRef(false);
   intervalHoldRef.current = activeInterrupt?.hold === "interval";
+  const interruptHoldRef = useRef(activeInterrupt?.hold);
+  interruptHoldRef.current = activeInterrupt?.hold;
+  const activeInterruptRef = useRef(activeInterrupt);
+  activeInterruptRef.current = activeInterrupt;
   const settings = useSettings();
   const levels = effectiveLevels(settings);
   const settingsRef = useRef(settings);
@@ -421,6 +427,7 @@ export function NoteheadApp() {
   const [stealth, setStealth] = useState<StealthState>(idleStealth);
   /** Tail marked on the stick. A metered tail shows its meter before engage. */
   const [armedTail, setArmedTail] = useState<TailChoice | null>(null);
+  const armedTailRef = useRef<TailChoice | null>(null);
   const stealthRef = useRef<StealthState>(idleStealth());
   /** Played-time clock for the cloak pulse; freezes while the sim is held. */
   const stealthClockRef = useRef(0);
@@ -577,6 +584,7 @@ export function NoteheadApp() {
   startTailMusicRef.current = startTailMusic;
 
   const armTail = (tail: TailChoice) => {
+    armedTailRef.current = tail;
     setArmedTail(tail);
     if (tail === "eighth") {
       if (tailMusicOnRef.current || tailMusicAtRef.current !== null) return;
@@ -596,15 +604,30 @@ export function NoteheadApp() {
   const openTailRadial = () => {
     if (tailRadialOpenRef.current) return;
     if (screenPhaseRef.current !== "play") return;
-    if (menuOpenRef.current || cutsceneOpenRef.current) return;
+    const teaching = interruptHoldRef.current === "shifter";
+    if (menuOpenRef.current) return;
+    if (cutsceneOpenRef.current && !teaching) return;
     if (phaseRef.current === "pulling") return;
     tailRadialOpenRef.current = true;
     setTailRadialOpen(true);
     setClimb(null);
     setAimTone(null);
+    if (teaching) dismissInterrupt();
   };
 
   const closeTailRadial = () => {
+    const card = activeInterruptRef.current;
+    if (card?.radial === "stay") {
+      dismissInterrupt();
+      return;
+    }
+    if (card?.hold === "eighth") {
+      if (armedTailRef.current !== "eighth") return;
+      tailRadialOpenRef.current = false;
+      setTailRadialOpen(false);
+      dismissInterrupt();
+      return;
+    }
     if (!tailRadialOpenRef.current) return;
     tailRadialOpenRef.current = false;
     setTailRadialOpen(false);
@@ -641,14 +664,19 @@ export function NoteheadApp() {
 
   const onMapTap = () => {
     if (planetOpenRef.current) return;
-    if (mapOpenRef.current) {
+    const teaching = interruptHoldRef.current === "map";
+    if (mapOpenRef.current && !teaching) {
       closeLevelMap();
       return;
     }
-    if (!mapAvailable()) return;
-    cancelPullForMap();
-    mapOpenRef.current = true;
-    setMapOpen(true);
+    if (!teaching && !mapAvailable()) return;
+    if (teaching && (screenPhaseRef.current !== "play" || menuOpenRef.current)) return;
+    if (!mapOpenRef.current) {
+      cancelPullForMap();
+      mapOpenRef.current = true;
+      setMapOpen(true);
+    }
+    if (teaching) dismissInterrupt();
   };
 
   const onPlanetPull = () => {
@@ -665,7 +693,9 @@ export function NoteheadApp() {
       if (stealthRef.current.engaged) publishStealth(disengageStealth(stealthRef.current));
       return;
     }
-    publishStealth(toggleStealth(stealthRef.current));
+    const next = toggleStealth(stealthRef.current);
+    publishStealth(next);
+    if (interruptHoldRef.current === "stealth" && next.engaged) dismissInterrupt();
   };
 
   useEffect(() => () => clearThemeFade(), []);
@@ -823,7 +853,9 @@ export function NoteheadApp() {
   };
 
   const rememberGi = (levelId: string, batch: readonly StoryInterruptData[]) => {
-    const tips = batch.filter((item) => item.kind === "gi" && !item.hold);
+    const tips = batch.filter(
+      (item) => item.kind === "gi" && !item.hold && item.radial !== "stay",
+    );
     if (tips.length === 0) return;
     const prev = giReplayRef.current.get(levelId) ?? [];
     giReplayRef.current.set(levelId, [...prev, ...tips]);
@@ -932,6 +964,10 @@ export function NoteheadApp() {
     // The stairs interval tip asks for a tap. Keep the ring on after the card closes.
     if (activeInterrupt?.accent === "interval" && !activeInterrupt.hold) {
       setIntervalCue(true);
+    }
+    if (activeInterrupt?.replenish === "stealth") {
+      stealthClockRef.current = 0;
+      publishStealth(idleStealth());
     }
     const next = interruptQueueRef.current[0];
     if (next) {
@@ -1570,6 +1606,18 @@ export function NoteheadApp() {
             )
           : 1,
         map: mapOpenRef.current,
+        cueGem: (() => {
+          if (activeInterruptRef.current?.cue !== "first-borealis") return undefined;
+          const place = placeRef.current;
+          const spots = gameRoute.scenes.get(place)?.level.borealis ?? [];
+          for (const spot of spots) {
+            const questId = questByGemRef.current.get(gemKey(place, spot.id));
+            const quest = questId ? questDefsRef.current.get(questId) : undefined;
+            const first = quest?.gems[0];
+            if (first && first.levelId === place) return first.gemId;
+          }
+          return undefined;
+        })(),
       };
       view.frame(sample, regionById(regionId), gesture);
     };
@@ -2030,6 +2078,12 @@ export function NoteheadApp() {
       return Boolean(entrance?.mustCatch);
     };
 
+    /**
+     * A wrong opening gem on watchers_1 was just put back. Ignore it until
+     * the ship leaves magnet range, so the lesson does not reopen every frame.
+     */
+    let orderTeachBlock: string | null = null;
+
     /** Borealis runs in real time — Anachrometer must not slow its magnet pull. */
     const tickBorealis = (dt: number) => {
       if (dt <= 0 || borealisRef.current.length === 0) return;
@@ -2043,10 +2097,52 @@ export function NoteheadApp() {
         magnet.speed,
       );
       borealisRef.current = borealisStep.list;
-      if (!borealisStep.collected.length) return;
       const place = placeRef.current;
+      if (orderTeachBlock) {
+        const stillGrabbing = borealisStep.collected.some(
+          (entry) => entry.id === orderTeachBlock,
+        );
+        const home = gameRoute.scenes
+          .get(place)
+          ?.level.borealis.find((entry) => entry.id === orderTeachBlock);
+        const clear =
+          !stillGrabbing &&
+          (!home ||
+            Math.hypot(bodyRef.current.x - home.x, bodyRef.current.y - home.y) >
+              magnet.range);
+        if (clear) orderTeachBlock = null;
+      }
+      if (!borealisStep.collected.length) return;
       const challenge = eventsFor(gameRoute.id, place).tonation ?? null;
       for (const gem of borealisStep.collected) {
+        const questId = questByGemRef.current.get(gemKey(place, gem.id));
+        const quest = questId ? questDefsRef.current.get(questId) : undefined;
+        const first = quest?.gems[0] ?? null;
+        if (
+          openingGemMiss({
+            levelId: place,
+            first,
+            alreadyCollected: quest
+              ? questStateOf(questsRef.current, quest.id).attempt.collected.length
+              : 0,
+            gemId: gem.id,
+          })
+        ) {
+          const spot = gameRoute.scenes
+            .get(place)
+            ?.level.borealis.find((entry) => entry.id === gem.id);
+          if (spot) {
+            borealisRef.current = borealisRef.current.map((entry) =>
+              entry.id === gem.id ? borealisFromSpot(spot) : entry,
+            );
+          }
+          playPitch(gem.pitch, 0.36);
+          if (orderTeachBlock !== gem.id && !cutsceneOpenRef.current) {
+            openInterruptRef.current("watchers-order");
+          }
+          orderTeachBlock = gem.id;
+          continue;
+        }
         visitRef.current.borealis += 1;
         playPitch(gem.pitch, 0.36);
         playBorealisCollect();
@@ -2054,8 +2150,6 @@ export function NoteheadApp() {
           visitedRef.current = [...visitedRef.current, gem.id];
         }
         // A gem inside a container advances that container alone.
-        const questId = questByGemRef.current.get(gemKey(place, gem.id));
-        const quest = questId ? questDefsRef.current.get(questId) : undefined;
         if (quest) {
           collectQuestGem(quest, place, gem);
           continue;
@@ -2229,6 +2323,34 @@ export function NoteheadApp() {
         });
         if (seenKey && zone) {
           openZoneRef.current(zone.id);
+          if (cutsceneOpenRef.current) {
+            paint();
+            raf = window.requestAnimationFrame(loop);
+            return;
+          }
+        }
+      }
+      // The first time any Watcher sees the ship on watchers_1. The loop is
+      // already standing still during a cutscene and while the wheel is open,
+      // so this cannot start underneath the arrival lesson.
+      if (
+        gameRoute.id === "watchers" &&
+        placeRef.current === "watchers_1" &&
+        !memoryRef.current.storySeen.includes(WATCHERS_SPOTTED)
+      ) {
+        const watcherLevel = gameRoute.scenes.get(placeRef.current)?.level;
+        const spotted = liveWatchers(
+          watcherLevel?.watchers ?? [],
+          watcherLevel?.tempo,
+          watcherLevel?.view ?? "portrait",
+          worldClockRef.current,
+          bodyRef.current,
+          watcherMotionRef.current,
+          stealthRef.current.engaged,
+        ).some((watcher) => watcher.alert);
+        if (spotted) {
+          memoryRef.current = markStorySeen(memoryRef.current, WATCHERS_SPOTTED);
+          openInterruptRef.current("watchers-spotted");
           if (cutsceneOpenRef.current) {
             paint();
             raf = window.requestAnimationFrame(loop);
@@ -2855,6 +2977,7 @@ export function NoteheadApp() {
           {screenPhase === "play" && routeId === "watchers" ? (
             <MapStick
               open={mapOpen}
+              pulse={activeInterrupt?.hold === "map"}
               onTap={onMapTap}
               onPullDown={onPlanetPull}
             />

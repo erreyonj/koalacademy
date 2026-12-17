@@ -21,11 +21,14 @@ const TAP_PX = 14;
  */
 export function MapStick({
   open,
+  pulse = false,
   onTap,
   onPullDown,
 }: {
   /** This level's map is showing. */
   open: boolean;
+  /** The order lesson is waiting for a tap on this button. */
+  pulse?: boolean;
   onTap: () => void;
   onPullDown: () => void;
 }) {
@@ -53,7 +56,7 @@ export function MapStick({
 
   return (
     <div
-      className={["nh-map-stick", open ? "is-open" : "", pullY > 0 ? "is-pulling" : ""]
+      className={["nh-map-stick", open ? "is-open" : "", pulse ? "is-gi-pulse" : "", pullY > 0 ? "is-pulling" : ""]
         .filter(Boolean)
         .join(" ")}
       data-testid="map-stick"

@@ -1339,6 +1339,30 @@
   }
 }
 
+.notehead-borealis.is-order-cue {
+  filter: drop-shadow(0 0 8px #ffe27a) drop-shadow(0 0 2px #fff);
+  animation: notehead-order-cue 0.7s ease-in-out infinite;
+}
+
+@keyframes notehead-order-cue {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-borealis.is-order-cue,
+  .nh-map-stick.is-gi-pulse .nh-map-stick-knob,
+  .notehead-scene-wrap:has(.notehead-cutscene[data-hold="shifter"]) .nh-tail-stick-knob,
+  .notehead-scene-wrap:has(.notehead-cutscene[data-hold="stealth"]) .nh-tail-stick-knob {
+    animation: none;
+  }
+}
+
 .notehead-note-tail {
   pointer-events: none;
   transform-box: fill-box;
@@ -1808,6 +1832,16 @@
   color: #f6c08a;
 }
 
+.nh-map-stick.is-gi-pulse {
+  z-index: 7;
+}
+
+.nh-map-stick.is-gi-pulse .nh-map-stick-knob {
+  border-color: #ffe27a;
+  box-shadow: 0 0 0.85em #ffe27a;
+  animation: notehead-order-cue 0.85s ease-in-out infinite;
+}
+
 .nh-planet-map {
   position: absolute;
   inset: 0;
@@ -1904,6 +1938,18 @@
 .nh-tail-stick.is-armed .nh-tail-stick-knob {
   border-color: color-mix(in srgb, #f6c08a 70%, #9fd4ff);
   box-shadow: 0 0 0.55em color-mix(in srgb, #f6c08a 35%, transparent);
+}
+
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="shifter"]) .nh-tail-stick,
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="stealth"]) .nh-tail-stick {
+  z-index: 7;
+}
+
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="shifter"]) .nh-tail-stick-knob,
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="stealth"]) .nh-tail-stick-knob {
+  animation: notehead-order-cue 0.85s ease-in-out infinite;
+  border-color: #ffe27a;
+  box-shadow: 0 0 0.85em #ffe27a;
 }
 
 .nh-tail-veil {
@@ -2074,6 +2120,15 @@
 
 .notehead-pull-hint--gutter.notehead-pull-hint--left {
   right: calc(100% + 0.4rem);
+}
+
+/* A GI/CM covers the frame. The left pull icon stays outside it, so it
+   takes taps and advances the line. A held line (the interval gate) does not. */
+.notehead-scene-wrap:has(.notehead-cutscene:not([data-hold]))
+  .notehead-pull-hint--left {
+  z-index: 7;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .notehead-pull-hint--gutter.notehead-pull-hint--right {

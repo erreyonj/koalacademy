@@ -155,6 +155,22 @@ export function StoryInterrupt({
     finish();
   }, [complete, fullText, lineIndex, interrupt.lines.length, finish, held, leaving]);
 
+  // The left pull icon sits outside this overlay. A tap there advances the
+  // same way as a tap on the card, unless the line is held for a real control.
+  useEffect(() => {
+    if (held) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!target.closest("[data-testid='pull-hint-left']")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      advance();
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    return () => window.removeEventListener("pointerdown", onDown, true);
+  }, [advance, held]);
+
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") {

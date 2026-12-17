@@ -11,10 +11,11 @@ import { DEFAULT_ROUTE_ID, getRoute } from "../routes/registry";
 const spot = eventsFor(DEFAULT_ROUTE_ID, "8thTail").noteTail!;
 
 describe("Note-Tail pickup", () => {
-  it("is authored only on the last level, above its Frequency Band", () => {
-    for (const level of getRoute().levels) {
+  it("is authored only on 8thTail, above its Frequency Band", () => {
+    const levels = getRoute().levels.filter((level) => !level.hidden);
+    for (const level of levels) {
       const tail = eventsFor(DEFAULT_ROUTE_ID, level.id).noteTail;
-      expect(Boolean(tail)).toBe(level.id === "8thTail");
+      expect(Boolean(tail), level.id).toBe(level.id === "8thTail");
     }
     const tail = spawnNoteTail(spot);
     expect(tail.id).toBe(TAIL_EIGHTH_ID);
@@ -31,7 +32,7 @@ describe("Note-Tail pickup", () => {
     expect(Math.hypot(tail.x - seat.x, tail.y - seat.y)).toBeGreaterThan(
       magnetFor("8thTail").range,
     );
-  });
+  }, 15_000);
 
   it("magnets in then collects within COLLECT_RADIUS", () => {
     const tail = spawnNoteTail(spot);

@@ -110,15 +110,14 @@ describe("solid terrain", () => {
   });
 
   it("terminates chartShotSolid without rock-stalling across zig aims", () => {
-    const zigRoute = getRoute("zig1perspective");
-    const scene = zigRoute.scenes.get("zig")!;
-    const band = scene.ledges[0]!;
+    const scene = route.scenes.get("stairs-zig")!;
+    const band = scene.ledges.find((ledge) => ledge.kind === "band")!;
     const start = restOn(band);
     for (const power of [0.25, 0.55, 0.85, 1]) {
       for (let deg = -160; deg <= 160; deg += 20) {
         const angle = (deg * Math.PI) / 180;
         const chart = chartShotSolid(
-          "zig",
+          "stairs-zig",
           start,
           { power, angle },
           0,
@@ -186,9 +185,10 @@ describe("solid terrain", () => {
 
   it("interpolates fractional sub-steps smoothly up to FIXED_DT", () => {
     const scene = route.scenes.get("notch")!;
+    // Open air on the current notch. (450, 700) sits inside terrain-2.
     const fly = {
-      x: 450,
-      y: 700,
+      x: 2800,
+      y: 500,
       vx: 180,
       vy: 420,
       restingOn: null as string | null,
@@ -210,7 +210,9 @@ describe("solid terrain", () => {
       "notch",
       scene.openings,
     );
-    const expected = step(fly, scene.ledges, FIXED_DT).body;
+    // Notch is wide, so the live sub-step uses that motion scale. Unit motion
+    // would land the ship short in y.
+    const expected = step(fly, scene.ledges, FIXED_DT, undefined, undefined, motionOf("notch")).body;
 
     expect(half.x).toBeGreaterThan(fly.x);
     expect(half.x).toBeLessThan(full.x);

@@ -22,6 +22,7 @@ import { advance, buildScene, createState } from "../playtest/runtime";
 import { createEditorStore } from "../store";
 import type { ExitOpening, LevelFile } from "../types";
 import { loadRouteText } from "../../notehead/routes/registry";
+import { DEFAULT_TEMPO } from "../../notehead/modules/watchers";
 import { arrive as gameArrive } from "../../notehead/routes/runtime";
 import kenoTutorial from "../../notehead/routes/keno-tutorial.route.json";
 import watchers from "../../notehead/routes/watchers.route.json";
@@ -69,6 +70,18 @@ function twoDoors(id: string, exits: ExitOpening[]): LevelFile {
 }
 
 const ship = { x: 450, y: 1700, vx: 30, vy: 900, restingOn: null };
+
+/** The writer drops a tempo that equals the default, so an authored 115 matches an omission. */
+function withoutDefaultTempo(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutDefaultTempo);
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key === "tempo" && item === DEFAULT_TEMPO) continue;
+    out[key] = withoutDefaultTempo(item);
+  }
+  return out;
+}
 
 describe("entrances in the level file", () => {
   it("reads a lone `enter` as a one-entrance list", () => {
@@ -151,7 +164,8 @@ describe("entrances in the level file", () => {
       expect(parsed.ok).toBe(true);
       if (!parsed.ok) continue;
       const text = serializeRoute(parsed.levels, parsed.origin, parsed.routeId);
-      expect(JSON.parse(text)).toEqual(source);
+      // A tempo of the default is omitted on write. An authored 115 is the same clock.
+      expect(JSON.parse(text)).toEqual(withoutDefaultTempo(source));
     }
   });
 });

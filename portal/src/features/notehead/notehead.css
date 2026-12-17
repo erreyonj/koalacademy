@@ -1339,6 +1339,30 @@
   }
 }
 
+.notehead-borealis.is-order-cue {
+  filter: drop-shadow(0 0 8px #ffe27a) drop-shadow(0 0 2px #fff);
+  animation: notehead-order-cue 0.7s ease-in-out infinite;
+}
+
+@keyframes notehead-order-cue {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notehead-borealis.is-order-cue,
+  .nh-map-stick.is-gi-pulse .nh-map-stick-knob,
+  .notehead-scene-wrap:has(.notehead-cutscene[data-hold="shifter"]) .nh-tail-stick-knob,
+  .notehead-scene-wrap:has(.notehead-cutscene[data-hold="stealth"]) .nh-tail-stick-knob {
+    animation: none;
+  }
+}
+
 .notehead-note-tail {
   pointer-events: none;
   transform-box: fill-box;
@@ -1767,6 +1791,104 @@
   transform: translateY(-50%);
 }
 
+/* Map control: same left gutter as the stick, at the top of the frame.
+   The Tonation row sits in the HUD above this, so the knob stays under it. */
+.nh-map-stick {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  right: calc(100% + 0.15rem);
+  touch-action: none;
+  user-select: none;
+}
+
+.nh-map-stick-knob {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #9fd4ff 55%, transparent);
+  background: color-mix(in srgb, #0b111d 78%, #9fd4ff);
+  color: #ffffff;
+  padding: 0;
+  cursor: pointer;
+  box-shadow: 0 0 0.65em color-mix(in srgb, #9fd4ff 28%, transparent);
+  transition: transform 0.12s ease-out, border-color 0.2s ease, background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.nh-map-stick.is-pulling .nh-map-stick-knob {
+  transform: translateY(var(--nh-map-pull, 0px));
+  cursor: grabbing;
+  transition: none;
+}
+
+.nh-map-stick.is-open .nh-map-stick-knob {
+  border-color: #f6c08a;
+  background: color-mix(in srgb, #0b111d 70%, #f6c08a);
+  box-shadow: 0 0 0.75em color-mix(in srgb, #f6c08a 40%, transparent);
+  color: #f6c08a;
+}
+
+.nh-map-stick.is-gi-pulse {
+  z-index: 7;
+}
+
+.nh-map-stick.is-gi-pulse .nh-map-stick-knob {
+  border-color: #ffe27a;
+  box-shadow: 0 0 0.85em #ffe27a;
+  animation: notehead-order-cue 0.85s ease-in-out infinite;
+}
+
+.nh-planet-map {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--nh-void) 72%, transparent);
+}
+
+.nh-planet-map-card {
+  width: min(18rem, 100%);
+  padding: 1.1rem 1.15rem 1rem;
+  border-radius: 0.7rem;
+  border: 2px solid color-mix(in srgb, var(--nh-band) 55%, var(--nh-rock-edge));
+  background: color-mix(in srgb, var(--nh-void) 88%, #122038);
+  box-shadow: 0 8px 0 color-mix(in srgb, var(--nh-void) 55%, #000);
+  color: var(--nh-ink);
+}
+
+.nh-planet-map-title {
+  margin: 0 0 0.35rem;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+.nh-planet-map-copy {
+  margin: 0 0 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  color: var(--nh-hint);
+}
+
+.nh-planet-map-card button {
+  appearance: none;
+  border: 1.5px solid color-mix(in srgb, var(--nh-rock-edge) 85%, transparent);
+  background: transparent;
+  color: var(--nh-guide);
+  border-radius: 0.45rem;
+  padding: 0.35rem 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
 .nh-tail-stick--overlay {
   top: 50%;
   left: 0.55rem;
@@ -1816,6 +1938,18 @@
 .nh-tail-stick.is-armed .nh-tail-stick-knob {
   border-color: color-mix(in srgb, #f6c08a 70%, #9fd4ff);
   box-shadow: 0 0 0.55em color-mix(in srgb, #f6c08a 35%, transparent);
+}
+
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="shifter"]) .nh-tail-stick,
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="stealth"]) .nh-tail-stick {
+  z-index: 7;
+}
+
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="shifter"]) .nh-tail-stick-knob,
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="stealth"]) .nh-tail-stick-knob {
+  animation: notehead-order-cue 0.85s ease-in-out infinite;
+  border-color: #ffe27a;
+  box-shadow: 0 0 0.85em #ffe27a;
 }
 
 .nh-tail-veil {
@@ -1948,6 +2082,12 @@
     bottom: 18%;
     transform: none;
   }
+
+  .nh-map-stick {
+    right: auto;
+    left: 0.45rem;
+    top: 0.45rem;
+  }
 }
 
 .notehead-pull-hint {
@@ -1980,6 +2120,15 @@
 
 .notehead-pull-hint--gutter.notehead-pull-hint--left {
   right: calc(100% + 0.4rem);
+}
+
+/* A GI/CM covers the frame. The left pull icon stays outside it, so it
+   takes taps and advances the line. A held line (the interval gate) does not. */
+.notehead-scene-wrap:has(.notehead-cutscene:not([data-hold]))
+  .notehead-pull-hint--left {
+  z-index: 7;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .notehead-pull-hint--gutter.notehead-pull-hint--right {

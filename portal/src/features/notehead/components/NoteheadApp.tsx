@@ -166,6 +166,7 @@ import { useThemeMusic } from "@/features/games/theme-music";
 import {
   enterStoryReady,
   interruptsForEvent,
+  openingGemMiss,
   type StoryEventId,
   type StoryInterrupt as StoryInterruptData,
 } from "../modules/story";
@@ -195,6 +196,7 @@ import {
 import { getRoute, DEFAULT_ROUTE_ID, type GameRoute } from "../routes/registry";
 import { eventsFor, zoneEnterFor, zoneEnterWhen, type Slingshot } from "../routes/events";
 import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
+import { WATCHERS_SPOTTED } from "../routes/events/watchers";
 import { arrive, loopBack, matchDeparture, type Departure } from "../routes/runtime";
 import { exitLeaves, switchRoute } from "../routes/switch";
 import { IntervalHud, type NotePulse } from "./IntervalHud";
@@ -210,6 +212,7 @@ import {
 import { HullCueMark } from "./ExitZone";
 import { RegionFade, useRegionFade } from "./RegionFade";
 import { StartScreen } from "./StartScreen";
+import { MapStick } from "./MapStick";
 import { StoryInterrupt } from "./StoryInterrupt";
 import { SvgNoteheadView } from "./SvgNoteheadView";
 import "../notehead.css";
@@ -271,7 +274,7 @@ type JumpFn = (
 const PULL_HINT_IDLE_MS = 12_000;
 /** Page taps on these are controls, not the start of a pull. */
 const PAGE_CONTROL_SELECTOR =
-  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-tail-stick, .nh-level-complete";
+  "button, input, a, .notehead-hud, .notehead-regions, .notehead-cutscene, .nh-menu, .nh-tail-spec, .nh-tail-stick, .nh-map-stick, .nh-planet-map, .nh-level-complete";
 
 export function NoteheadApp() {
   const pageRef = useRef<HTMLDivElement>(null);
@@ -404,6 +407,10 @@ export function NoteheadApp() {
   /** The interval gate is up: flight, menu, and dismiss keys stay locked. */
   const intervalHoldRef = useRef(false);
   intervalHoldRef.current = activeInterrupt?.hold === "interval";
+  const interruptHoldRef = useRef(activeInterrupt?.hold);
+  interruptHoldRef.current = activeInterrupt?.hold;
+  const activeInterruptRef = useRef(activeInterrupt);
+  activeInterruptRef.current = activeInterrupt;
   const settings = useSettings();
   const levels = effectiveLevels(settings);
   const settingsRef = useRef(settings);
@@ -412,10 +419,15 @@ export function NoteheadApp() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuOpenRef = useRef(false);
   const [tailRadialOpen, setTailRadialOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const mapOpenRef = useRef(false);
+  const [planetOpen, setPlanetOpen] = useState(false);
+  const planetOpenRef = useRef(false);
   const tailRadialOpenRef = useRef(false);
   const [stealth, setStealth] = useState<StealthState>(idleStealth);
   /** Tail marked on the stick. A metered tail shows its meter before engage. */
   const [armedTail, setArmedTail] = useState<TailChoice | null>(null);
+  const armedTailRef = useRef<TailChoice | null>(null);
   const stealthRef = useRef<StealthState>(idleStealth());
   /** Played-time clock for the cloak pulse; freezes while the sim is held. */
   const stealthClockRef = useRef(0);
@@ -572,6 +584,7 @@ export function NoteheadApp() {
   startTailMusicRef.current = startTailMusic;
 
   const armTail = (tail: TailChoice) => {
+    armedTailRef.current = tail;
     setArmedTail(tail);
     if (tail === "eighth") {
       if (tailMusicOnRef.current || tailMusicAtRef.current !== null) return;
@@ -591,18 +604,86 @@ export function NoteheadApp() {
   const openTailRadial = () => {
     if (tailRadialOpenRef.current) return;
     if (screenPhaseRef.current !== "play") return;
-    if (menuOpenRef.current || cutsceneOpenRef.current) return;
+    const teaching = interruptHoldRef.current === "shifter";
+    if (menuOpenRef.current) return;
+    if (cutsceneOpenRef.current && !teaching) return;
     if (phaseRef.current === "pulling") return;
     tailRadialOpenRef.current = true;
     setTailRadialOpen(true);
     setClimb(null);
     setAimTone(null);
+    if (teaching) dismissInterrupt();
   };
 
   const closeTailRadial = () => {
+    const card = activeInterruptRef.current;
+    if (card?.radial === "stay") {
+      dismissInterrupt();
+      return;
+    }
+    if (card?.hold === "eighth") {
+      if (armedTailRef.current !== "eighth") return;
+      tailRadialOpenRef.current = false;
+      setTailRadialOpen(false);
+      dismissInterrupt();
+      return;
+    }
     if (!tailRadialOpenRef.current) return;
     tailRadialOpenRef.current = false;
     setTailRadialOpen(false);
+  };
+
+  const closeLevelMap = () => {
+    mapOpenRef.current = false;
+    setMapOpen(false);
+  };
+
+  const closePlanetMap = () => {
+    planetOpenRef.current = false;
+    setPlanetOpen(false);
+  };
+
+  /** Drop a pull in progress so the map can hold the ship where it is. */
+  const cancelPullForMap = () => {
+    if (phaseRef.current !== "pulling") return;
+    aimRef.current = { power: 0, angle: 0 };
+    setAimTone(null);
+    phaseRef.current = bodyRef.current.restingOn ? "idle" : "flight";
+    setPhase(phaseRef.current);
+  };
+
+  const mapAvailable = () =>
+    screenPhaseRef.current === "play" &&
+    routeRef.current.id === "watchers" &&
+    !cutsceneOpenRef.current &&
+    !menuOpenRef.current &&
+    !tailRadialOpenRef.current &&
+    phaseRef.current !== "breach" &&
+    phaseRef.current !== "dissolve" &&
+    phaseRef.current !== "sparkle";
+
+  const onMapTap = () => {
+    if (planetOpenRef.current) return;
+    const teaching = interruptHoldRef.current === "map";
+    if (mapOpenRef.current && !teaching) {
+      closeLevelMap();
+      return;
+    }
+    if (!teaching && !mapAvailable()) return;
+    if (teaching && (screenPhaseRef.current !== "play" || menuOpenRef.current)) return;
+    if (!mapOpenRef.current) {
+      cancelPullForMap();
+      mapOpenRef.current = true;
+      setMapOpen(true);
+    }
+    if (teaching) dismissInterrupt();
+  };
+
+  const onPlanetPull = () => {
+    if (planetOpenRef.current || !mapAvailable()) return;
+    cancelPullForMap();
+    planetOpenRef.current = true;
+    setPlanetOpen(true);
   };
 
   const engageTail = (tail: TailChoice) => {
@@ -612,7 +693,9 @@ export function NoteheadApp() {
       if (stealthRef.current.engaged) publishStealth(disengageStealth(stealthRef.current));
       return;
     }
-    publishStealth(toggleStealth(stealthRef.current));
+    const next = toggleStealth(stealthRef.current);
+    publishStealth(next);
+    if (interruptHoldRef.current === "stealth" && next.engaged) dismissInterrupt();
   };
 
   useEffect(() => () => clearThemeFade(), []);
@@ -770,7 +853,9 @@ export function NoteheadApp() {
   };
 
   const rememberGi = (levelId: string, batch: readonly StoryInterruptData[]) => {
-    const tips = batch.filter((item) => item.kind === "gi" && !item.hold);
+    const tips = batch.filter(
+      (item) => item.kind === "gi" && !item.hold && item.radial !== "stay",
+    );
     if (tips.length === 0) return;
     const prev = giReplayRef.current.get(levelId) ?? [];
     giReplayRef.current.set(levelId, [...prev, ...tips]);
@@ -879,6 +964,10 @@ export function NoteheadApp() {
     // The stairs interval tip asks for a tap. Keep the ring on after the card closes.
     if (activeInterrupt?.accent === "interval" && !activeInterrupt.hold) {
       setIntervalCue(true);
+    }
+    if (activeInterrupt?.replenish === "stealth") {
+      stealthClockRef.current = 0;
+      publishStealth(idleStealth());
     }
     const next = interruptQueueRef.current[0];
     if (next) {
@@ -1026,6 +1115,10 @@ export function NoteheadApp() {
         repair = { ...repair, anachrometer: true };
       }
       placeRef.current = id;
+      mapOpenRef.current = false;
+      planetOpenRef.current = false;
+      setMapOpen(false);
+      setPlanetOpen(false);
       enterIdRef.current = opts?.enterId ?? null;
       repairRef.current = repair;
       visitRef.current = emptyVisit(id);
@@ -1512,6 +1605,19 @@ export function NoteheadApp() {
               settingsRef.current.reduceMotion,
             )
           : 1,
+        map: mapOpenRef.current,
+        cueGem: (() => {
+          if (activeInterruptRef.current?.cue !== "first-borealis") return undefined;
+          const place = placeRef.current;
+          const spots = gameRoute.scenes.get(place)?.level.borealis ?? [];
+          for (const spot of spots) {
+            const questId = questByGemRef.current.get(gemKey(place, spot.id));
+            const quest = questId ? questDefsRef.current.get(questId) : undefined;
+            const first = quest?.gems[0];
+            if (first && first.levelId === place) return first.gemId;
+          }
+          return undefined;
+        })(),
       };
       view.frame(sample, regionById(regionId), gesture);
     };
@@ -1972,6 +2078,12 @@ export function NoteheadApp() {
       return Boolean(entrance?.mustCatch);
     };
 
+    /**
+     * A wrong opening gem on watchers_1 was just put back. Ignore it until
+     * the ship leaves magnet range, so the lesson does not reopen every frame.
+     */
+    let orderTeachBlock: string | null = null;
+
     /** Borealis runs in real time — Anachrometer must not slow its magnet pull. */
     const tickBorealis = (dt: number) => {
       if (dt <= 0 || borealisRef.current.length === 0) return;
@@ -1985,10 +2097,52 @@ export function NoteheadApp() {
         magnet.speed,
       );
       borealisRef.current = borealisStep.list;
-      if (!borealisStep.collected.length) return;
       const place = placeRef.current;
+      if (orderTeachBlock) {
+        const stillGrabbing = borealisStep.collected.some(
+          (entry) => entry.id === orderTeachBlock,
+        );
+        const home = gameRoute.scenes
+          .get(place)
+          ?.level.borealis.find((entry) => entry.id === orderTeachBlock);
+        const clear =
+          !stillGrabbing &&
+          (!home ||
+            Math.hypot(bodyRef.current.x - home.x, bodyRef.current.y - home.y) >
+              magnet.range);
+        if (clear) orderTeachBlock = null;
+      }
+      if (!borealisStep.collected.length) return;
       const challenge = eventsFor(gameRoute.id, place).tonation ?? null;
       for (const gem of borealisStep.collected) {
+        const questId = questByGemRef.current.get(gemKey(place, gem.id));
+        const quest = questId ? questDefsRef.current.get(questId) : undefined;
+        const first = quest?.gems[0] ?? null;
+        if (
+          openingGemMiss({
+            levelId: place,
+            first,
+            alreadyCollected: quest
+              ? questStateOf(questsRef.current, quest.id).attempt.collected.length
+              : 0,
+            gemId: gem.id,
+          })
+        ) {
+          const spot = gameRoute.scenes
+            .get(place)
+            ?.level.borealis.find((entry) => entry.id === gem.id);
+          if (spot) {
+            borealisRef.current = borealisRef.current.map((entry) =>
+              entry.id === gem.id ? borealisFromSpot(spot) : entry,
+            );
+          }
+          playPitch(gem.pitch, 0.36);
+          if (orderTeachBlock !== gem.id && !cutsceneOpenRef.current) {
+            openInterruptRef.current("watchers-order");
+          }
+          orderTeachBlock = gem.id;
+          continue;
+        }
         visitRef.current.borealis += 1;
         playPitch(gem.pitch, 0.36);
         playBorealisCollect();
@@ -1996,8 +2150,6 @@ export function NoteheadApp() {
           visitedRef.current = [...visitedRef.current, gem.id];
         }
         // A gem inside a container advances that container alone.
-        const questId = questByGemRef.current.get(gemKey(place, gem.id));
-        const quest = questId ? questDefsRef.current.get(questId) : undefined;
         if (quest) {
           collectQuestGem(quest, place, gem);
           continue;
@@ -2105,7 +2257,9 @@ export function NoteheadApp() {
       if (
         cutsceneOpenRef.current ||
         menuOpenRef.current ||
-        tailRadialOpenRef.current
+        tailRadialOpenRef.current ||
+        mapOpenRef.current ||
+        planetOpenRef.current
       ) {
         paint();
         raf = window.requestAnimationFrame(loop);
@@ -2169,6 +2323,34 @@ export function NoteheadApp() {
         });
         if (seenKey && zone) {
           openZoneRef.current(zone.id);
+          if (cutsceneOpenRef.current) {
+            paint();
+            raf = window.requestAnimationFrame(loop);
+            return;
+          }
+        }
+      }
+      // The first time any Watcher sees the ship on watchers_1. The loop is
+      // already standing still during a cutscene and while the wheel is open,
+      // so this cannot start underneath the arrival lesson.
+      if (
+        gameRoute.id === "watchers" &&
+        placeRef.current === "watchers_1" &&
+        !memoryRef.current.storySeen.includes(WATCHERS_SPOTTED)
+      ) {
+        const watcherLevel = gameRoute.scenes.get(placeRef.current)?.level;
+        const spotted = liveWatchers(
+          watcherLevel?.watchers ?? [],
+          watcherLevel?.tempo,
+          watcherLevel?.view ?? "portrait",
+          worldClockRef.current,
+          bodyRef.current,
+          watcherMotionRef.current,
+          stealthRef.current.engaged,
+        ).some((watcher) => watcher.alert);
+        if (spotted) {
+          memoryRef.current = markStorySeen(memoryRef.current, WATCHERS_SPOTTED);
+          openInterruptRef.current("watchers-spotted");
           if (cutsceneOpenRef.current) {
             paint();
             raf = window.requestAnimationFrame(loop);
@@ -2421,8 +2603,10 @@ export function NoteheadApp() {
       return;
     }
     if (phaseRef.current === "sparkle" || phaseRef.current === "breach" || phaseRef.current === "dissolve") return;
-    // The overview is open. This tap only brings the camera back to the ship.
-    if (viewRef.current?.zoomedOut()) {
+    if (planetOpenRef.current) return;
+    // The idle overview is open. This tap only brings the camera back to the ship.
+    // The level map stays out so a tap can preview Borealis instead.
+    if (!mapOpenRef.current && viewRef.current?.zoomedOut()) {
       viewRef.current.recall();
       return;
     }
@@ -2456,6 +2640,8 @@ export function NoteheadApp() {
         return;
       }
     }
+    // Level map: the camera stays wide and the ship does not launch.
+    if (mapOpenRef.current) return;
     // Easy already opened a warp for a nearby void: this press aims it.
     if (
       phaseRef.current === "flight" &&
@@ -2517,7 +2703,7 @@ export function NoteheadApp() {
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (cutsceneOpenRef.current) return;
+    if (cutsceneOpenRef.current || mapOpenRef.current || planetOpenRef.current) return;
     if (phaseRef.current !== "pulling") return;
     const host = hostRef.current;
     if (!host) return;
@@ -2544,6 +2730,13 @@ export function NoteheadApp() {
       host.releasePointerCapture(event.pointerId);
     }
 
+    if (
+      (mapOpenRef.current || planetOpenRef.current) &&
+      phaseRef.current === "pulling"
+    ) {
+      cancelPullForMap();
+      return;
+    }
     // Still resolve an in-flight pull if the GI/CM opened mid-gesture.
     if (cutsceneOpenRef.current && phaseRef.current !== "pulling") return;
     if (phaseRef.current !== "pulling") return;
@@ -2781,6 +2974,14 @@ export function NoteheadApp() {
             className="notehead-scene"
             ref={hostRef}
           />
+          {screenPhase === "play" && routeId === "watchers" ? (
+            <MapStick
+              open={mapOpen}
+              pulse={activeInterrupt?.hold === "map"}
+              onTap={onMapTap}
+              onPullDown={onPlanetPull}
+            />
+          ) : null}
           {screenPhase !== "start" && repair.tails.includes("eighth") ? (
             <TailStick
               variant="gutter"
@@ -2802,6 +3003,26 @@ export function NoteheadApp() {
             </>
           ) : null}
           <RegionFade phase={regionFade.phase} />
+          {planetOpen ? (
+            <div
+              className="nh-planet-map"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Planet map"
+              data-testid="planet-map"
+              onPointerDown={(event) => {
+                event.stopPropagation();
+              }}
+            >
+              <div className="nh-planet-map-card">
+                <p className="nh-planet-map-title">Planet map</p>
+                <p className="nh-planet-map-copy">This chart is still being drawn.</p>
+                <button type="button" onClick={closePlanetMap}>
+                  Close
+                </button>
+              </div>
+            </div>
+          ) : null}
           {activeInterrupt ? (
             <StoryInterrupt
               interrupt={activeInterrupt}

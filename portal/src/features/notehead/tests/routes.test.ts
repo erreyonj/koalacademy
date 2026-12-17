@@ -27,7 +27,9 @@ describe("route registry", () => {
       "landing",
       "stairs-zig",
       "8thTail",
+      "level-1",
     ]);
+    expect(route.levels.find((level) => level.id === "level-1")?.hidden).toBe(true);
     expect(getRoute()).toBe(route);
   });
 
@@ -70,9 +72,29 @@ describe("route registry", () => {
     for (const level of route.levels) {
       expect(level.exits.length, level.id).toBeGreaterThan(0);
       for (const exit of level.exits) {
+        if (exit.loop) {
+          expect(
+            level.enters.some((enter) => enter.id === exit.loop),
+            `${level.id} ${exit.id} loops to ${exit.loop}`,
+          ).toBe(true);
+        }
+        // A named route is a handoff. The loop brings the ship back into
+        // this level until that door opens.
+        if (exit.route) {
+          expect(exit.to, `${level.id} ${exit.id}`).toBeTruthy();
+          continue;
+        }
         if (exit.to) expect(ids.has(exit.to), `${level.id} -> ${exit.to}`).toBe(true);
       }
     }
+    const gate = route.levels
+      .find((level) => level.id === "stairs-zig")!
+      .exits.find((exit) => exit.id === "exit-4");
+    expect(gate).toMatchObject({
+      to: "watchers_1",
+      route: "watchers",
+      loop: "enter-2",
+    });
   });
 
   it("rejects a route whose door leads nowhere", () => {
@@ -110,8 +132,10 @@ describe("route registry", () => {
   });
 
   it("buildLevelScene explains a level it cannot play", () => {
-    const level = { ...getRoute().levels[0]!, exits: [] };
-    expect(() => buildLevelScene(level)).toThrow(/no exit/);
+    const level = getRoute().levels[0]!;
+    // An exit is not required to build a scene. A missing Enter point is.
+    expect(buildLevelScene({ ...level, exits: [] }).openings).toEqual([]);
+    expect(() => buildLevelScene({ ...level, enters: [] })).toThrow(/no enter/);
   });
 });
 

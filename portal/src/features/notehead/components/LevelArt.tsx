@@ -179,6 +179,7 @@ export function LevelArt({
           collected={gem.collected}
           regionId={regionId}
           testId={`borealis-${gem.id}`}
+          cue={gesture.cueGem === gem.id}
         />
       ))}
       {gesture.noteTail && (

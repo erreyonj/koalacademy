@@ -118,4 +118,31 @@ describe("viewfinder camera", () => {
     const next = stepCamera(idle, { world, ship, calm: true, dt: DT, still: true });
     expect(next.span).toBe(world.w);
   });
+
+  it("pins the whole level while the ship is still moving, then eases back in", () => {
+    const start = cameraStart(world, { x: 500, y: 300 });
+    const moving = { x: 900, y: 400 };
+    let camera = start;
+    for (let i = 0; i < Math.round(3 / DT); i++) {
+      camera = stepCamera(camera, {
+        world,
+        ship: moving,
+        calm: false,
+        dt: DT,
+        pinned: true,
+      });
+    }
+    expect(camera.span).toBeCloseTo(world.w, 0);
+    expect(camera.idle).toBe(0);
+    expect(windowOf(camera, world).x).toBeCloseTo(0, 0);
+    const released = stepCamera(camera, {
+      world,
+      ship: moving,
+      calm: false,
+      dt: DT,
+      pinned: false,
+    });
+    expect(released.span).toBeLessThan(camera.span);
+    expect(released.idle).toBe(0);
+  });
 });

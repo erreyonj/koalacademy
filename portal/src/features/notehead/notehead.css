@@ -6,6 +6,10 @@
   --nh-sky-wash: #c9743a;
   --nh-rock: #0a0a0c;
   --nh-rock-edge: #3b4c66;
+  --nh-void-ink: #ffffff;
+  --nh-void-bleach: #eef4ff;
+  --nh-void-bloom: #f7fbff;
+  --nh-void-edge: #f4f8ff;
   --nh-ink: #eaf2fb;
   --nh-band: #8fb4c4;
   --nh-guide: #c5d4de;
@@ -712,8 +716,13 @@
 .notehead-terrain {
   fill: var(--nh-rock);
   stroke: var(--nh-rock-edge);
-  stroke-width: 2.6;
+  stroke-width: 1.1;
   stroke-linejoin: round;
+}
+
+/* Flash invert: light body. Cracks pick up the light edge only on a hard-invert sky. */
+.notehead-terrain-invert {
+  fill: #c9d3e0;
 }
 
 .notehead-terrain-tick {
@@ -737,10 +746,28 @@
   stroke: none;
 }
 
+/* Hard invert only. Other skies keep the original rock edge and crack color. */
+[data-sky="hard-invert"] {
+  --nh-rock-edge: #b1c9e8;
+  --nh-void-ink: #121624;
+  --nh-void-bleach: #1a2348;
+  --nh-void-bloom: #1a2348;
+  --nh-void-edge: #121624;
+}
+
+[data-sky="hard-invert"] .notehead-terrain-crack.notehead-terrain-invert-edge,
+[data-sky="hard-invert"] .notehead-terrain-tick.notehead-terrain-invert-edge {
+  stroke: #b1c9e8;
+}
+
+[data-sky="hard-invert"] .notehead-terrain-wedge.notehead-terrain-invert-edge {
+  fill: #b1c9e8;
+}
+
 .notehead-terrain-rim {
   fill: none;
   stroke: var(--nh-rock-edge);
-  stroke-width: 2.6;
+  stroke-width: 1.1;
   stroke-linejoin: round;
 }
 
@@ -1181,7 +1208,7 @@
 }
 
 .notehead-ship-dissolve-bloom {
-  fill: #f7fbff;
+  fill: var(--nh-void-bloom);
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
@@ -1190,7 +1217,7 @@
 
 .notehead-ship-dissolve-hull {
   fill: #05070c;
-  stroke: #f4f8ff;
+  stroke: var(--nh-void-edge);
   stroke-width: 0.7;
   transform-box: fill-box;
   transform-origin: center;
@@ -1198,7 +1225,7 @@
 }
 
 .notehead-ship-dissolve-grain {
-  fill: #ffffff;
+  fill: var(--nh-void-ink);
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
@@ -1228,12 +1255,12 @@
   }
   32% {
     opacity: 0.9;
-    fill: #eef4ff;
+    fill: var(--nh-void-bleach);
     transform: scale(1.04);
   }
   100% {
     opacity: 0;
-    fill: #ffffff;
+    fill: var(--nh-void-ink);
     transform: scale(0.62);
   }
 }
@@ -1267,7 +1294,7 @@
 
   .notehead-ship-dissolve-hull {
     opacity: 0.28;
-    fill: #eef4ff;
+    fill: var(--nh-void-bleach);
   }
 }
 
@@ -1704,13 +1731,13 @@
   }
 }
 
-/* The note just gathered in order: a white flash, then back to the band. */
+/* Notes gathered in order keep pulsing white while the ship is in that zone. */
 .notehead-interval-note {
   color: var(--nh-band);
 }
 
 .notehead-interval-note.is-note-pulse {
-  animation: notehead-interval-note-pulse 0.72s ease-out;
+  animation: notehead-interval-note-pulse 0.85s ease-in-out infinite;
 }
 
 @keyframes notehead-interval-note-pulse {
@@ -1952,22 +1979,35 @@
   box-shadow: 0 0 0.85em #ffe27a;
 }
 
+/* The swipe lesson sits above the blur and lets swipes fall through to the wheel. */
+.notehead-scene-wrap:has(.notehead-cutscene[data-hold="eighth"]) .notehead-cutscene {
+  z-index: 42;
+  pointer-events: none;
+}
+
 .nh-tail-veil {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background:
-    radial-gradient(
-      circle 7.5rem at var(--nh-tail-spot-x, 50%) var(--nh-tail-spot-y, 45%),
-      transparent 0%,
-      transparent 42%,
-      color-mix(in srgb, #6b7280 18%, transparent) 58%,
-      color-mix(in srgb, #4b5563 52%, transparent) 100%
-    ),
-    color-mix(in srgb, #6b7280 42%, transparent);
-  backdrop-filter: blur(1.5px) saturate(0.85);
-  -webkit-backdrop-filter: blur(1.5px) saturate(0.85);
+  pointer-events: none;
+  /* A faint paint layer so the blur survives compilation. The mask is the look. */
+  background: rgb(0 0 0 / 0.02);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  mask-image: radial-gradient(
+    circle 7.5rem at var(--nh-tail-spot-x, 50%) var(--nh-tail-spot-y, 45%),
+    transparent 0%,
+    transparent 42%,
+    #000 62%
+  );
   animation: nh-tail-veil-in 0.28s ease-out;
+}
+
+.nh-tail-veil-hit {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  background: transparent;
   touch-action: none;
 }
 

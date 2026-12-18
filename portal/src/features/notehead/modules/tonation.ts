@@ -135,6 +135,15 @@ export function wipeTonation(): RouteTonation {
   return emptyRouteTonation();
 }
 
+/**
+ * A Note-Tail spends the bank. Intervals that already paid stay paid.
+ * Borealis the player has not banked yet can fill it again for the next tail.
+ */
+export function spendTonation(route: RouteTonation): RouteTonation {
+  if (route.value === 0) return route;
+  return { value: 0, earnedLevelIds: route.earnedLevelIds };
+}
+
 export function tailTonationRequired(difficulty: DifficultyId): number {
   if (difficulty === "hard") return TONATION_CAP;
   return 19;

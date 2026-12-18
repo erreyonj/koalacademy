@@ -426,6 +426,7 @@ export function EditorCanvas({
       <svg
         ref={svgRef}
         data-testid="level-canvas"
+        data-sky={sky.id}
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
         width="100%"
         height="100%"
@@ -470,6 +471,7 @@ export function EditorCanvas({
                   inwardX={aim.x}
                   inwardY={aim.y}
                   pointOut={ledge.flow !== undefined}
+                  invert={sky.invert === true}
                   testId={`void-${ledge.id}`}
                 />
               );

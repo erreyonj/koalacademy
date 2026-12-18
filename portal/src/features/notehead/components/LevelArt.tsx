@@ -1,3 +1,4 @@
+import { MAP_BOREALIS_SCALE } from "../modules/borealis";
 import { Band } from "./Band";
 import { BandBreak } from "./BandBreak";
 import { BorealisMark } from "./Borealis";
@@ -180,6 +181,7 @@ export function LevelArt({
           regionId={regionId}
           testId={`borealis-${gem.id}`}
           cue={gesture.cueGem === gem.id}
+          scale={gesture.map ? MAP_BOREALIS_SCALE : 1}
         />
       ))}
       {gesture.noteTail && (

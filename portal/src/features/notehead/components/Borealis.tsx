@@ -1,8 +1,6 @@
 import borealisArt from "../assets/art/notehead-borealis-collectible-main.png";
+import { BOREALIS_VIEW_SIZE } from "../modules/borealis";
 import { toSvg, type PitchName, type RegionId } from "../modules/sim";
-
-/** Cropped 640x640 -> 256x256 orb plate; matches the original 56-unit 1920w scale. */
-const SIZE = (56 * 640) / 1920;
 
 /** Soft PNG orb at a logical-world Borealis point. */
 export function BorealisMark({
@@ -13,6 +11,7 @@ export function BorealisMark({
   regionId = "launch",
   testId = "borealis",
   cue = false,
+  scale = 1,
 }: {
   x: number;
   y: number;
@@ -22,17 +21,20 @@ export function BorealisMark({
   testId?: string;
   /** The order lesson is pointing at this orb. */
   cue?: boolean;
+  /** 1 in flight. The level map passes 2 so the orb stays readable. */
+  scale?: number;
 }) {
   if (collected) return null;
   const center = toSvg(x, y, regionId);
+  const size = BOREALIS_VIEW_SIZE * scale;
   return (
     <image
       className={cue ? "notehead-borealis is-order-cue" : "notehead-borealis"}
       href={borealisArt.src}
-      x={center.x - SIZE / 2}
-      y={center.y - SIZE / 2}
-      width={SIZE}
-      height={SIZE}
+      x={center.x - size / 2}
+      y={center.y - size / 2}
+      width={size}
+      height={size}
       preserveAspectRatio="xMidYMid meet"
       data-testid={testId}
       data-pitch={pitch}

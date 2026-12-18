@@ -60,6 +60,7 @@ function Artwork({ level, options }: { level: LevelFile; options: ImageOptions }
     <svg
       xmlns={NS}
       xmlnsXlink="http://www.w3.org/1999/xlink"
+      data-sky={skyTheme(level.sky).id}
       viewBox={`0 0 ${size.w} ${size.h}`}
       width={size.w}
       height={size.h}

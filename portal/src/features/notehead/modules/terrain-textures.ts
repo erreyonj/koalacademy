@@ -43,7 +43,7 @@ export const TERRAIN_TEXTURES: Readonly<Record<string, TerrainTexture>> = {
   },
 };
 
-/** The tile descriptor for a style id, or null for vector-only styles (ink, flash). */
+/** The tile descriptor for a style id, or null for vector-only styles (ink, flash, flash-invert). */
 export function terrainTextureFor(
   styleId: string | undefined,
 ): TerrainTexture | null {

@@ -41,6 +41,7 @@ export function StudentEditor({
   const [store] = useState(() =>
     createEditorStore(workshopLevel(), {
       requireExit: false,
+      startWithAnachrometer: true,
       routeName: "workshop",
       options: workshopOptions(),
       layers: workshopLayers(),

@@ -57,6 +57,21 @@ describe("workshop starter", () => {
     store.dispatch({ type: "play", on: true });
     expect(store.getState().playing).toBe(false);
   });
+
+  it("starts play with the Anachrometer armed", () => {
+    const store = createEditorStore(
+      setEnter(workshopLevel(), { x: 10, y: 20, vx: 0, vy: 0 }),
+      {
+        requireExit: false,
+        startWithAnachrometer: true,
+        options: workshopOptions(),
+        layers: workshopLayers(),
+      },
+    );
+    store.dispatch({ type: "play", on: true });
+    expect(store.getState().playing).toBe(true);
+    expect(store.getState().play.anachrometer).toBe(true);
+  });
 });
 
 describe("workshop save checks", () => {

@@ -3,6 +3,7 @@ import {
   emptyIntervalHud,
   INTERVAL_HUD_HOLD_S,
   intervalHudView,
+  intervalPulseCount,
   stepIntervalHud,
 } from "../modules/interval-hud";
 import type { PitchName } from "../modules/sim";
@@ -30,6 +31,15 @@ describe("interval HUD persistence", () => {
     expect(intervalHudView(mem).pitches).toEqual(notch);
     mem = stepIntervalHud(mem, null, null, INTERVAL_HUD_HOLD_S);
     expect(intervalHudView(mem)).toEqual({ visible: true, pitches: [] });
+  });
+
+  it("pulses every note gathered in order, and stops when the zone is left or the attempt fails", () => {
+    const order: readonly PitchName[] = ["C4", "E4", "G4"];
+    expect(intervalPulseCount(order, ["C4"], false)).toBe(1);
+    expect(intervalPulseCount(order, ["C4", "E4"], false)).toBe(2);
+    expect(intervalPulseCount(order, ["C4", "E4", "G4"], false)).toBe(3);
+    expect(intervalPulseCount(order, ["C4", "A4"], true)).toBe(0);
+    expect(intervalPulseCount([], ["C4"], false)).toBe(0);
   });
 
   it("decodes the next container after sitting empty", () => {

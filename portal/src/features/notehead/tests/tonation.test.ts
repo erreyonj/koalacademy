@@ -13,6 +13,7 @@ import {
   tailHullRequired,
   tailTonationRequired,
   TONATION_CAP,
+  spendTonation,
   wipeTonation,
 } from "../modules/tonation";
 
@@ -83,6 +84,23 @@ describe("Tonation", () => {
     expect(noteTailGateOk(19, 2, "medium").ok).toBe(true);
     expect(noteTailGateOk(24, 2, "hard").ok).toBe(false);
     expect(noteTailGateOk(24, 3, "hard").ok).toBe(true);
+  });
+
+  it("spends the bank when a Note-Tail is collected, and lets a new interval refill it", () => {
+    let route = awardIfNew(emptyRouteTonation(), "container:notch-b", 5);
+    route = awardIfNew(route, "container:stairs-b", 9);
+    route = awardIfNew(route, "container:zig-b", 10);
+    expect(route.value).toBe(24);
+    route = spendTonation(route);
+    expect(route.value).toBe(0);
+    expect(route.earnedLevelIds).toEqual([
+      "container:notch-b",
+      "container:stairs-b",
+      "container:zig-b",
+    ]);
+    expect(awardIfNew(route, "container:notch-b", 5).value).toBe(0);
+    route = awardIfNew(route, "container:watchers-b", 19);
+    expect(route.value).toBe(19);
   });
 
   it("wipes the bank for Hard breach", () => {

@@ -51,6 +51,11 @@ export interface FrameGesture {
    * pickup can celebrate while flight keeps integrating.
    */
   celebrate: boolean;
+  /**
+   * Tail marked on the stick. Absent or "none" keeps the bare hull.
+   * "eighth" draws that tail on the ship.
+   */
+  shipTail?: "none" | "eighth" | null;
   /** 8th Tail cloak is up. */
   stealth: boolean;
   /**

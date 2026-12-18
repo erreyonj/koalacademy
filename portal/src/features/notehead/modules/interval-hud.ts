@@ -95,3 +95,22 @@ export function intervalHudView(mem: IntervalHudMemory): IntervalHudView {
   if (!mem.unlocked) return { visible: false, pitches: [] };
   return { visible: true, pitches: mem.empty ? [] : mem.lastPitches };
 }
+
+/**
+ * How many leading notes of the interval on screen were gathered in order.
+ * A failed attempt pulses nothing. Pass an empty order when the ship has
+ * left the zone, so the pulse stops even while the HUD still holds the text.
+ */
+export function intervalPulseCount(
+  order: readonly PitchName[],
+  collected: readonly PitchName[],
+  failed: boolean,
+): number {
+  if (failed) return 0;
+  let count = 0;
+  for (const pitch of collected) {
+    if (order[count] !== pitch) break;
+    count += 1;
+  }
+  return count;
+}

@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Info, Settings as GearIcon } from "lucide-react";
+import { Info, Menu } from "lucide-react";
 import { useIdleAttract } from "../hooks/useIdleAttract";
 import { useIdleClass } from "../hooks/useIdleClass";
 import { useSettings } from "../hooks/useSettings";
@@ -48,6 +48,7 @@ import {
   borealisFromSpot,
   COLLECT_RADIUS,
   exitBandFor,
+  mapBorealisTapRadius,
   spawnBorealis,
   magnetFor,
   stepBorealis,
@@ -147,6 +148,7 @@ import {
 import {
   emptyIntervalHud,
   intervalHudView,
+  intervalPulseCount,
   stepIntervalHud,
 } from "../modules/interval-hud";
 import {
@@ -156,6 +158,7 @@ import {
   emptyRouteTonation,
   intervalHudPitches,
   noteTailGateOk,
+  spendTonation,
   TONATION_CAP,
   type IntervalAttempt,
   type RouteTonation,
@@ -199,7 +202,7 @@ import { STAIRS_VOID_STORY } from "../routes/events/tutorial";
 import { WATCHERS_SPOTTED } from "../routes/events/watchers";
 import { arrive, loopBack, matchDeparture, type Departure } from "../routes/runtime";
 import { exitLeaves, switchRoute } from "../routes/switch";
-import { IntervalHud, type NotePulse } from "./IntervalHud";
+import { IntervalHud } from "./IntervalHud";
 import { NoteTailSpec } from "./NoteTailSpec";
 import { markTutorialComplete } from "../modules/tutorial-progress";
 import { LevelComplete } from "./LevelComplete";
@@ -386,10 +389,9 @@ export function NoteheadApp() {
   const [intervalView, setIntervalView] = useState(intervalHudView(intervalMemRef.current));
   const intervalViewRef = useRef(intervalView);
   intervalViewRef.current = intervalView;
-  /** A correct gather waiting until this frame's interval chip is known. */
-  const pendingNotePulseRef = useRef<{ index: number; pitch: PitchName } | null>(null);
-  const notePulseSeqRef = useRef(0);
-  const [notePulse, setNotePulse] = useState<NotePulse | null>(null);
+  /** Leading notes of the current zone's interval that keep pulsing. */
+  const pulseCountRef = useRef(0);
+  const [pulseCount, setPulseCount] = useState(0);
   /** After the interval-direction GI, keep the display ring flashing until it is played. */
   const [intervalCue, setIntervalCue] = useState(false);
   const [hint, setHint] = useState(() =>
@@ -836,8 +838,8 @@ export function NoteheadApp() {
     intervalViewRef.current = intervalHudView(intervalMemRef.current);
     setIntervalView(intervalViewRef.current);
     setIntervalCue(false);
-    pendingNotePulseRef.current = null;
-    setNotePulse(null);
+    pulseCountRef.current = 0;
+    setPulseCount(0);
     tonationTeachShownRef.current = false;
     giReplayRef.current = new Map();
     setGiReplayVersion(0);
@@ -1598,6 +1600,7 @@ export function NoteheadApp() {
         clearance: clearanceBelow(renderBody, live),
         sting: stingRef.current,
         celebrate: performance.now() < celebrateUntilRef.current,
+        shipTail: armedTailRef.current,
         stealth: stealthRef.current.engaged,
         stealthAlpha: stealthRef.current.engaged
           ? stealthOpacity(
@@ -1964,10 +1967,6 @@ export function NoteheadApp() {
       );
       questsRef.current = fed.quests;
       syncTonationHud();
-      if (fed.result === "progress" || fed.result === "success") {
-        const index = questStateOf(fed.quests, quest.id).attempt.collected.length - 1;
-        pendingNotePulseRef.current = { index, pitch: gem.pitch };
-      }
       if (fed.result === "fail") {
         visitRef.current.intervalFails += 1;
         setHint(
@@ -2053,18 +2052,22 @@ export function NoteheadApp() {
         intervalViewRef.current = nextView;
         setIntervalView(nextView);
       }
-      const pending = pendingNotePulseRef.current;
-      if (pending) {
-        pendingNotePulseRef.current = null;
-        if (nextView.visible && nextView.pitches[pending.index] === pending.pitch) {
-          notePulseSeqRef.current += 1;
-          setNotePulse({
-            id: notePulseSeqRef.current,
-            index: pending.index,
-            pitch: pending.pitch,
-            pitches: nextView.pitches,
-          });
-        }
+      // Pulse every note gathered in order while the ship is still in the zone.
+      // Leaving clears it, even during the seconds the chip keeps the old text.
+      const inContainer = Boolean(containerPitches && quest);
+      const inLevelZone = Boolean(!inContainer && id && !nextMem.wasIn && fallbackPitches);
+      const attempt = inContainer
+        ? questStateOf(questsRef.current, quest!.id).attempt
+        : inLevelZone
+          ? attemptRef.current
+          : null;
+      const order = inContainer ? containerPitches! : inLevelZone ? fallbackPitches! : [];
+      const nextPulse = attempt
+        ? intervalPulseCount(order, attempt.collected, attempt.failed)
+        : 0;
+      if (pulseCountRef.current !== nextPulse) {
+        pulseCountRef.current = nextPulse;
+        setPulseCount(nextPulse);
       }
     };
 
@@ -2158,12 +2161,6 @@ export function NoteheadApp() {
         const result = applyCollect(challenge, attemptRef.current, gem.pitch);
         attemptRef.current = result.attempt;
         syncTonationHud();
-        if (result.kind === "progress" || result.kind === "success") {
-          pendingNotePulseRef.current = {
-            index: result.attempt.collected.length - 1,
-            pitch: gem.pitch,
-          };
-        }
         if (result.kind === "fail") {
           visitRef.current.intervalFails += 1;
           setHint(
@@ -2237,9 +2234,11 @@ export function NoteheadApp() {
       if (!visitRef.current.tailsGathered.includes("eighth")) {
         visitRef.current.tailsGathered.push("eighth");
       }
+      tonationRef.current = spendTonation(tonationRef.current);
+      syncTonationHud();
       offerGoal("note-tail", "8th Note Tail");
       celebrateUntilRef.current = performance.now() + 900;
-      setHint("Note-Tail recovered");
+      setHint("Note-Tail recovered. Tonation empty.");
     };
 
     let raf = 0;
@@ -2630,11 +2629,24 @@ export function NoteheadApp() {
       const svgX = win.x + ((event.clientX - rect.left) / rect.width) * win.w;
       const svgY = win.y + ((event.clientY - rect.top) / rect.height) * win.h;
       const logical = fromSvgPoint(svgX, svgY, regionId);
-      const tapR = COLLECT_RADIUS * 1.8;
-      const hit = borealisRef.current.find((gem) => {
-        if (gem.collected) return false;
-        return Math.hypot(gem.x - logical.x, gem.y - logical.y) <= tapR;
-      });
+      const map = mapOpenRef.current;
+      const tapR = map ? mapBorealisTapRadius(regionId) : COLLECT_RADIUS * 1.8;
+      let hit: Borealis | undefined;
+      if (map) {
+        let best = tapR;
+        for (const gem of borealisRef.current) {
+          if (gem.collected) continue;
+          const dist = Math.hypot(gem.x - logical.x, gem.y - logical.y);
+          if (dist > best) continue;
+          best = dist;
+          hit = gem;
+        }
+      } else {
+        hit = borealisRef.current.find((gem) => {
+          if (gem.collected) return false;
+          return Math.hypot(gem.x - logical.x, gem.y - logical.y) <= tapR;
+        });
+      }
       if (hit) {
         playPitch(hit.pitch, 0.36);
         return;
@@ -2950,11 +2962,12 @@ export function NoteheadApp() {
             <IntervalHud
               pitches={intervalView.pitches}
               regen={zoneQuest ? zoneHud.regen : null}
-              pulse={notePulse}
+              pulseCount={pulseCount}
               accent={
                 activeInterrupt?.accent === "interval" ||
                 activeInterrupt?.hold === "interval" ||
-                intervalCue
+                intervalCue ||
+                mapOpen
               }
               onPlay={(pitches) => {
                 const gating = activeInterrupt?.hold === "interval";
@@ -3037,7 +3050,7 @@ export function NoteheadApp() {
             data-testid="menu-open"
             onClick={openMenu}
           >
-            <GearIcon size={18} strokeWidth={2.2} aria-hidden="true" />
+            <Menu size={18} strokeWidth={2.2} aria-hidden="true" />
           </button>
           {giReplayVersion > 0 &&
           (giReplayRef.current.get(placeId)?.length ?? 0) > 0 ? (

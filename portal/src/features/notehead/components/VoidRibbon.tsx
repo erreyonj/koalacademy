@@ -3,10 +3,11 @@
 import { useEffect, useRef } from "react";
 
 /**
- * A void boundary drawn as an elevated white warp dissolving into fine
- * monochromatic stipple grain. Purely procedural on a per-ribbon canvas — no
- * video asset to download or key, identical across browsers, and collision
- * still reads the ledge geometry directly.
+ * A void boundary drawn as an elevated warp dissolving into fine
+ * monochromatic stipple grain. The default ink is white. Hard invert paints
+ * the same grain in dark ink so it still reads on a light sky. Purely
+ * procedural on a per-ribbon canvas — no video asset to download or key,
+ * identical across browsers, and collision still reads the ledge geometry.
  */
 
 /** Ribbon reach into the level, in SVG view units. Plumes, dust, and the white edge are fractions of this, so this is the one scale for how far the dissolve extends. */
@@ -86,7 +87,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
  * Evaluate the smooth organic dissolve field on a coarse grid.
  * Output packs two 0..1 channels per cell:
  *   - density: stipple cloud density (organic diagonal plumes + valleys)
- *   - glow:    luminous white warp horizon hugging the boundary line
+ *   - glow:    luminous warp horizon hugging the boundary line
  */
 function fillCoarseField(
   density: Float32Array,
@@ -174,9 +175,9 @@ function fillCoarseField(
 }
 
 /**
- * A void boundary drawn as an elevated white warp dissolving into fine stipple
- * grain along `(x1,y1)-(x2,y2)` in SVG view units. The ribbon sits entirely on
- * the inward side facing `(inwardX, inwardY)`.
+ * A void boundary drawn as a warp dissolving into fine stipple grain along
+ * `(x1,y1)-(x2,y2)` in SVG view units. The ribbon sits entirely on the inward
+ * side facing `(inwardX, inwardY)`. `invert` uses the dark palette.
  */
 export function VoidRibbon({
   x1,
@@ -187,6 +188,7 @@ export function VoidRibbon({
   inwardY,
   thickness = VOID_THICKNESS,
   pointOut = false,
+  invert = false,
   testId,
 }: {
   x1: number;
@@ -199,6 +201,8 @@ export function VoidRibbon({
   thickness?: number;
   /** Grain travels away from the line, toward `inward`. Otherwise it drifts back to the line. */
   pointOut?: boolean;
+  /** Dark grain for a light sky. The shape of the dissolve stays the same. */
+  invert?: boolean;
   testId?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -319,11 +323,11 @@ export function VoidRibbon({
           const grainAlpha = grain * (0.58 + 0.42 * dens);
           const alpha = Math.min(1, gVal * 0.98 + grainAlpha * (1 - gVal * 0.65));
 
-          // Radiant pure white at the core & bright grains; subtle cool-white in softer mist.
+          // White core on a dark sky. Hard invert flips that to dark ink on a light sky.
           const coolness = (1 - gVal) * (1 - grain * 0.65);
-          pixels[out] = Math.round(255 - coolness * 22);
-          pixels[out + 1] = Math.round(255 - coolness * 11);
-          pixels[out + 2] = 255;
+          pixels[out] = invert ? Math.round(18 + coolness * 28) : Math.round(255 - coolness * 22);
+          pixels[out + 1] = invert ? Math.round(22 + coolness * 26) : Math.round(255 - coolness * 11);
+          pixels[out + 2] = invert ? Math.round(36 + coolness * 40) : 255;
           pixels[out + 3] = Math.round(alpha * 255);
           out += 4;
         }
@@ -334,7 +338,7 @@ export function VoidRibbon({
 
     register(paint);
     return () => unregister(paint);
-  }, [length, thickness, flip, phaseSeed, pointOut]);
+  }, [length, thickness, flip, phaseSeed, pointOut, invert]);
 
   if (length <= 0) return null;
   return (

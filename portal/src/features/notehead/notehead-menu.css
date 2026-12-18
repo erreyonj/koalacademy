@@ -697,13 +697,13 @@
   outline-offset: 2px;
 }
 
-/* The gear that opens the menu, and the info mark opposite it. */
+/* Menu and info sit in the gutters, just outside the frame. */
 
 .nh-menu-gear,
 .nh-gi-replay {
   appearance: none;
   position: absolute;
-  bottom: 0.6rem;
+  bottom: 0;
   z-index: 8;
   display: grid;
   place-items: center;
@@ -722,11 +722,11 @@
 }
 
 .nh-menu-gear {
-  right: 0.6rem;
+  left: calc(100% + 0.45rem);
 }
 
 .nh-gi-replay {
-  left: 0.6rem;
+  right: calc(100% + 0.45rem);
 }
 
 .nh-menu-gear:hover,

@@ -5,7 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { clsx } from "clsx";
 import "../../notehead/notehead.css";
 import { TerrainMass } from "../../notehead/components/TerrainMass";
-import { DEFAULT_SKY_ID, SKY_BGS } from "../../notehead/modules/sky-bgs";
+import { DEFAULT_SKY_ID, SKY_BGS, skyTheme } from "../../notehead/modules/sky-bgs";
 import {
   DEFAULT_TERRAIN_STYLE_ID,
   TERRAIN_STYLES,
@@ -44,13 +44,19 @@ const SWATCH: Mass = {
   ],
 };
 
-function Swatch({ style }: { style: string }) {
+function Swatch({ style, skyId }: { style: string; skyId: string }) {
+  const invert = skyTheme(skyId).invert === true;
   return (
     <svg
       viewBox="0 0 120 80"
       className="h-20 w-full rounded border border-zinc-800 bg-[#0b111d]"
+      data-sky={invert ? "hard-invert" : undefined}
       // The rock classes read these from `.notehead-page`, which the sidebar is not inside.
-      style={{ ["--nh-rock" as string]: "#0a0a0c", ["--nh-rock-edge" as string]: "#3b4c66" }}
+      // Hard invert supplies its own edge through the sky attribute.
+      style={{
+        ["--nh-rock" as string]: "#0a0a0c",
+        ...(invert ? {} : { ["--nh-rock-edge" as string]: "#3b4c66" }),
+      }}
       role="img"
       aria-label={`${style} terrain preview`}
       data-testid="design-terrain-preview"
@@ -215,7 +221,7 @@ export function DesignPanel({
                 />
               ))}
             </ul>
-            <Swatch style={preview ?? styleId} />
+            <Swatch style={preview ?? styleId} skyId={skyId} />
             {showApplyAll && (
               <button
                 type="button"

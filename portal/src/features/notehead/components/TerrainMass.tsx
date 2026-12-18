@@ -38,19 +38,33 @@ export const TerrainMass = memo(function TerrainMass({
   const outline = ring(mass.outline);
   const ticks = mass.ticks.length > 0 ? mass.ticks.map(stroke).join(" ") : "";
 
-  if (look === "flash") {
+  if (look === "flash" || look === "flash-invert") {
     const { cracks, wedges } = flashPatternOf(mass);
     const clipId = `nh-rock-clip-${scope}-${mass.id}`;
     return (
-      <g data-testid={testId ?? mass.id} data-terrain-style="flash">
+      <g data-testid={testId ?? mass.id} data-terrain-style={look}>
         <clipPath id={clipId}>
           <path d={outline} />
         </clipPath>
-        <path className="notehead-terrain" d={outline} />
+        <path
+          className={look === "flash-invert" ? "notehead-terrain notehead-terrain-invert" : "notehead-terrain"}
+          d={outline}
+        />
         <g clipPath={`url(#${clipId})`}>
-          <path className="notehead-terrain-crack" d={cracks.map(stroke).join(" ")} />
-          <path className="notehead-terrain-wedge" d={wedges.map(ring).join(" ")} />
-          {ticks && <path className="notehead-terrain-tick" d={ticks} />}
+          <path
+            className={look === "flash-invert" ? "notehead-terrain-crack notehead-terrain-invert-edge" : "notehead-terrain-crack"}
+            d={cracks.map(stroke).join(" ")}
+          />
+          <path
+            className={look === "flash-invert" ? "notehead-terrain-wedge notehead-terrain-invert-edge" : "notehead-terrain-wedge"}
+            d={wedges.map(ring).join(" ")}
+          />
+          {ticks && (
+            <path
+              className={look === "flash-invert" ? "notehead-terrain-tick notehead-terrain-invert-edge" : "notehead-terrain-tick"}
+              d={ticks}
+            />
+          )}
         </g>
         <path className="notehead-terrain-rim" d={outline} />
       </g>

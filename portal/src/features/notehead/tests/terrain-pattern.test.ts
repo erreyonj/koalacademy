@@ -33,7 +33,7 @@ describe("terrain styles", () => {
   it("lists ink first and resolves unknown ids to it", () => {
     expect(TERRAIN_STYLES[0]!.id).toBe("ink");
     expect(DEFAULT_TERRAIN_STYLE_ID).toBe("ink");
-    for (const id of ["flash", "ember", "veil", "pulse", "sand"]) {
+    for (const id of ["flash", "flash-invert", "ember", "veil", "pulse", "sand"]) {
       expect(isTerrainStyleId(id)).toBe(true);
       expect(resolveTerrainStyleId(id)).toBe(id);
     }
@@ -46,6 +46,7 @@ describe("terrain styles", () => {
     expect(terrainTextureFor(undefined)).toBeNull();
     expect(terrainTextureFor("ink")).toBeNull();
     expect(terrainTextureFor("flash")).toBeNull();
+    expect(terrainTextureFor("flash-invert")).toBeNull();
     for (const id of ["ember", "veil", "pulse", "sand"]) {
       const tex = terrainTextureFor(id);
       expect(tex).toBe(TERRAIN_TEXTURES[id]);

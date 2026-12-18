@@ -211,7 +211,7 @@ describe("model", () => {
 
     const unknown = { ...sample(), terrainStyle: "nope" };
     expect(validateLevel(unknown).join("\n")).toMatch(
-      /terrainStyle must be one of ink, flash, ember, veil, pulse, sand/,
+      /terrainStyle must be one of ink, flash, flash-invert, ember, veil, pulse, sand/,
     );
   });
 

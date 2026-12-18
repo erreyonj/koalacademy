@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOREALIS_VIEW_SIZE,
   COLLECT_RADIUS,
   EXIT_BAND_ID,
   MAGNET_RANGE,
+  MAP_BOREALIS_SCALE,
+  MAP_TAP_RADII,
   exitBandFor,
   magnetFor,
+  mapBorealisTapRadius,
   spawnBorealis,
   stepBorealis,
 } from "../modules/borealis";
+import { svgViewFor, worldFor } from "../modules/sim";
 import { storyZoneAt } from "../../levels/containers";
 import { applyCollect, emptyAttempt } from "../modules/tonation";
 import { eventsFor } from "../routes/events";
@@ -97,6 +102,15 @@ describe("Borealis", () => {
     const taken = { ...gem!, collected: true };
     const result = stepBorealis([taken], at(gem!), 1 / 60);
     expect(result.collected).toHaveLength(0);
+  });
+
+  it("lets a level-map tap land wider than the doubled orb", () => {
+    const view = svgViewFor("stairs-zig");
+    const world = worldFor("stairs-zig");
+    const drawn = ((BOREALIS_VIEW_SIZE * MAP_BOREALIS_SCALE) / 2) * (world.w / view.w);
+    const radius = mapBorealisTapRadius("stairs-zig");
+    expect(radius).toBeCloseTo(drawn * MAP_TAP_RADII);
+    expect(radius).toBeGreaterThan(COLLECT_RADIUS * 1.8);
   });
 
   it("plants an exit Frequency Band on the rock under a gem", () => {

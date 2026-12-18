@@ -10,6 +10,7 @@ import {
   dockOnBand,
   hitsVoid,
   SHIP_R,
+  VOID_HIT_RADIUS,
   VOID_RESCUE_RANGE,
   VOID_WARN_HULLS,
   WIDE_HULL_H,
@@ -160,6 +161,14 @@ describe("void boundary", () => {
     expect(hitsVoid({ x: 450, y: 460 }, { x: 450, y: 340 }, [boundary])).toBe(true);
     expect(hitsVoid({ x: 20, y: 460 }, { x: 20, y: 340 }, [boundary])).toBe(false);
     expect(hitsVoid({ x: 450, y: 460 }, { x: 450, y: 340 }, [LAUNCH_BAND])).toBe(false);
+  });
+
+  it("destroys a ship resting in the near grain, just outside the collision circle", () => {
+    const resting = { x: 450, y: 400 + SHIP_R + 1 };
+    expect(hitsVoid(resting, resting, [boundary])).toBe(true);
+    const clear = { x: 450, y: 400 + VOID_HIT_RADIUS + 2 };
+    expect(hitsVoid(clear, clear, [boundary])).toBe(false);
+    expect(VOID_HIT_RADIUS).toBeGreaterThan(SHIP_R);
   });
 
   it("measures the hull gap used to rescue an Easy approach", () => {

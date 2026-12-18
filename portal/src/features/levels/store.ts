@@ -191,6 +191,11 @@ export interface EditorState {
    * clears by collecting Borealis, so it turns this off.
    */
   requireExit: boolean;
+  /**
+   * Play starts with the Anachrometer armed. The workshop needs the warp to
+   * traverse; the full editor leaves it off until the player turns it on.
+   */
+  startWithAnachrometer: boolean;
   /** Playtest is running. The level is read-only until it stops. */
   playing: boolean;
   /** Library index of the level the running playtest began on. */
@@ -292,6 +297,7 @@ export function createState(level: LevelFile = createLevel()): EditorState {
     layers: defaultLayers(),
     options: defaultOptions(),
     requireExit: true,
+    startWithAnachrometer: false,
     playing: false,
     playFrom: 0,
     play: defaultSession(),
@@ -670,7 +676,9 @@ function reduceEditor(state: EditorState, action: Action): EditorState {
       }
       // A level whose Enter point must be caught is unplayable without the warp.
       const play = defaultSession();
-      if (originOf(state.library[from]!)?.mustCatch) play.anachrometer = true;
+      if (state.startWithAnachrometer || originOf(state.library[from]!)?.mustCatch) {
+        play.anachrometer = true;
+      }
       return { ...state, playing: true, playFrom: from, hover: null, play };
     }
     case "session": {

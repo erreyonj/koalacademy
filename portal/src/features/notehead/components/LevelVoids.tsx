@@ -1,3 +1,5 @@
+import { skyTheme } from "../modules/sky-bgs";
+import { regionData } from "../modules/regions";
 import { ledgesFor, ledgeEnds, svgViewFor, toSvg, voidInwardPoint, type RegionId } from "../modules/sim";
 import { VoidRibbon } from "./VoidRibbon";
 
@@ -7,6 +9,7 @@ import { VoidRibbon } from "./VoidRibbon";
  */
 export function LevelVoids({ regionId }: { regionId: RegionId }) {
   const frame = svgViewFor(regionId);
+  const invert = skyTheme(regionData(regionId)?.sky).invert === true;
   const voids = ledgesFor(regionId).filter((ledge) => ledge.kind === "void");
   if (voids.length === 0) return null;
   return (
@@ -33,6 +36,7 @@ export function LevelVoids({ regionId }: { regionId: RegionId }) {
             inwardX={aim.x}
             inwardY={aim.y}
             pointOut={ledge.flow !== undefined}
+            invert={invert}
             testId={`void-${ledge.id}`}
           />
         );

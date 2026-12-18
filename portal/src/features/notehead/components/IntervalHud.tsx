@@ -8,7 +8,7 @@ const FADE_MS = 140;
 const SPIN_MS = 220;
 const LOCK_STEP_MS = 110;
 const SCRAMBLE_MS = 50;
-/** How long a correctly gathered note stays in its white pulse. */
+/** How long the playtest keeps a gathered note in its white pulse. */
 export const NOTE_PULSE_MS = 720;
 
 /** One note of the interval that was just gathered in order. */
@@ -49,14 +49,14 @@ export function IntervalHud({
   pitches,
   regen,
   accent,
-  pulse = null,
+  pulseCount = 0,
   onPlay,
 }: {
   pitches: readonly PitchName[];
   regen: number | null;
   accent: boolean;
-  /** The note just gathered in order. It pulses white, then returns to the band. */
-  pulse?: NotePulse | null;
+  /** Leading notes gathered in order. They pulse while the ship is in the zone. */
+  pulseCount?: number;
   onPlay: (pitches: readonly PitchName[]) => void;
 }) {
   const targetKey = pitches.join(",");
@@ -114,7 +114,6 @@ export function IntervalHud({
     };
   }, [mode, display]);
 
-  const shownPulseId = useNotePulse(pulse);
   const label =
     pitches.length >= 2 ? `Interval ${pitches.join(" ")}` : "Interval";
 
@@ -140,21 +139,13 @@ export function IntervalHud({
           const glyph = lockedIn
             ? letter
             : CIPHER_LETTERS[(tick + index * 2) % CIPHER_LETTERS.length];
-          const pulsing =
-            pulse != null &&
-            pulse.id === shownPulseId &&
-            pulse.index === index &&
-            pitches[index] === pulse.pitch &&
-            (pulse.pitches == null ||
-              (pulse.pitches.length === pitches.length &&
-                pulse.pitches.every((note, i) => note === pitches[i])));
+          const pulsing = lockedIn && index < pulseCount;
           return (
             <span key={`${pitch}-${index}`} className="notehead-interval-slot">
               {index > 0 ? (
                 <span className="notehead-interval-sep">→</span>
               ) : null}
               <strong
-                key={pulsing ? `pulse-${pulse.id}` : `note-${index}`}
                 className={[
                   "notehead-interval-note",
                   lockedIn ? "" : "notehead-interval-glyph is-scrambling",

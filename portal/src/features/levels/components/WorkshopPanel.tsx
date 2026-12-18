@@ -160,7 +160,7 @@ export function WorkshopPanel({
         </Section>
       )}
       </div>
-      <EditorExit live />
+      <EditorExit live onLeave={onSignOut} />
     </div>
   );
 }

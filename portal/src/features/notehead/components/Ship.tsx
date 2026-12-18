@@ -32,6 +32,40 @@ export interface ShipLook {
    * computed by the host so a pause freezes the pose).
    */
   stealthAlpha?: number;
+  /**
+   * Tail marked on the stick. Absent is the bare hull. Eighth draws the
+   * stem and one flag from the original eighth-note plate.
+   */
+  tail?: "eighth" | null;
+}
+
+/**
+ * Eighth Note-Tail in hull space (+y down). Measures come from the eighth
+ * plate: the stem continues the left of the head, the flag is a short shelf,
+ * and the underside runs almost straight to a point. The stem top tucks
+ * under the capsule.
+ */
+function eighthTailPath(rx: number, ry: number): string {
+  const n = (v: number) => v.toFixed(2);
+  const stemL = -rx * 1.14;
+  const stemR = -rx * 0.76;
+  const stemTop = -ry * 0.22;
+  const shelfY = ry * 1.82;
+  const outX = -rx * 2.14;
+  const outY = ry * 2.02;
+  const tipX = -rx * 0.94;
+  const tipY = ry * 2.96;
+  return [
+    `M ${n(stemR)} ${n(stemTop)}`,
+    `L ${n(stemR - rx * 0.1)} ${n(tipY - ry * 0.28)}`,
+    `Q ${n(stemR - rx * 0.14)} ${n(tipY)} ${n(tipX)} ${n(tipY)}`,
+    `L ${n(outX + rx * 0.22)} ${n(outY + ry * 0.16)}`,
+    `Q ${n(outX)} ${n(outY + ry * 0.04)} ${n(outX)} ${n(shelfY + ry * 0.1)}`,
+    `Q ${n(outX)} ${n(shelfY)} ${n(outX + rx * 0.2)} ${n(shelfY)}`,
+    `L ${n(stemL)} ${n(shelfY)}`,
+    `L ${n(stemL)} ${n(stemTop)}`,
+    "Z",
+  ].join(" ");
 }
 
 /** Solid black hull → white as the Anachrometer bleach peaks. */
@@ -42,8 +76,9 @@ function hullFill(whole: number): string {
 }
 
 /**
- * The stemless notehead. Solid black body, glow-colored rim. Anachrometer
- * warp pulses a whole-note hole and bleaches the hull white in staggered hits.
+ * The notehead hull. Bare until a tail is marked, then that tail's silhouette
+ * in the same black body and glow rim. Anachrometer warp pulses a whole-note
+ * hole and bleaches the hull white in staggered hits.
  */
 export function Ship({
   cx,
@@ -137,6 +172,26 @@ export function Ship({
               />
             );
           })}
+        </g>
+      )}
+      {look.tail === "eighth" && (
+        <g className="notehead-ship-tail" data-testid="ship-tail">
+          <path
+            d={eighthTailPath(rx, ry)}
+            fill="#04060a"
+            stroke="#04060a"
+            strokeWidth={rim + 1.4}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <path
+            d={eighthTailPath(rx, ry)}
+            fill={hullFill(whole)}
+            stroke="url(#nh-ship-rim)"
+            strokeWidth={rim}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
         </g>
       )}
       <rect

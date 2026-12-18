@@ -84,6 +84,12 @@ export const WIDE_HULL_W = 11.5;
 export const WIDE_HULL_H = 9;
 /** Logical points per view unit on a wide level. The same number on x and y. */
 export const WIDE_LOGICAL = SHIP_R / HULL_VIEW_R;
+/**
+ * How close a ship's center may come to a void line before it is destroyed.
+ * Half the drawn wide pill ({@link WIDE_HULL_W}), so a ship resting on the
+ * near grain is caught.
+ */
+export const VOID_HIT_RADIUS = WIDE_LOGICAL * (WIDE_HULL_W / 2);
 export const GRAVITY = 700 * SY;
 /**
  * The aim guide always reaches the apex, then keeps going this far (path
@@ -915,8 +921,8 @@ function segmentDistance(
 
 /**
  * True when the ship, moving from `prev` to `next`, touches a void boundary.
- * The test uses the center path widened by the ship radius, so a fast frame
- * cannot tunnel through the line.
+ * The test uses the center path widened by {@link VOID_HIT_RADIUS}, so a fast
+ * frame cannot tunnel through the line.
  */
 export function hitsVoid(
   prev: Pick<Body, "x" | "y">,
@@ -936,7 +942,7 @@ export function hitsVoid(
       b.x,
       b.y,
     );
-    if (near <= SHIP_R) return true;
+    if (near <= VOID_HIT_RADIUS) return true;
   }
   return false;
 }

@@ -43,6 +43,27 @@ export const MAGNET_REACH = 32;
 export const MAGNET_RANGE = MAGNET_REACH * PORTRAIT_LOGICAL;
 /** Gather distance. */
 export const COLLECT_RADIUS = SHIP_R * 1.3;
+/**
+ * View-unit width of the Borealis plate. The level map draws it at
+ * {@link MAP_BOREALIS_SCALE} so the orbs stay obvious on the wide camera.
+ */
+export const BOREALIS_VIEW_SIZE = (56 * 640) / 1920;
+export const MAP_BOREALIS_SCALE = 2;
+/**
+ * Map tap radius, in drawn-orb radii. Wider than the plate, so a tap beside
+ * an orb still plays its note.
+ */
+export const MAP_TAP_RADII = 2;
+
+/** Logical radius of a Borealis tap while the level map is open. */
+export function mapBorealisTapRadius(regionId: RegionId): number {
+  const view = svgViewFor(regionId);
+  const world = worldFor(regionId);
+  const perView = world.w / view.w;
+  const drawnRadius = (BOREALIS_VIEW_SIZE * MAP_BOREALIS_SCALE) / 2;
+  return drawnRadius * perView * MAP_TAP_RADII;
+}
+
 /** How fast Borealis closes on the ship once magnetized (portrait logical / s). */
 export const MAGNET_SPEED = 720 * 1.12;
 

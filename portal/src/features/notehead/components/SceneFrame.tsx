@@ -8,6 +8,8 @@ import {
   type RegionId,
 } from "../modules/sim";
 import type { GesturePhase } from "../modules/view";
+import { regionData } from "../modules/regions";
+import { skyTheme } from "../modules/sky-bgs";
 import { Sky } from "./Sky";
 import { Terrain } from "./Terrain";
 import { LevelVoids } from "./LevelVoids";
@@ -75,13 +77,14 @@ export function SceneFrame({
   children: ReactNode;
 }) {
   const content = svgViewFor(regionId);
+  const skyId = skyTheme(regionData(regionId)?.sky).id;
   const landscape = isLandscapeRegion(regionId);
   const wide = isWideRegion(regionId);
   const camera = landscape ? landscapeCameraFrame(content) : null;
   const W = camera?.view.w ?? content.w;
   const H = camera?.view.h ?? content.h;
   const stack = (
-    <div className="notehead-frame-stack">
+    <div className="notehead-frame-stack" data-sky={skyId}>
       <SceneBackdrop regionId={regionId} />
       <svg
         className="notehead-live-svg"

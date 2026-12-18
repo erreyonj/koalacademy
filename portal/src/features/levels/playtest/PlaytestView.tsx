@@ -984,6 +984,7 @@ export function PlaytestView({
       <svg
         ref={svgRef}
         data-testid="playtest-canvas"
+        data-sky={skyTheme(level.sky).id}
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
         width="100%"
         height="100%"
@@ -1024,6 +1025,7 @@ export function PlaytestView({
                 inwardX={aim.x}
                 inwardY={aim.y}
                 pointOut={ledge.flow !== undefined}
+                invert={skyTheme(level.sky).invert === true}
                 testId={`play-void-${ledge.id}`}
               />
             );

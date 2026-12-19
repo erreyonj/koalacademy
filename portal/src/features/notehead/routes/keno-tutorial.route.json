@@ -7,7 +7,8 @@
       "version": 1,
       "id": "notch",
       "view": "wide",
-      "terrainStyle": "sand",
+      "sky": "hard-invert",
+      "terrainStyle": "flash-invert",
       "terrain": [
         {
           "id": "terrain-1",
@@ -814,7 +815,8 @@
       "version": 1,
       "id": "landing",
       "view": "wide",
-      "terrainStyle": "sand",
+      "sky": "hard-invert",
+      "terrainStyle": "flash-invert",
       "terrain": [
         {
           "id": "terrain-1",
@@ -2100,7 +2102,8 @@
       "version": 1,
       "id": "stairs-zig",
       "view": "wide",
-      "terrainStyle": "sand",
+      "sky": "hard-invert",
+      "terrainStyle": "flash-invert",
       "terrain": [
         {
           "id": "terrain-1",
@@ -3232,7 +3235,8 @@
       "version": 1,
       "id": "8thTail",
       "view": "wide",
-      "terrainStyle": "sand",
+      "sky": "hard-invert",
+      "terrainStyle": "flash-invert",
       "terrain": [
         {
           "id": "terrain-1",
@@ -3479,6 +3483,7 @@
       "version": 1,
       "id": "level-1",
       "view": "wide",
+      "terrainStyle": "flash-invert",
       "terrain": [
         {
           "id": "terrain-1",

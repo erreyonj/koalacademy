@@ -23,7 +23,7 @@ function motionForWorld(world: WorldSize): MotionScale {
   return { x: 1, y: 1 };
 }
 
-export type ExitFacing = "up" | "right";
+export type ExitFacing = "up" | "right" | "down" | "left";
 
 /** Barrier + arrow in the level's SVG view space (+y down). */
 export interface ExitZone {
@@ -42,11 +42,11 @@ export interface ExitZone {
  * Soft frame openings the ship may leave through.
  * World space: origin bottom-left, +y up.
  */
-export type OpeningFacing = "up" | "right" | "down";
+export type OpeningFacing = "up" | "right" | "down" | "left";
 
 export interface FrameOpening {
   facing: OpeningFacing;
-  /** Inclusive world-space gap. Up/down use x0..x1; right uses y0..y1. */
+  /** Inclusive world-space gap. Up/down use x0..x1; right/left uses y0..y1. */
   x0: number;
   x1: number;
   y0: number;
@@ -96,12 +96,23 @@ export function touchedOpening(
       body.x <= opening.x1
     );
   }
-  return (
+  if (opening.facing === "right") {
+    return (
     vx >= 0 &&
     body.x + SHIP_R >= world.w &&
     body.y >= opening.y0 &&
     body.y <= opening.y1
-  );
+    );
+  }
+  if (opening.facing === "left") {
+    return (
+      vx <= 0 &&
+      body.x - SHIP_R <= 0 &&
+      body.y >= opening.y0 &&
+      body.y <= opening.y1
+    );
+  }
+  return false; // should never happen
 }
 
 /** True when the ship is leaving through an opening: hull touch, or a skipped frame past the edge. */
@@ -132,7 +143,13 @@ export function leftFrameThroughOpening(
   if (facing === "down") {
     return body.y < -oobY && body.x >= x0 && body.x <= x1;
   }
-  return body.x > world.w + oobX && body.y >= y0 && body.y <= y1;
+  if (facing === "right") {
+    return body.x > world.w + oobX && body.y >= y0 && body.y <= y1;
+  }
+  if (facing === "left") {
+    return body.x < -oobX && body.y >= y0 && body.y <= y1;
+  }
+  return false; // should never happen
 }
 
 /**
@@ -162,6 +179,16 @@ export function containAgainstOpenings(
     const into = Math.max(0, vx);
     x = world.w - SHIP_R;
     if (vx > 0) vx = 0;
+    if (into >= MASS_HIT_SPEED * motion.x) hit = true;
+  }
+  
+  const inLeftGap = openings.some(
+    (o) => o.facing === "left" && y >= o.y0 && y <= o.y1,
+  );
+  if (!inLeftGap && x < SHIP_R) {
+    const into = Math.max(0, vx);
+    x = SHIP_R;
+    if (vx < 0) vx = 0;
     if (into >= MASS_HIT_SPEED * motion.x) hit = true;
   }
 

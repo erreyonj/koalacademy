@@ -11,14 +11,22 @@ export function ExitMark({
 }) {
   if (!lit) return null;
   const { ax, ay, facing } = zone;
-  const chevron =
-    facing === "up"
-      ? `M ${ax - 10} ${ay + 6} L ${ax} ${ay - 6} L ${ax + 10} ${ay + 6}`
-      : `M ${ax - 6} ${ay - 10} L ${ax + 6} ${ay} L ${ax - 6} ${ay + 10}`;
+  const chevron = (): string => {
+    switch (facing) {
+      case "up":
+        return `M ${ax - 10} ${ay + 6} L ${ax} ${ay - 6} L ${ax + 10} ${ay + 6}`;
+      case "right":
+        return `M ${ax - 6} ${ay - 10} L ${ax + 6} ${ay} L ${ax - 6} ${ay + 10}`;
+      case "down":
+        return `M ${ax - 10} ${ay - 6} L ${ax} ${ay + 6} L ${ax + 10} ${ay - 6}`;
+      case "left":
+        return `M ${ax + 6} ${ay - 10} L ${ax - 6} ${ay} L ${ax + 6} ${ay + 10}`;
+    }
+  };
 
   return (
     <g className="notehead-exit" data-testid="exit-zone" data-facing={facing}>
-      <path className="notehead-exit-arrow" d={chevron} />
+      <path className="notehead-exit-arrow" d={chevron()} />
     </g>
   );
 }
